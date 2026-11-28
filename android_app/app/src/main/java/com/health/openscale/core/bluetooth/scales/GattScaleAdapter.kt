@@ -37,6 +37,7 @@ import com.welie.blessed.GattStatus
 import com.welie.blessed.HciStatus
 import com.welie.blessed.WriteType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,6 +81,10 @@ class GattScaleAdapter(
 
     private var connectAttempts = 0
 
+    private var pendingConnectJob: Job? = null
+    // Set by disconnect/close; a link that still comes up afterwards is dropped
+    @Volatile private var teardownRequested = false
+
     init {
         // Worker coroutine processes queued BLE operations sequentially
         scope.launch {
@@ -114,13 +119,22 @@ class GattScaleAdapter(
             LogManager.i(TAG, "Found $targetAddress → stop scan + connect")
             central.stopScan()
             handler.advertised(scanResult)
-            scope.launch {
+            // Track it already now so a teardown during connect can cancel the link
+            currentPeripheral = peripheral
+            pendingConnectJob?.cancel()
+            pendingConnectJob = scope.launch {
                 if (tuning.connectAfterScanDelayMs > 0) delay(tuning.connectAfterScanDelayMs.milliseconds)
+                if (teardownRequested) return@launch
                 central.connect(peripheral, peripheralCallback)
             }
         }
 
         override fun onConnected(peripheral: BluetoothPeripheral) {
+            if (teardownRequested) {
+                LogManager.w(TAG, "Link to ${peripheral.address} came up after teardown → dropping it")
+                runCatching { central.cancelConnection(peripheral) }
+                return
+            }
             scope.launch {
                 currentPeripheral = peripheral
                 _isConnected.value = true
@@ -132,6 +146,10 @@ class GattScaleAdapter(
         override fun onConnectionFailed(peripheral: BluetoothPeripheral, status: HciStatus) {
             scope.launch {
                 LogManager.e(TAG, "Connection failed ${peripheral.address}: $status")
+                if (teardownRequested) {
+                    cleanup()
+                    return@launch
+                }
                 if (connectAttempts < tuning.common.maxRetries) {
                     val nextTry = connectAttempts + 1
                     _events.tryEmit(
@@ -383,6 +401,7 @@ class GattScaleAdapter(
         val waitMs = (tuning.common.reconnectCooldownMs - sinceLastDisconnect).coerceAtLeast(0)
 
         connectAttempts = 0
+        teardownRequested = false
         _isConnected.value = false
         _isConnecting.value = true
 
@@ -406,17 +425,27 @@ class GattScaleAdapter(
     }
 
     override fun doDisconnect() {
-        runCatching { if (::central.isInitialized) central.stopScan() }
-        currentPeripheral?.let { runCatching { central.cancelConnection(it) } }
-        currentPeripheral = null
+        releaseLink()
     }
 
     override fun close() {
+        // Blessed's close() does not disconnect; without this the link outlives the adapter
+        releaseLink()
         // Stop accepting new BLE operations and release the Blessed central
         // (its broadcast receivers) before the base cancels the coroutine scope,
         // which terminates the busy-waiting op-queue worker.
         runCatching { opQueue.close() }
         runCatching { if (::central.isInitialized) central.close() }
         super.close()
+    }
+
+    private fun releaseLink() {
+        teardownRequested = true
+        pendingConnectJob?.cancel()
+        pendingConnectJob = null
+        if (!::central.isInitialized) return
+        runCatching { central.stopScan() }
+        currentPeripheral?.let { runCatching { central.cancelConnection(it) } }
+        currentPeripheral = null
     }
 }
