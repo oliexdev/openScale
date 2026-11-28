@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.bluetooth.scales
 
+import android.os.SystemClock
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
@@ -47,6 +48,9 @@ import com.health.openscale.core.data.Percent
  *      C0 … -> muscle & bone
  *      D0 … -> kcal (ignored for publishing)
  *      BE … -> fat-test error (disconnect)
+ *  - The scale ACKs each command with FF A5 <cmd> 00 00 00 00 <cmd> but sometimes drops one
+ *    despite a successful GATT write. Commands are sent one at a time and re-sent until ACKed;
+ *    the retry check runs on incoming frames (~every 100 ms).
  *
  * When all 4 value groups are available (bitmask == 0b1111), a measurement is published.
  */
@@ -54,6 +58,9 @@ class SenssunHandler : ScaleDeviceHandler() {
 
     companion object {
         private const val TAG = "SenssunHandler"
+
+        private const val ACK_TIMEOUT_MS = 250L
+        private const val MAX_SEND_ATTEMPTS = 20
     }
 
     // Model A
@@ -106,6 +113,11 @@ class SenssunHandler : ScaleDeviceHandler() {
     // Bitmask: 1=weight, 2=fat/water, 4=muscle/bone, 8=kcal
     private var valuesMask = 0
 
+    private val commandQueue = ArrayDeque<ByteArray>()
+    private var pendingCommand: ByteArray? = null
+    private var pendingSentAtMs = 0L
+    private var pendingAttempts = 0
+
     override fun onConnected(user: ScaleUser) {
         // Subscribe to both models; the one that exists will work, the other will just warn once.
         setNotifyOn(SVC_A, CHR_A_NOTIFY)
@@ -113,10 +125,11 @@ class SenssunHandler : ScaleDeviceHandler() {
 
         // Reset parsing state
         resetState()
+        resetCommands()
 
         // Sync date & time early (before user data), try both models until we learn the active one.
-        synchroniseDate(writeToActiveOrBoth = false)
-        synchroniseTime(writeToActiveOrBoth = false)
+        enqueueCommand(buildDateCommand())
+        enqueueCommand(buildTimeCommand())
     }
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
@@ -137,15 +150,20 @@ class SenssunHandler : ScaleDeviceHandler() {
 
         // Shift away the 0xFF prefix like legacy does
         val frame = ByteArray(data.size - 1).also { System.arraycopy(data, 1, it, 0, it.size) }
+        if (frame.size < 6 || frame[0] != 0xA5.toByte()) return
 
-        when (frame[0]) {
-            0xA5.toByte() -> parseMeasurement(frame, user)
-            else -> Unit
+        if (frame[5] == 0x00.toByte()) {
+            handleAck(frame[1])
+            return
         }
+
+        retryPendingCommandIfOverdue()
+        parseMeasurement(frame, user)
     }
 
     override fun onDisconnected() {
         resetState()
+        resetCommands()
         activeWriteService = null
         activeWriteChr = null
     }
@@ -170,7 +188,9 @@ class SenssunHandler : ScaleDeviceHandler() {
                 if (weightStabilized) {
                     valuesMask = valuesMask or 0x01
                     userInfo(R.string.bluetooth_scale_info_measuring_weight, lastWeight / 10.0f)
-                    synchroniseUser(user)
+                    // User data starts the fat test; it must not wait behind date/time retries
+                    resetCommands()
+                    enqueueCommand(buildUserCommand(user))
                 }
             }
 
@@ -214,10 +234,62 @@ class SenssunHandler : ScaleDeviceHandler() {
     }
 
     // --------------------------------------------------------------------------------------------
+    // Command sequencing
+    // --------------------------------------------------------------------------------------------
+
+    private fun enqueueCommand(cmd: ByteArray) {
+        commandQueue.addLast(cmd)
+        if (pendingCommand == null) sendNextCommand()
+    }
+
+    private fun sendNextCommand() {
+        val next = commandQueue.removeFirstOrNull()
+        pendingCommand = next
+        if (next == null) return
+        pendingAttempts = 1
+        pendingSentAtMs = SystemClock.elapsedRealtime()
+        writeSenssun(next, writeToActiveOrBoth = true)
+    }
+
+    private fun handleAck(code: Byte) {
+        val pending = pendingCommand
+        if (pending == null || pending[1] != code) {
+            logD("Unexpected ACK for 0x%02X".format(code.toInt() and 0xFF))
+            return
+        }
+        logD("ACK for 0x%02X after %d attempt(s)".format(code.toInt() and 0xFF, pendingAttempts))
+        sendNextCommand()
+    }
+
+    private fun retryPendingCommandIfOverdue() {
+        val pending = pendingCommand ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - pendingSentAtMs < ACK_TIMEOUT_MS) return
+
+        val code = pending[1].toInt() and 0xFF
+        if (pendingAttempts >= MAX_SEND_ATTEMPTS) {
+            logW("No ACK for 0x%02X after %d attempts, giving up on it".format(code, pendingAttempts))
+            sendNextCommand()
+            return
+        }
+        pendingAttempts++
+        pendingSentAtMs = now
+        logW("No ACK for 0x%02X, re-sending (attempt %d/%d)".format(code, pendingAttempts, MAX_SEND_ATTEMPTS))
+        writeSenssun(pending, writeToActiveOrBoth = true)
+    }
+
+    private fun resetCommands() {
+        commandQueue.clear()
+        pendingCommand = null
+        pendingAttempts = 0
+        pendingSentAtMs = 0L
+    }
+
+    // --------------------------------------------------------------------------------------------
     // Commands
     // --------------------------------------------------------------------------------------------
 
-    private fun synchroniseDate(writeToActiveOrBoth: Boolean = true) {
+    private fun buildDateCommand(): ByteArray {
         val cal = Calendar.getInstance()
         val msg = ByteArray(9).apply {
             this[0] = 0xA5.toByte()
@@ -231,10 +303,10 @@ class SenssunHandler : ScaleDeviceHandler() {
             // rest zeros; checksum at [7]; [8] left as-is per legacy
         }
         addChecksum(msg)
-        writeSenssun(msg, writeToActiveOrBoth)
+        return msg
     }
 
-    private fun synchroniseTime(writeToActiveOrBoth: Boolean = true) {
+    private fun buildTimeCommand(): ByteArray {
         val cal = Calendar.getInstance()
         val msg = ByteArray(9).apply {
             this[0] = 0xA5.toByte()
@@ -244,10 +316,10 @@ class SenssunHandler : ScaleDeviceHandler() {
             this[4] = cal.get(Calendar.SECOND).toByte()
         }
         addChecksum(msg)
-        writeSenssun(msg, writeToActiveOrBoth)
+        return msg
     }
 
-    private fun synchroniseUser(user: ScaleUser) {
+    private fun buildUserCommand(user: ScaleUser): ByteArray {
         val msg = ByteArray(9).apply {
             this[0] = 0xA5.toByte()
             this[1] = 0x10
@@ -257,7 +329,7 @@ class SenssunHandler : ScaleDeviceHandler() {
             this[4] = user.bodyHeight.toInt().toByte()
         }
         addChecksum(msg)
-        writeSenssun(msg, writeToActiveOrBoth = true)
+        return msg
     }
 
     private fun addChecksum(message: ByteArray) {
