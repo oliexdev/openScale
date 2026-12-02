@@ -189,6 +189,12 @@ class BroadcastScaleAdapter(
                 delay(tuning.common.retryBackoffMs.milliseconds)
                 startScanAttempt(address)
             } else {
+                _events.tryEmit(
+                    BluetoothEvent.ConnectionFailed(
+                        address,
+                        context.getString(R.string.bt_error_generic)
+                    )
+                )
                 cleanup()
                 // keep attached? we detach to be consistent with failure
                 runCatching { handler.handleDisconnected() }
@@ -252,5 +258,11 @@ class BroadcastScaleAdapter(
         runCatching { handler.handleDisconnected() }
         runCatching { handler.detach() }
         broadcastAttached = false
+    }
+
+    override fun close() {
+        stopScanInternal()
+        runCatching { if (::central.isInitialized) central.close() }
+        super.close()
     }
 }
