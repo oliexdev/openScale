@@ -19,6 +19,7 @@ package com.health.openscale.core.bluetooth.scales
 
 import android.util.SparseArray
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.bluetooth.ScaleCatalog.hex
 import com.health.openscale.core.bluetooth.ScaleCatalog.manufacturerData
 import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
@@ -34,73 +35,58 @@ import org.robolectric.annotation.Config
 import java.util.Date
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
-import com.health.openscale.core.bluetooth.ScaleCatalog.hex
 
 /**
- * Unit tests for [SwanScaleHandler]. Claiming requires the advertised name plus the
- * 0x02AC manufacturer signature; the captured frames use 0.1 kg units, so the handler
- * must publish 10x what the generic [MGBHandler] streaming path would compute.
- * Frame vectors come from a real device session, checksums hand-verified as in
- * `MGBHandlerStreamingTest`.
+ * Streaming-variant tests for [MGBHandler]: a "SWAN" scale advertising manufacturer company id
+ * 0x02AC streams the same 8-byte frames with the weight field in 0.1 kg units, so supportFor()
+ * must latch a different divisor for it than for the rest of the family. Frame vectors come from
+ * a real device session, checksums hand-verified as in `MGBHandlerStreamingTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class SwanScaleHandlerTest {
+class MGBHandlerTest {
 
     private val SVC_FFB0 = uuid16(0xFFB0)
     private val CHR_CTRL = uuid16(0xFFB2)
 
-    // Company id observed on the device's real advertisement.
-    private val SWAN_MFR_ID = 0x02AC
-
     // Real capture vectors (checksums verified on-device).
-    private val FINAL_WEIGHT_FRAME = hex("AC 02 03 2A 00 00 CA F7")   // raw 810 -> 81.0 kg
+    private val FINAL_WEIGHT_FRAME = hex("AC 02 03 2A 00 00 CA F7")   // raw 810 -> 81.0 kg here
     private val IMPEDANCE_FRAME = hex("AC 02 FD 01 02 05 CB D0")      // 517 ohms
 
     private fun deviceWith(
         vararg services: UUID,
         name: String = "SWAN",
-        manufacturerData: SparseArray<ByteArray>? = null,
+        mfg: SparseArray<ByteArray>? = null,
     ): ScannedDeviceInfo =
         ScannedDeviceInfo(
             name = name,
             address = "A4:C1:38:AF:15:25",
             rssi = -50,
             serviceUuids = services.toList(),
-            manufacturerData = manufacturerData,
+            manufacturerData = mfg,
         )
 
     @Test
-    fun `claims swan advertisements carrying the 0x02AC signature, whatever services they list`() {
-        val handler = SwanScaleHandler()
-        val signature = manufacturerData(SWAN_MFR_ID to hex("12 a2 91 ec b3 03"))
+    fun `claims swan advertisements carrying the 0x02AC signature and names them separately`() {
+        val signature = manufacturerData(MGBHandler.SWAN_DECI_KG_COMPANY_ID to hex("12 a2 91 ec b3 03"))
 
-        assertThat(handler.supportFor(deviceWith(manufacturerData = signature))).isNotNull()
-        assertThat(handler.supportFor(deviceWith(SVC_FFB0, manufacturerData = signature))).isNotNull()
-        assertThat(handler.supportFor(deviceWith(SVC_FFB0, manufacturerData = signature))!!.displayName)
+        assertThat(MGBHandler().supportFor(deviceWith(mfg = signature))).isNotNull()
+        assertThat(MGBHandler().supportFor(deviceWith(SVC_FFB0, mfg = signature))!!.displayName)
             .isEqualTo("SWAN")
     }
 
     @Test
-    fun `leaves swan-named scales without the signature to the generic MGB path`() {
-        val handler = SwanScaleHandler()
-
-        // No manufacturer data at all, or another company's: neither belongs to this OEM.
-        assertThat(handler.supportFor(deviceWith(SVC_FFB0))).isNull()
-        assertThat(handler.supportFor(deviceWith(SVC_FFB0, manufacturerData = manufacturerData(0x06D5 to hex("01")))))
-            .isNull()
+    fun `keeps claiming plain swan scales by name alone and keeps their display name`() {
+        // No service in the advertisement at all: the pre-existing match must stay intact.
+        assertThat(MGBHandler().supportFor(deviceWith())).isNotNull()
+        assertThat(MGBHandler().supportFor(deviceWith(SVC_FFB0))!!.displayName)
+            .isEqualTo("SWAN / Icomon (MGB)")
     }
 
     @Test
-    fun `does not claim other vendors carrying the same signature`() {
-        val signature = manufacturerData(SWAN_MFR_ID to hex("12 a2 91 ec b3 03"))
-        assertThat(SwanScaleHandler().supportFor(deviceWith(SVC_FFB0, name = "NotASwan", manufacturerData = signature)))
-            .isNull()
-    }
-
-    @Test
-    fun `publishes 81_0 kg and 517 ohm from the captured frames`() {
-        val (handler, published) = attachToSwan()
+    fun `publishes 81_0 kg when the 0x02AC signature latched the 0_1 kg step`() {
+        val signature = manufacturerData(MGBHandler.SWAN_DECI_KG_COMPANY_ID to hex("12 a2 91 ec b3 03"))
+        val (handler, _) = attach(deviceWith(SVC_FFB0, mfg = signature))
 
         handler.handleNotification(CHR_CTRL, hex("AC 02 03 29 00 00 CE FA")) // live, ignored
         assertThat(p.published).isEmpty()
@@ -116,8 +102,8 @@ class SwanScaleHandlerTest {
     }
 
     @Test
-    fun `generic MGBHandler keeps publishing deci-gram-scaled weights unchanged`() {
-        val (handler, _) = attachToSwan(handler = MGBHandler())
+    fun `keeps publishing 0_01 kg steps for the rest of the family`() {
+        val (handler, _) = attach(deviceWith(SVC_FFB0, name = "icomon"))
 
         handler.handleNotification(CHR_CTRL, hex("AC 02 26 B6 00 00 CA A6")) // Dr Trust vector
         handler.handleNotification(CHR_CTRL, IMPEDANCE_FRAME)
@@ -126,7 +112,11 @@ class SwanScaleHandlerTest {
         assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.01f).of(99.10f)
     }
 
-    private fun attachToSwan(handler: MGBHandler = SwanScaleHandler()): Pair<MGBHandler, Publisher> {
+    /** Claims [device] first, the way the factory does before building the communicator. */
+    private fun attach(device: ScannedDeviceInfo): Pair<MGBHandler, Publisher> {
+        val handler = MGBHandler()
+        assertThat(handler.supportFor(device)).isNotNull()
+
         val user = ScaleUser(
             id = 1,
             birthday = Date(0),

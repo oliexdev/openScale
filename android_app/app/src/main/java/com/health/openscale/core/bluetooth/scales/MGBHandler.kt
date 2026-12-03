@@ -33,7 +33,7 @@ import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 
 /**
- * Icomon / YG (aka "MGB") handler.
+ * SWAN / Icomon / YG (aka "MGB") handler.
  *
  * Protocol summary:
  * - Service 0xFFB0
@@ -66,20 +66,17 @@ import com.health.openscale.core.data.Percent
  *  u16 in b4:b5, only valid when b2==0xFD && b3==0x01 (0xFD 0x00 opens the block, 0xFD 0xFF marks
  *  impedance-unavailable; both are ignored). We latch weight and impedance as they stream in and
  *  publish once both are present.
+ *
+ * Some "SWAN" scales stream this same framing with the weight field in **0.1 kg** units: they can
+ * be told apart by the advertised manufacturer company id 0x02AC. [supportFor] recognizes the
+ * combination and latches [weightDivisor].
  */
-open class MGBHandler : ScaleDeviceHandler() {
+class MGBHandler : ScaleDeviceHandler() {
 
     // -- UUIDs --
-    protected val SERVICE: UUID = uuid16(0xFFB0)
+    private val SERVICE: UUID = uuid16(0xFFB0)
     private val CHAR_CFG: UUID = uuid16(0xFFB1)   // write
     private val CHAR_CTRL: UUID = uuid16(0xFFB2)  // notify
-
-    /**
-     * Divisor turning a raw streaming-frame weight into kilograms. Most MGB-streaming scales
-     * report in 0.01 kg units; variants that use different steps (e.g. "SWAN" with 0.1 kg) override this.
-     */
-    protected open val streamingWeightDivisor: Float
-        get() = 100f
 
     // Pending measurement until 2nd composite frame arrives
     private var pending: ScaleMeasurement? = null
@@ -89,13 +86,25 @@ open class MGBHandler : ScaleDeviceHandler() {
     private var streamingImpedanceOhm: Int? = null
     private var streamingPublished = false
 
+    // Weight step of the streaming variant, latched by supportFor(): most scales send 0.01 kg
+    // units, "SWAN" units advertising company id 0x02AC send 0.1 kg ones.
+    private var weightDivisor = 100f
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
-        val nameMatch = (name == "icomon") || (name == "yg")
+
+        // Checked first: this name+company-id combination identifies the deci-kg streaming
+        // variant, which must be scaled differently than every other member of the family.
+        val mgbDeciKg = name.startsWith("swan") &&
+                (device.manufacturerData?.indexOfKey(SWAN_DECI_KG_COMPANY_ID) ?: -1) >= 0
+
+        val nameMatch = name.startsWith("swan") || (name == "icomon") || (name == "yg")
 
         val serviceMatch = device.serviceUuids.any { it == SERVICE }
 
         if (!nameMatch && !serviceMatch) return null
+
+        weightDivisor = if (mgbDeciKg) 10f else 100f
 
         val caps = setOf(
             DeviceCapability.LIVE_WEIGHT_STREAM, // we get final (and sometimes intermediate) frames
@@ -106,7 +115,7 @@ open class MGBHandler : ScaleDeviceHandler() {
         )
         // We implement all of the above for this device
         return DeviceSupport(
-            displayName = "SWAN / Icomon (MGB)",
+            displayName = if (mgbDeciKg) "SWAN" else "SWAN / Icomon (MGB)",
             capabilities = caps,
             implemented = caps,
             linkMode = LinkMode.CONNECT_GATT
@@ -210,7 +219,7 @@ open class MGBHandler : ScaleDeviceHandler() {
         val impedanceOhm = streamingImpedanceOhm ?: return
         streamingPublished = true
 
-        val weightKg = weightRaw / streamingWeightDivisor
+        val weightKg = weightRaw / weightDivisor
         val m = ScaleMeasurement().apply {
             userId = user.id
             dateTime = Date()
@@ -342,6 +351,9 @@ open class MGBHandler : ScaleDeviceHandler() {
         private const val FLAG_LIVE_WEIGHT = 0xCE
         private const val FLAG_FINAL_WEIGHT = 0xCA
         private const val FLAG_IMPEDANCE = 0xCB
+
+        /** Manufacturer company id of the "SWAN" scales whose streaming weights are in 0.1 kg steps. */
+        internal const val SWAN_DECI_KG_COMPANY_ID = 0x02AC
 
         /**
          * True if [frame] is a well-formed 8-byte streaming frame with a matching checksum.
