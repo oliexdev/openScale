@@ -86,6 +86,9 @@ interface BluetoothFacade {
 
     @Composable
     fun DeviceConfigurationUi()
+
+    /** Display name of the scale model [scaleId], or null if no handler declares it. */
+    fun scaleModelName(scaleId: String): String?
 }
 
 /**
@@ -163,6 +166,8 @@ class BluetoothFacadeImpl @Inject constructor(
             settingsFacade.saveBluetoothTuneProfile(profile.name)
         }
     }
+
+    override fun scaleModelName(scaleId: String): String? = scaleFactory.model(scaleId)?.displayName
 
     @Composable
     override fun DeviceConfigurationUi() {

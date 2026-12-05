@@ -352,7 +352,10 @@ class ScaleFactory @Inject constructor(
     fun identify(device: ScannedDeviceInfo): DeviceSupport? =
         handlers.firstNotNullOfOrNull { it.supportFor(device) }
 
-    /** Returns the model with the given [scaleId], without any scan data. */
+    /**
+     * Returns the model with the given [scaleId], without any scan data. Null for an id no handler
+     * declares (e.g. its handler was removed); callers treat that like an unknown source.
+     */
     fun model(scaleId: String): DeviceSupport? =
         handlers.firstNotNullOfOrNull { handler -> handler.models.firstOrNull { it.id == scaleId } }
 }

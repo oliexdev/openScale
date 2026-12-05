@@ -46,5 +46,6 @@ data class MeasurementValue(
     val floatValue: Float? = null,
     val intValue: Int? = null,
     val textValue: String? = null,
-    val dateValue: Long? = null
+    val dateValue: Long? = null,
+    val inherited: Boolean = false,
 )

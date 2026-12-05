@@ -452,7 +452,7 @@ class DatabaseProvider : ContentProvider() {
 
                                 if (existingValue != null) { // Value exists, so update it.
                                     if (existingValue.value.floatValue != targetValue) {
-                                        val updatedDbValue = existingValue.value.copy(floatValue = targetValue)
+                                        val updatedDbValue = existingValue.value.copy(floatValue = targetValue, inherited = false)
                                         databaseRepository.updateMeasurementValue(updatedDbValue)
                                         anyChangeMade = true
                                         LogManager.d(TAG, "Updated $typeKey for measurement ${measurementToUpdate.id} to $targetValue ${targetType.unit}")

@@ -115,6 +115,16 @@ class ScaleFactoryDeveloperModeTest {
         assertThat(factory.adapterFor(unknown)).isEqualTo("GattScaleAdapter")
     }
 
+    /** A saved scale whose model id no handler declares any more is refused, not crashed on. */
+    @Test
+    fun `an unknown scale id yields no communicator`() {
+        val (factory, _) = factoryWithSettings()
+
+        assertThat(factory.model("retired.scale")).isNull()
+        assertThat(factory.handlerFor("retired.scale", "C0:FF:EE:12:34:56")).isNull()
+        assertThat(factory.createCommunicator("retired.scale", "C0:FF:EE:12:34:56")).isNull()
+    }
+
     @Test
     fun `the diagnostic handler never claims a device by name`() {
         val debug = DebugGattHandler()

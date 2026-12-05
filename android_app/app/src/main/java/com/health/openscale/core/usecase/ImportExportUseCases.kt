@@ -134,6 +134,7 @@ class ImportExportUseCases @Inject constructor(
             it.key != MeasurementType.DATE &&
             it.key != MeasurementType.TIME &&
             it.key != MeasurementType.USER &&
+            it.key != MeasurementType.SOURCE &&
             (includePhotos || it.inputType != InputFieldType.IMAGE)
         }
 
@@ -145,11 +146,12 @@ class ImportExportUseCases @Inject constructor(
 
         val dateColumnKey = MeasurementType.identityColumnKey(MeasurementType.DATE.identity)
         val timeColumnKey = MeasurementType.identityColumnKey(MeasurementType.TIME.identity)
+        val sourceColumnKey = MeasurementType.identityColumnKey(MeasurementType.SOURCE.identity)
 
         val allCsvColumnKeys = buildList {
             add(dateColumnKey)
             add(timeColumnKey)
-            add(MeasurementType.SOURCE_COLUMN_KEY)
+            add(sourceColumnKey)
             addAll(valueColumnKeys.sorted())
         }
 
@@ -173,7 +175,7 @@ class ImportExportUseCases @Inject constructor(
             val row = mutableMapOf<String, String?>(
                 dateColumnKey to dateFormatter.format(zdt),
                 timeColumnKey to timeFormatter.format(zdt),
-                MeasurementType.SOURCE_COLUMN_KEY to mwv.measurement.source.encode(),
+                sourceColumnKey to mwv.measurement.source.encode(),
             )
 
             mwv.values.forEach { mwvSingle ->
@@ -195,7 +197,7 @@ class ImportExportUseCases @Inject constructor(
                         InputFieldType.TIME  -> value.dateValue?.let {
                             timeFormatter.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))
                         }
-                        InputFieldType.USER -> null
+                        InputFieldType.USER, InputFieldType.SOURCE -> null
                         InputFieldType.IMAGE -> MeasurementCrudUseCases.imageFile(appContext, value.textValue)
                             ?.takeIf { it.isFile }
                             ?.let { file ->
@@ -258,7 +260,7 @@ class ImportExportUseCases @Inject constructor(
         else name?.takeIf { it.isNotBlank() } ?: "CUSTOM"
 
     private fun uniqueColumnKeysByTypeId(types: List<MeasurementType>): Map<Int, String> {
-        val used = mutableSetOf(MeasurementType.SOURCE_COLUMN_KEY)
+        val used = mutableSetOf(MeasurementType.identityColumnKey(MeasurementType.SOURCE.identity))
         val result = LinkedHashMap<Int, String>()
         types.forEach { type ->
             val base = type.csvColumnKey()
@@ -289,6 +291,7 @@ class ImportExportUseCases @Inject constructor(
 
         val dateColumnKey = MeasurementType.identityColumnKey(MeasurementType.DATE.identity)
         val timeColumnKey = MeasurementType.identityColumnKey(MeasurementType.TIME.identity)
+        val sourceColumnKey = MeasurementType.identityColumnKey(MeasurementType.SOURCE.identity)
         val dateTimeColumnKey = "dateTime"
         val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
@@ -330,7 +333,7 @@ class ImportExportUseCases @Inject constructor(
                         dateIdx = row.indexOfFirst { it.equals(dateColumnKey, ignoreCase = true) }
                         timeIdx = row.indexOfFirst { it.equals(timeColumnKey, ignoreCase = true) }
                         dateTimeIdx = row.indexOfFirst { it.equals(dateTimeColumnKey, ignoreCase = true) }
-                        sourceIdx = row.indexOfFirst { it.equals(MeasurementType.SOURCE_COLUMN_KEY, ignoreCase = true) }
+                        sourceIdx = row.indexOfFirst { it.equals(sourceColumnKey, ignoreCase = true) }
 
                         if (dateIdx == -1 && dateTimeIdx == -1) {
                             throw IOException("CSV header is missing mandatory date column ($dateColumnKey or $dateTimeColumnKey)")

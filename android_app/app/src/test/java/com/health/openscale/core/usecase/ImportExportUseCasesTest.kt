@@ -130,7 +130,7 @@ class ImportExportUseCasesTest {
         val cr = context.contentResolver
 
         useCases.exportUserToCsv(userId, Uri.fromFile(file), cr).getOrThrow()
-        assertThat(file.readLines().first().split(",")).contains(MeasurementType.SOURCE_COLUMN_KEY)
+        assertThat(file.readLines().first().split(",")).contains("SOURCE")
 
         repo.deleteAllMeasurementsForUser(userId)
         useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()

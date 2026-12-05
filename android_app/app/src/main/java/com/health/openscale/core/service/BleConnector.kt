@@ -157,8 +157,14 @@ class BleConnector(
             activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
-                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName. Connection ABORTED.")
+                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName (scale id '${deviceInfo.scaleId}'). Connection ABORTED.")
                 _connectionError.value = "Driver for $deviceDisplayName not found or internal error."
+                _snackbarEvents.tryEmit(
+                    SnackbarEvent(
+                        messageResId = R.string.bluetooth_connector_scale_not_recognized,
+                        messageFormatArgs = listOf(deviceDisplayName.ifEmpty { deviceInfo.address })
+                    )
+                )
                 _connectionStatus.value = ConnectionStatus.FAILED
                 _connectedDeviceAddress.value = null
                 _connectedDeviceName.value = null

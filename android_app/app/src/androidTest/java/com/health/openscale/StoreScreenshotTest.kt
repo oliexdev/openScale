@@ -713,4 +713,6 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
 
     @Composable
     override fun DeviceConfigurationUi() {}
+
+    override fun scaleModelName(scaleId: String): String? = scaleFactory.model(scaleId)?.displayName
 }

@@ -869,9 +869,37 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
     }
 }
 
-/** Records where each measurement came from; existing ones are "unknown". */
+/**
+ * Records where each measurement came from (existing ones are "unknown"), adds the predefined source
+ * type that shows it, and marks values carried over from the previous measurement (existing ones
+ * count as reported).
+ */
 val MIGRATION_18_19 = object : Migration(18, 19) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Measurement ADD COLUMN `source` TEXT NOT NULL DEFAULT 'unknown'")
+        db.execSQL("ALTER TABLE MeasurementValue ADD COLUMN `inherited` INTEGER NOT NULL DEFAULT 0")
+
+        val key = MeasurementType.SOURCE
+        db.execSQL(
+            "INSERT INTO MeasurementType " +
+                "(`identity`, `name`, `color`, `icon`, `unit`, `inputType`, `displayOrder`, " +
+                "`isDerived`, `isEnabled`, `isPinned`, `isOnRightYAxis`, `isInternal`) " +
+                "SELECT ?, NULL, ?, ?, ?, ?, COALESCE((SELECT MAX(`displayOrder`) FROM MeasurementType), 0) + 1, " +
+                "?, ?, ?, ?, ? " +
+                "WHERE NOT EXISTS (SELECT 1 FROM MeasurementType WHERE `identity` = ?)",
+            arrayOf<Any?>(
+                key.identity,
+                key.defaultColor,
+                key.defaultIcon.name,
+                key.defaultUnit.name,
+                key.inputType.name,
+                if (key.isDerived) 1 else 0,
+                if (key.defaultEnabled) 1 else 0,
+                if (key.defaultPinned) 1 else 0,
+                if (key.defaultOnRightYAxis) 1 else 0,
+                if (key.isInternal) 1 else 0,
+                key.identity,
+            )
+        )
     }
 }

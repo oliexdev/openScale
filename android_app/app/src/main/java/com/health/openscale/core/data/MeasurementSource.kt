@@ -27,7 +27,8 @@ sealed interface MeasurementSource {
 
     /**
      * Measured by the scale model with the `DeviceSupport.id` [scaleId]; that id is stable across
-     * installations, so the model can be looked up again without the scale.
+     * installations, so the model can be looked up again without the scale. The lookup may find no
+     * model (its handler was removed); treat that like [Unknown].
      */
     data class Ble(val scaleId: String) : MeasurementSource
 
