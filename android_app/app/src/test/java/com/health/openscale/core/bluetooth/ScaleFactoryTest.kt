@@ -533,6 +533,7 @@ class ScaleFactoryTest {
             "renpho.es-26bb-b",
             "renpho.es-cs20m",
             "renpho.es-wbe28",
+            "renpho.es-wbe28_qn",
             "renpho.r-a012",
             "renpho.r-a020",
             "robi.s9",
