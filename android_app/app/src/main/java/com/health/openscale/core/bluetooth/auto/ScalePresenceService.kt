@@ -20,6 +20,7 @@ package com.health.openscale.core.bluetooth.auto
 import android.companion.AssociationInfo
 import android.companion.CompanionDeviceService
 import android.companion.DevicePresenceEvent
+import android.os.Build
 import com.health.openscale.core.utils.LogManager
 
 /**
@@ -36,14 +37,16 @@ class ScalePresenceService : CompanionDeviceService() {
         AutoRecordService.start(this)
     }
 
+    // Android 16+ delivers both the new presence event and the legacy callback; use only one.
     override fun onDevicePresenceEvent(event: DevicePresenceEvent) {
-        if (event.event == DevicePresenceEvent.EVENT_BLE_APPEARED) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && event.event == DevicePresenceEvent.EVENT_BLE_APPEARED) {
             onScaleAppeared(null)
         }
     }
 
     @Deprecated("Deprecated in API 36")
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) return
         onScaleAppeared(associationInfo.deviceMacAddress?.toString())
     }
 
