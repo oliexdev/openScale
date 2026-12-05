@@ -18,6 +18,12 @@
 package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.bluetooth.data.ScaleMeasurement
+import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.data.MeasurementType
+import kotlinx.coroutines.CoroutineScope
+import java.util.UUID
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Test
 
 /**
@@ -273,6 +279,87 @@ class WeightGurusA3HandlerTest {
         assertThat(handler.supportFor(scanned("11257B"))).isNull()
         assertThat(handler.supportFor(scanned("1BODY CONNECT"))).isNull()
         assertThat(handler.supportFor(scanned(""))).isNull()
+    }
+
+    // --- Terraillon Smart Connect ------------------------------------------------------------
+
+    @Test
+    fun `claims the Terraillon by its model code only`() {
+        val handler = WeightGurusA3Handler()
+        assertThat(handler.supportFor(scanned("01376012345678"))?.id).isEqualTo("terraillon.smart_connect")
+        assertThat(handler.supportFor(scanned("11376012345678"))?.id).isEqualTo("terraillon.smart_connect")
+        // Other digit-only names are not known to be Terraillon scales.
+        assertThat(handler.supportFor(scanned("01999012345678"))).isNull()
+    }
+
+    @Test
+    fun `Terraillon password is the reversed low four bytes of the MAC`() {
+        val pw = WeightGurusA3Handler.passwordFromMac("C0:FF:EE:12:34:56")!!
+        assertThat(pw.toList()).containsExactlyElementsIn(hex("56 34 12 ee").toList()).inOrder()
+        // Example from the PR: random 11 11 11 11 is answered with 47 25 03 ff.
+        assertThat(WeightGurusA3Handler.xor(pw, hex("11 11 11 11")).toList())
+            .containsExactlyElementsIn(hex("47 25 03 ff").toList()).inOrder()
+        assertThat(WeightGurusA3Handler.passwordFromMac("C0FFEE123456")).isNull()
+    }
+
+    @Test
+    fun `decodes a Terraillon weigh-in with bone mass in kg`() {
+        val handler = WeightGurusA3Handler()
+        handler.select(handler.supportFor(scanned("01376012345678"))!!)
+        val callbacks = CapturingCallbacks()
+        handler.attach(NoopTransport(), callbacks, InMemorySettings(), FixedDataProvider(ScaleUser()), CoroutineScope(EmptyCoroutineContext))
+
+        // Layout of a captured frame pair, with an invented reading.
+        // flags 1f | weight 7245e-2 | ts | delta | impedance 5123e-1 | slot 01 | status 19 | pad
+        handler.handleNotification(uuid16(0x8A24), hex("1f 4d 1c 00 fe 00 00 00 1f 00 00 00 00 03 14 00 ff 01 19 00"))
+        // flags 7f | ts | slot 01 | bmr 1650 | fat 22.4 | water 55.1 | visceral 8.0 | muscle 38.6 | bone 3.2 kg
+        handler.handleNotification(uuid16(0x8A22), hex("7f 00 00 00 1f 01 72 06 e0 f0 27 f2 50 f0 82 f1 20 f0 19 00"))
+
+        val m = callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(1e-3f).of(72.45f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(1e-2f).of(512.3f)
+        assertThat(m[MeasurementType.BMR]!!.value).isEqualTo(1650f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isWithin(1e-3f).of(22.4f)
+        assertThat(m[MeasurementType.WATER]!!.value).isWithin(1e-3f).of(55.1f)
+        assertThat(m[MeasurementType.VISCERAL_FAT]!!).isWithin(1e-3f).of(8.0f)
+        assertThat(m[MeasurementType.MUSCLE]!!.value).isWithin(1e-3f).of(38.6f)
+        assertThat(m[MeasurementType.BONE]!!.value).isWithin(1e-3f).of(3.2f)
+    }
+
+    private fun hex(s: String): ByteArray =
+        s.split(" ").filter { it.isNotBlank() }.map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun uuid16(short: Int): UUID =
+        UUID.fromString(String.format("0000%04x-0000-1000-8000-00805f9b34fb", short))
+
+    private class CapturingCallbacks : ScaleDeviceHandler.Callbacks {
+        val published = mutableListOf<ScaleMeasurement>()
+        override fun onPublish(measurement: ScaleMeasurement) {
+            published += measurement.snapshot()
+        }
+        override fun resolveString(resId: Int, vararg args: Any): String = "res:$resId"
+    }
+
+    private class NoopTransport : ScaleDeviceHandler.Transport {
+        override fun setNotifyOn(service: UUID, characteristic: UUID) = Unit
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) = Unit
+        override fun read(service: UUID, characteristic: UUID) = Unit
+        override fun disconnect() = Unit
+        override fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean = true
+    }
+
+    private class InMemorySettings : ScaleDeviceHandler.DriverSettings {
+        override fun getInt(key: String, default: Int): Int = default
+        override fun putInt(key: String, value: Int) = Unit
+        override fun getString(key: String, default: String?): String? = default
+        override fun putString(key: String, value: String) = Unit
+        override fun remove(key: String) = Unit
+    }
+
+    private class FixedDataProvider(private val user: ScaleUser) : ScaleDeviceHandler.DataProvider {
+        override fun currentUser(): ScaleUser = user
+        override fun usersForDevice(): List<ScaleUser> = listOf(user)
+        override fun lastMeasurementFor(userId: Int): ScaleMeasurement? = null
     }
 
     private fun scanned(name: String) =

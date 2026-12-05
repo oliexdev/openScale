@@ -338,6 +338,7 @@ object ScaleCatalog {
         device("1BODY CONNECT") claimedBy BodyConnectHandler::class.java,
         device("1X-LINE") claimedBy BodyConnectHandler::class.java,
         device("10376BAA") claimedBy WeightGurusA3Handler::class.java,
+        device("01376012345678", uuid16(0x7892)) claimedBy WeightGurusA3Handler::class.java,
         device("HBF-702T") claimedBy OmronWlcHandler::class.java,
         device("KRD-703T") claimedBy OmronWlcHandler::class.java,
         device("HBF-227T") claimedBy OmronWlcHandler::class.java,
