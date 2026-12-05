@@ -43,7 +43,24 @@ import com.health.openscale.core.data.Kg
  */
 class RenphoHandler : ScaleDeviceHandler() {
 
-    companion object { private const val TAG = "RenphoHandler" }
+    companion object {
+        private const val TAG = "RenphoHandler"
+
+        private val ES_WBE28 = DeviceSupport(
+            id = "renpho.es-wbe28",
+            displayName = "RENPHO ES-WBE28",
+            capabilities = setOf(
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = setOf(
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
 
     // --- Services (16-bit base UUIDs) -----------------------------------------
 
@@ -91,6 +108,8 @@ class RenphoHandler : ScaleDeviceHandler() {
 
     // -------------------------------------------------------------------------
 
+    override val models = listOf(ES_WBE28)
+
     /**
      * Recognize Renpho by name or by a mix of advertised services.
      * We keep this moderately strict to avoid grabbing unrelated scales.
@@ -106,21 +125,7 @@ class RenphoHandler : ScaleDeviceHandler() {
         if (hasQN) return null
         if (!looksRenphoByName) return null
 
-        val caps = setOf(
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.BODY_COMPOSITION
-        )
-        val impl = setOf(
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC
-        )
-        return DeviceSupport(
-            displayName = "RENPHO ES-WBE28",
-            capabilities = caps,
-            implemented = impl,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return ES_WBE28
     }
 
     /**

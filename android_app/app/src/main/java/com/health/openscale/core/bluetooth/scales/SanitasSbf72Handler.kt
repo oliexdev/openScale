@@ -37,12 +37,42 @@ class SanitasSbf72Handler : StandardWeightProfileHandler() {
     private val scaleUserList = mutableListOf<ScaleUser>()
 
     companion object {
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.BATTERY_LEVEL
+        )
+        private val SANITAS_SBF72 = DeviceSupport(
+            id = "sanitas.sbf72",
+            displayName = "Sanitas SBF72",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val SANITAS_SBF73 = DeviceSupport(
+            id = "sanitas.sbf73",
+            displayName = "Sanitas SBF73",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val BEURER_BF915 = DeviceSupport(
+            id = "beurer.bf915",
+            displayName = "Beurer BF915",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         val SVC_SBF72_CUSTOM: UUID by lazy { UUID.fromString("0000ffff-0000-1000-8000-00805f9b34fb") }
         val CHR_SBF72_USER_LIST: UUID by lazy { UUID.fromString("00000001-0000-1000-8000-00805f9b34fb") }
         val CHR_SBF72_INITIALS : UUID by lazy { UUID.fromString("00000002-0000-1000-8000-00805f9b34fb") }
         val CHR_SBF72_ACTIVITY_LEVEL: UUID by lazy { UUID.fromString("00000004-0000-1000-8000-00805f9b34fb") }
         val CHR_SBF72_TAKE_MEASUREMENT: UUID by lazy { UUID.fromString("00000006-0000-1000-8000-00805f9b34fb") }
     }
+
+    override val models = listOf(SANITAS_SBF72, SANITAS_SBF73, BEURER_BF915)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
@@ -56,28 +86,16 @@ class SanitasSbf72Handler : StandardWeightProfileHandler() {
             return null
         }
 
-        val identifiedDeviceName = when {
-            name.contains("bf915") -> "Beurer BF915"
-            name.contains("sbf73") -> "Sanitas SBF73"
-            name.contains("sbf72") -> "Sanitas SBF72"
+        val identified = when {
+            name.contains("bf915") -> BEURER_BF915
+            name.contains("sbf73") -> SANITAS_SBF73
+            name.contains("sbf72") -> SANITAS_SBF72
             else                    -> return null
         }
 
-        logI("Device identified as ${identifiedDeviceName} by SanitasSbf72Handler.")
+        logI("Device identified as ${identified.displayName} by SanitasSbf72Handler.")
 
-        val capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.BATTERY_LEVEL
-        )
-
-        return DeviceSupport(
-            displayName = identifiedDeviceName,
-            capabilities = capabilities,
-            implemented = capabilities,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return identified
     }
 
 

@@ -22,14 +22,16 @@ import com.health.openscale.core.bluetooth.scales.AAAxHandler
 import com.health.openscale.core.bluetooth.scales.HealthKeep280Handler
 import com.health.openscale.core.bluetooth.scales.AiLinkBroadcastHandler
 import com.health.openscale.core.bluetooth.scales.ActiveEraBF06Handler
-import com.health.openscale.core.bluetooth.scales.AndUC352BLEHandler
 import com.health.openscale.core.bluetooth.scales.AfuB1Handler
 import com.health.openscale.core.bluetooth.scales.BeurerBF450Handler
 import com.health.openscale.core.bluetooth.scales.BeurerSanitasHandler
 import com.health.openscale.core.bluetooth.scales.BodyConnectHandler
+import com.health.openscale.core.bluetooth.scales.BodyPod2Handler
 import com.health.openscale.core.bluetooth.scales.CultSmartScaleProHandler
+import com.health.openscale.core.bluetooth.scales.ChipseaBleHandler
 import com.health.openscale.core.bluetooth.scales.CustomOpenScaleHandler
 import com.health.openscale.core.bluetooth.scales.DeviceCapability
+import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
@@ -49,6 +51,8 @@ import com.health.openscale.core.bluetooth.scales.HuaweiCH100SHandler
 import com.health.openscale.core.bluetooth.scales.HuaweiHagridWspHandler
 import com.health.openscale.core.bluetooth.scales.HumeDara2Handler
 import com.health.openscale.core.bluetooth.scales.IHealthHS3Handler
+import com.health.openscale.core.bluetooth.scales.IHealthHs2sHandler
+import com.health.openscale.core.bluetooth.libs.IHealthHs2sLib
 import com.health.openscale.core.bluetooth.scales.InlifeHandler
 import com.health.openscale.core.bluetooth.scales.KeepS3Handler
 import com.health.openscale.core.bluetooth.scales.LinkMode
@@ -57,13 +61,16 @@ import com.health.openscale.core.bluetooth.scales.MedisanaBs44xHandler
 import com.health.openscale.core.bluetooth.scales.MiScaleHandler
 import com.health.openscale.core.bluetooth.scales.MiScaleS400Handler
 import com.health.openscale.core.bluetooth.scales.OkOkHandler
+import com.health.openscale.core.bluetooth.scales.RedmondSkybalanceHandler
 import com.health.openscale.core.bluetooth.scales.OmronWlcHandler
 import com.health.openscale.core.bluetooth.scales.PicoocHandler
+import com.health.openscale.core.bluetooth.scales.PlainSigScaleHandler
 import com.health.openscale.core.bluetooth.scales.PicoocBroadcastHandler
 import com.health.openscale.core.bluetooth.scales.OneByoneHandler
 import com.health.openscale.core.bluetooth.scales.OneByoneNewHandler
 import com.health.openscale.core.bluetooth.scales.QNHandler
 import com.health.openscale.core.bluetooth.scales.QNHandlerBroadcast
+import com.health.openscale.core.bluetooth.scales.QardioBaseHandler
 import com.health.openscale.core.bluetooth.scales.RealmeSmartScaleHandler
 import com.health.openscale.core.bluetooth.scales.RelaxmedicHandler
 import com.health.openscale.core.bluetooth.scales.RenphoES26BBHandler
@@ -84,6 +91,8 @@ import com.health.openscale.core.bluetooth.scales.TaylorBIAHandler
 import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
+import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
+import com.health.openscale.core.bluetooth.libs.WyzeScaleXLib
 import com.health.openscale.core.bluetooth.scales.XiaomiS800Handler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
@@ -206,20 +215,30 @@ object ScaleCatalog {
      */
     val fixtures: List<Fixture> = listOf(
         // --- Matched by advertised name ---
-        device("A&D_UC-352BLE_123456", uuid16(0x181D)) claimedBy AndUC352BLEHandler::class.java,
+        device("A&D_UC-352BLE_123456", uuid16(0x181D)) claimedBy PlainSigScaleHandler::class.java,
+        device("LEFU_SCALE CF376", uuid16(0x181D), uuid16(0x181C)) claimedBy PlainSigScaleHandler::class.java,
         device("HEALTHKEEP 280") claimedBy HealthKeep280Handler::class.java,
         device("AE BS-06") claimedBy ActiveEraBF06Handler::class.java,
         device("AFU-BH-TZ-B1", uuid16(0xFC50)) claimedBy AfuB1Handler::class.java,
         device("Keep_S3") claimedBy KeepS3Handler::class.java,
-        // The S3 Lite V2.0 advertises as PICOOC-CQ; the Latin series carries no vendor prefix.
         device("PICOOC-CQ") claimedBy PicoocHandler::class.java,
+        device("PICOOC-CC") claimedBy PicoocHandler::class.java,
+        device("PICOOC-S3") claimedBy PicoocHandler::class.java,
         device("Latin-S") claimedBy PicoocHandler::class.java,
         device("PICOOC-L") claimedBy PicoocBroadcastHandler::class.java,
         device("Beurer BF450") claimedBy BeurerBF450Handler::class.java,
         device("BIA SCALE", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
+        device("meditive", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("RYFIT") claimedBy RyFitHandler::class.java,
         device("CULT Smart Scale Pro") claimedBy CultSmartScaleProHandler::class.java,
+        device("Body Pod 2", uuid16(0xFFF0)) claimedBy BodyPod2Handler::class.java,
         device("realme Smart Scale") claimedBy RealmeSmartScaleHandler::class.java,
+        device("RS-73S") claimedBy RedmondSkybalanceHandler::class.java,
+        device("RS-78S") claimedBy RedmondSkybalanceHandler::class.java,
+        device("RS-744S") claimedBy RedmondSkybalanceHandler::class.java,
+        device("RS-745S") claimedBy RedmondSkybalanceHandler::class.java,
+        device("RS-762S") claimedBy RedmondSkybalanceHandler::class.java,
+        device("RS-773S") claimedBy RedmondSkybalanceHandler::class.java,
         device("YUNMAI-ISSE-1234") claimedBy YunmaiHandler::class.java,
         device("YUNMAI-SIGNAL-1234") claimedBy YunmaiHandler::class.java,
         device("01257B1234") claimedBy TrisaBodyAnalyzeHandler::class.java,
@@ -233,10 +252,11 @@ object ScaleCatalog {
         device("Beurer BF950") claimedBy StandardBeurerSanitasHandler::class.java,
         device("Shape200") claimedBy SoehnleHandler::class.java,
         device("Weight Scale") claimedBy SinocareHandler::class.java,
+        device("IFIT") claimedBy SinocareHandler::class.java,
         device("SENSSUN FAT") claimedBy SenssunHandler::class.java,
-        // No QN service advertised, so the QN driver must not take it.
         device("RENPHO-SCALE-1234") claimedBy RenphoHandler::class.java,
         device("QN-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
+        device("Renpho-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
         device("Health Scale") claimedBy OneByoneHandler::class.java,
         device("eufy T9146") claimedBy OneByoneHandler::class.java,
         device("eufy T9147") claimedBy OneByoneHandler::class.java,
@@ -244,9 +264,20 @@ object ScaleCatalog {
         device("1byone scale") claimedBy OneByoneNewHandler::class.java,
         device("XMTZC14HM") claimedBy MiScaleS400Handler::class.java,
         device("MIJIA SCALE S800") claimedBy XiaomiS800Handler::class.java,
+        device("Xiaomi Scale S200 3456") claimedBy XiaomiS800Handler::class.java,
+        ScannedDeviceInfo(
+            name = "",
+            address = "C0:FF:EE:12:34:56",
+            rssi = -50,
+            serviceUuids = emptyList(),
+            manufacturerData = null,
+            serviceData = mapOf(uuid16(0xFE95) to hex("1059cb4d")),
+        ) claimedBy XiaomiS800Handler::class.java,
         device("MI_SCALE") claimedBy MiScaleHandler::class.java,
         device("MIBFS") claimedBy MiScaleHandler::class.java,
         device("runstar-r6") claimedBy RunstarR6Handler::class.java,
+        device("HOFFEN", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
+        device("Lescale F4P", SERVICE_FFB0) claimedBy RunstarR6Handler::class.java,
         device("RUNSTAR-R5") claimedBy RunstarR5Handler::class.java,
         device("relaxmedic") claimedBy RelaxmedicHandler::class.java,
         device("robi") claimedBy RobiS9Handler::class.java,
@@ -255,17 +286,30 @@ object ScaleCatalog {
         device("FITTRACK Dara") claimedBy FitTrackDaraHandler::class.java,
         device("SSW532", SERVICE_FFB0) claimedBy DrTrustSSW532Handler::class.java,
         device("MY_SCALE", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
+        device("Aero I", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
+        device("MY_SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
+        device("SACOMA SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
         device("swan", SERVICE_FFB0) claimedBy MGBHandler::class.java,
         device("0203B1234") claimedBy MedisanaBs44xHandler::class.java,
         device("0131971234") claimedBy MedisanaBs44xHandler::class.java,
+        device("BS44x", uuid16(0x78B2)) claimedBy MedisanaBs44xHandler::class.java,
         device("000fatscale01") claimedBy InlifeHandler::class.java,
         device("IHEALTH HS3") claimedBy IHealthHS3Handler::class.java,
+        device("WHSCL1") claimedBy IHealthHs2sHandler::class.java,
+        device("WHSCL1", IHealthHs2sLib.Variant.WYZE_WHSCL1.service) claimedBy IHealthHs2sHandler::class.java,
+        device("HS2S PRO", IHealthHs2sLib.Variant.HS2S_PRO.service) claimedBy IHealthHs2sHandler::class.java,
+        device("HS2S", IHealthHs2sLib.Variant.HS2S.service) claimedBy IHealthHs2sHandler::class.java,
+        device(WyzeScaleXLib.ADVERTISED_NAME, WyzeScaleXLib.SERVICE) claimedBy WyzeScaleXHandler::class.java,
+        device(WyzeScaleXLib.ADVERTISED_NAME) claimedBy WyzeScaleXHandler::class.java,
+        advertisement(services = listOf(WyzeScaleXLib.SERVICE), manufacturerData = listOf(WyzeScaleXLib.MANUFACTURER_ID to hex("07 02 00 00 00 00"))) claimedBy WyzeScaleXHandler::class.java,
         device("HUAWEI AH100") claimedBy HuaweiAhCh100Handler::class.java,
         device("HUAWEI CH100") claimedBy HuaweiAhCh100Handler::class.java,
         device("CH100S") claimedBy HuaweiCH100SHandler::class.java,
         device("HUAWEI Scale 2 Pro") claimedBy HuaweiHagridWspHandler::class.java,
         device("Hagrid-B29") claimedBy HuaweiHagridWspHandler::class.java,
         device("HUAWEI Scale 3") claimedBy HuaweiHagridWspHandler::class.java,
+        device("LUP-B19") claimedBy HuaweiHagridWspHandler::class.java,
+        device("DOBBY-B19") claimedBy HuaweiHagridWspHandler::class.java,
         device("Hoffen BS-8107") claimedBy HoffenBbs8107Handler::class.java,
         device("PC-PW 3008 BT") claimedBy HoffenBbs8107Handler::class.java,
         device("yunchen") claimedBy HesleyHandler::class.java,
@@ -273,6 +317,7 @@ object ScaleCatalog {
         device("Body Fat-B2") claimedBy EbelterBodyFatB2Handler::class.java,
         device("Electronic Scale") claimedBy ExcelvanCF36xHandler::class.java,
         device("Dara 2.0") claimedBy HumeDara2Handler::class.java,
+        device("QardioBase") claimedBy QardioBaseHandler::class.java,
         device("Etekcity Smart Fitness Scale") claimedBy EtekcityESF551Handler::class.java,
         device("EUFY C20") claimedBy EufyC20Handler::class.java,
         device("eufy T9148") claimedBy EufyP2Handler::class.java,
@@ -286,12 +331,14 @@ object ScaleCatalog {
         device("BEURER BF710") claimedBy BeurerSanitasHandler::class.java,
         device("SANITAS SBF70") claimedBy BeurerSanitasHandler::class.java,
         device("AAA002") claimedBy AAAxHandler::class.java,
+        advertisement(
+            name = "AAA07A",
+            services = listOf(SERVICE_FFB0),
+            manufacturerData = listOf(0xA0AC to hex("563412EEFFC0 20CD84580DB6")),
+        ) claimedBy AAAxHandler::class.java,
         device("1BODY CONNECT") claimedBy BodyConnectHandler::class.java,
         device("1X-LINE") claimedBy BodyConnectHandler::class.java,
         device("10376BAA") claimedBy WeightGurusA3Handler::class.java,
-
-        // Omron reports its model as the GAP name once bonded; advertised local names carry the
-        // model id instead (see OmronWlcHandler.MODELS_BY_ADVERTISED_ID).
         device("HBF-702T") claimedBy OmronWlcHandler::class.java,
         device("KRD-703T") claimedBy OmronWlcHandler::class.java,
         device("HBF-227T") claimedBy OmronWlcHandler::class.java,
@@ -301,33 +348,33 @@ object ScaleCatalog {
         device("BCM-500") claimedBy OmronWlcHandler::class.java,
         device("VIVA") claimedBy OmronWlcHandler::class.java,
         device("BLEsmart_0001000C0080E1A2B3C4") claimedBy OmronWlcHandler::class.java,
-
-        // --- Matched by advertisement fingerprint, not by name ---
-        // Yunmai X: advertised service 0x1320.
         advertisement(services = listOf(uuid16(0x1320))) claimedBy YunmaiXHandler::class.java,
-        // QN broadcast variant: company id 0xFFFF with the AABB magic header.
         advertisement(
             manufacturerData = listOf(
                 0xFFFF to byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0x00, 0x00, 0x00, 0x00)
             )
         ) claimedBy QNHandlerBroadcast::class.java,
-        // OKOK: company id behind one of the known names.
         advertisement(name = "ADV", manufacturerData = listOf(0x20CA to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
         advertisement(name = "ADV", manufacturerData = listOf(0x11CA to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
         advertisement(name = "ADV", manufacturerData = listOf(0xF0FF to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
-        // Etekcity Fit 8S: nameless, company id 0x06D0 plus service 0xFFD0.
+        // OKOK C0 rebrand (e.g. "OMIYA-C39-HW"): claimed because the frame embeds the
+        // advertiser's own MAC (bytes 7..12), whatever the name.
+        advertisement(
+            name = "OMIYA-C39-HW",
+            manufacturerData = listOf(0x4AC0 to hex("02BC 1194 0000 21 C0FFEE123456")),
+        ) claimedBy OkOkHandler::class.java,
+        // Chipsea-BLE: connectable GATT scale (service 0xFFF0), claimed by its exact name —
+        // not by the service, which is Chipsea's generic UART service.
+        device("Chipsea-BLE", uuid16(0xFFF0)) claimedBy ChipseaBleHandler::class.java,
         advertisement(
             services = listOf(uuid16(0xFFD0)),
             manufacturerData = listOf(ETEKCITY_COMPANY_ID to ByteArray(20)),
         ) claimedBy EtekcityFit8SHandler::class.java,
-        // Scaleup: any manufacturer record whose company-id low byte is 0xD0 (measuring) or 0xE0.
         advertisement(manufacturerData = listOf(0x1DD0 to ByteArray(9)))
             claimedBy ScaleupHandler::class.java,
-        // AiLink broadcast body-fat scale: service 0xF0A0 plus an encrypted, checksummed record
-        // whose "company id" is really the vendor's CID/VID pair. Real capture from an "EL1".
         advertisement(
             name = "EL1",
             services = listOf(uuid16(0xF0A0)),
@@ -342,13 +389,7 @@ object ScaleCatalog {
 
     // --- Registry queries -------------------------------------------------------------------
 
-    /**
-     * The handler [ScaleFactory.createCommunicator] would pick for [device], or null.
-     *
-     * A fresh registry per call: several handlers stash state in `supportFor` (e.g.
-     * StandardBeurerSanitasHandler remembers the matched model), so a shared instance would let one
-     * fixture bleed into the next.
-     */
+    /** The handler whose model [ScaleFactory.identify] would return for [device], or null. */
     fun winner(device: ScannedDeviceInfo): ScaleDeviceHandler? =
         ScaleFactory.createHandlers().firstOrNull { it.supportFor(device) != null }
 
@@ -358,8 +399,9 @@ object ScaleCatalog {
 
     // --- Catalog ----------------------------------------------------------------------------
 
-    /** One published row: what the winning handler reports for one fixture. */
+    /** One published row: one model of one handler. */
     data class Row(
+        val id: String,
         val displayName: String,
         val handler: String,
         val linkMode: LinkMode,
@@ -367,23 +409,26 @@ object ScaleCatalog {
         val implemented: Set<DeviceCapability>,
     )
 
-    /** Runs every fixture through the registry and collects what the winning handler reports. */
+    /** Every model of every registered handler. */
     fun rows(): List<Row> =
-        fixtures.mapNotNull { fixture ->
-            ScaleFactory.createHandlers().firstNotNullOfOrNull { handler ->
-                handler.supportFor(fixture.device)?.let { support ->
+        ScaleFactory.createHandlers()
+            .flatMap { handler ->
+                handler.models.map { model ->
                     Row(
-                        displayName = support.displayName,
+                        id = model.id,
+                        displayName = model.displayName,
                         handler = handler.javaClass.simpleName,
-                        linkMode = support.linkMode,
-                        capabilities = support.capabilities,
-                        implemented = support.implemented,
+                        linkMode = model.linkMode,
+                        capabilities = model.capabilities,
+                        implemented = model.implemented,
                     )
                 }
             }
-        }
-            .distinctBy { it.displayName }
             .sortedBy { it.displayName.lowercase() }
+
+    /** The model [ScaleFactory.identify] returns for [device], or null. */
+    fun model(device: ScannedDeviceInfo): DeviceSupport? =
+        ScaleFactory.createHandlers().firstNotNullOfOrNull { it.supportFor(device) }
 
     // --- Rendering --------------------------------------------------------------------------
 

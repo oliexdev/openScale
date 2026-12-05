@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.ScaleFactory
-import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.data.ConnectionStatus
@@ -40,7 +39,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -88,13 +86,16 @@ interface BluetoothFacade {
 
     @Composable
     fun DeviceConfigurationUi()
+
+    /** Display name of the scale model [scaleId], or null if no handler declares it. */
+    fun scaleModelName(scaleId: String): String?
 }
 
 /**
  * Facade responsible for orchestrating Bluetooth operations.
  *
  * This class encapsulates scanning, connection management,
- * saved device handling, and user context mapping (App [User] → [ScaleUser]).
+ * saved device handling, and the selected user context.
  * It exposes state as [StateFlow]s for UI consumption and emits one-shot messages
  * for transient events (e.g., Snackbar notifications).
  *
@@ -119,7 +120,7 @@ class BluetoothFacadeImpl @Inject constructor(
         scope = scope,
         scaleFactory = scaleFactory,
         measurementFacade = measurementFacade,
-        getCurrentScaleUser = { currentBtScaleUser.value }
+        getCurrentUserId = { currentAppUser.value?.id }
     )
 
     override val snackbarEventsFromConnector: SharedFlow<SnackbarEvent> = connection.snackbarEvents
@@ -142,6 +143,7 @@ class BluetoothFacadeImpl @Inject constructor(
 
     override val savedDevice: StateFlow<ScannedDeviceInfo?> =
         settingsFacade.observeSavedDevice()
+            .map { dev -> dev?.copy(determinedHandlerDisplayName = dev.scaleId?.let(scaleFactory::model)?.displayName) }
             .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
     // internal only (used by savedDeviceSupport); not part of the public interface
@@ -155,7 +157,7 @@ class BluetoothFacadeImpl @Inject constructor(
     override val savedDeviceSupport: StateFlow<DeviceSupport?> =
         combine(savedDevice, savedTuningProfile) { dev, tuning ->
             if (dev == null) return@combine null
-            val base = scaleFactory.getDeviceSupportFor(dev) ?: return@combine null
+            val base = dev.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(dev) ?: return@combine null
             base.copy(tuningProfile = tuning)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -165,22 +167,20 @@ class BluetoothFacadeImpl @Inject constructor(
         }
     }
 
+    override fun scaleModelName(scaleId: String): String? = scaleFactory.model(scaleId)?.displayName
+
     @Composable
     override fun DeviceConfigurationUi() {
         val device by savedDevice.collectAsState()
 
         device?.let { dev ->
-            // Create or remember the communicator for the current saved device
-            val communicator = remember(dev) { scaleFactory.createCommunicator(dev) }
-
-            // Render the device-specific UI directly from the communicator
-            communicator?.DeviceConfigurationUi()
+            val handler = remember(dev.scaleId, dev.address) { scaleFactory.handlerFor(dev.scaleId, dev.address) }
+            handler?.DeviceConfigurationUi()
         }
     }
 
     // --- Current user context ---
     private val currentAppUser = MutableStateFlow<User?>(null)
-    private val currentBtScaleUser = MutableStateFlow<ScaleUser?>(null)
 
     init {
         observeCurrentUser()
@@ -191,20 +191,10 @@ class BluetoothFacadeImpl @Inject constructor(
             userFacade.observeSelectedUser()
                 .collect { user ->
                     currentAppUser.value = user
-                    currentBtScaleUser.value = user?.let { toScaleUser(it) }
                     LogManager.i(TAG, "User context updated -> ${user?.name ?: "none"}")
                 }
         }
     }
-
-    private fun toScaleUser(u: User): ScaleUser =
-        ScaleUser().apply {
-            id = u.id
-            userName = u.name
-            birthday = Date(u.birthDate)
-            bodyHeight = u.heightCm
-            gender = u.gender
-        }
 
     // --- API: Scanning & Connection ---
     override fun startScan(durationMs: Long) {
@@ -229,7 +219,10 @@ class BluetoothFacadeImpl @Inject constructor(
 
             // Developer mode has to reach unsupported scales too – that is its whole point.
             val developerMode = settingsFacade.developerModeEnabled.first()
-            val (supported, handlerName) = scaleFactory.getSupportingHandlerInfo(dev)
+            // Saved before scale ids existed: identify once from the stored advertisement and keep the id.
+            val model = dev.scaleId?.let(scaleFactory::model)
+                ?: scaleFactory.identify(dev)?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
+            val supported = model != null
             if (!supported && !developerMode) {
                 LogManager.w(TAG, "Saved device '${dev.name}' is not recognized as supported anymore.")
             }
@@ -239,8 +232,8 @@ class BluetoothFacadeImpl @Inject constructor(
             // An unsupported device is handed over as such so the connector reports it to the user
             // instead of the tap silently doing nothing.
             val target = dev.copy(
-                isSupported = supported || developerMode,
-                determinedHandlerDisplayName = handlerName ?: dev.determinedHandlerDisplayName
+                determinedHandlerDisplayName = model?.displayName ?: dev.determinedHandlerDisplayName,
+                scaleId = model?.id ?: dev.scaleId
             )
 
             connection.connectToDevice(target)

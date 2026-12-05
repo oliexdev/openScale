@@ -38,7 +38,9 @@ import com.health.openscale.core.data.Percent
  *  - "OKOK V20"  (manufacturer id 0x20CA): stable flag + XOR checksum
  *  - "OKOK V11"  (manufacturer id 0x11CA): XOR checksum, unit & resolution in body properties
  *  - "OKOK VF0"  (manufacturer id 0xF0FF): simple weight field
- *  - "OKOK C0" (any manufacturer id where low byte == 0xC0): MAC-embedded, unit & resolution in attrib
+ *  - "OKOK C0" (any manufacturer id where low byte == 0xC0): MAC-embedded, unit & resolution in attrib.
+ *    Rebranded scales advertise their own names (e.g. "OMIYA-C39-HW"), so a 0xC0 frame that
+ *    carries the advertiser's own MAC is accepted under any name.
  *
  * Link mode: BROADCAST_ONLY (no GATT connection).
  */
@@ -54,6 +56,42 @@ class OkOkHandler : ScaleDeviceHandler() {
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
+
+        // What the device can in theory (capabilities) vs what we actually implement now (implemented)
+        private val IMPLEMENTED = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val OKOK_V20 = DeviceSupport(
+            id = "okok.v20",
+            displayName = "OKOK V20",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_V11 = DeviceSupport(
+            id = "okok.v11",
+            displayName = "OKOK V11",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_VF0 = DeviceSupport(
+            id = "okok.vf0",
+            displayName = "OKOK VF0",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_C0 = DeviceSupport(
+            id = "okok.c0",
+            displayName = "OKOK C0",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+
     }
 
     // Known manufacturer ids
@@ -85,6 +123,8 @@ class OkOkHandler : ScaleDeviceHandler() {
     private val IDX_IMPEDANCE_MSB = 2
     private val IDX_IMPEDANCE_LSB = 3
     private val IDX_ATTRIB     = 6
+    private val IDX_MAC        = 7
+    private val C0_FRAME_SIZE  = 13
     private val UNIT_KG   = 0
     private val UNIT_JIN  = 1
     private val UNIT_LB   = 2
@@ -92,51 +132,32 @@ class OkOkHandler : ScaleDeviceHandler() {
 
     private val NamelessAlias = "OKOK Nameless"
 
+    override val models = listOf(OKOK_V20, OKOK_V11, OKOK_VF0, OKOK_C0)
+
     /**
-     * Decide support + build a *dynamic* displayName based on manufacturer data present
+     * Decide support + pick the variant based on manufacturer data present
      * in the advertisement that matched this device.
      */
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val m = device.manufacturerData ?: return null
 
-        if (device.name.isEmpty() && containsLowByteC0(m))
-            device.name = NamelessAlias
-        val name = device.name
+        val name = if (device.name.isEmpty() && containsLowByteC0(m)) NamelessAlias else device.name
 
         val supports = name.equals(NamelessAlias)
                     || name.equals("ADV")
                     || name.equals("Chipsea-BLE")
                     || name.startsWith("Yoda0", ignoreCase = true)
                     || name.startsWith("Yoda1", ignoreCase = true)
+                    || embedsOwnMac(m, device.address)
         if (!supports) return null
 
-        val variantName = when {
-            hasKey(m, MANUF_V20) -> "OKOK V20"
-            hasKey(m, MANUF_V11) -> "OKOK V11"
-            hasKey(m, MANUF_VF0) -> "OKOK VF0"
-            containsLowByteC0(m) -> "OKOK C0"
+        return when {
+            hasKey(m, MANUF_V20) -> OKOK_V20
+            hasKey(m, MANUF_V11) -> OKOK_V11
+            hasKey(m, MANUF_VF0) -> OKOK_VF0
+            containsLowByteC0(m) -> OKOK_C0
             else -> null
-        } ?: return null
-
-        // What the device can in theory (capabilities) vs what we actually implement now (implemented)
-        val capabilities: Set<DeviceCapability> = when {
-            hasKey(m, MANUF_V20) -> setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            )
-            else -> setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
         }
-
-        val implemented: Set<DeviceCapability> = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM
-        )
-
-        return DeviceSupport(
-            displayName = variantName,
-            capabilities = capabilities,
-            implemented = implemented,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
     }
 
     /**
@@ -260,7 +281,7 @@ class OkOkHandler : ScaleDeviceHandler() {
     private fun parseC0(m: SparseArray<ByteArray>): Pair<Float, Float>? {
         val key = firstKeyWithLowByteC0(m) ?: return null
         val data = m.get(key) ?: return null
-        if (data.size < 13) return null
+        if (data.size < C0_FRAME_SIZE) return null
 
         val attrib = data[IDX_ATTRIB].toInt() and 0xFF
         val isStable = (attrib and 0x01) != 0
@@ -314,6 +335,17 @@ class OkOkHandler : ScaleDeviceHandler() {
             if ((k and 0xFF) == 0xC0) return k
         }
         return null
+    }
+
+    /** True if the 0xC0 frame carries [address] (bytes 7..12, same order as the string). */
+    private fun embedsOwnMac(sa: SparseArray<ByteArray>, address: String): Boolean {
+        val data = firstKeyWithLowByteC0(sa)?.let { sa.get(it) } ?: return false
+        if (data.size < C0_FRAME_SIZE) return false
+        val mac = address.split(':')
+        if (mac.size != 6) return false
+        return mac.indices.all { i ->
+            mac[i].toIntOrNull(16) == (data[IDX_MAC + i].toInt() and 0xFF)
+        }
     }
 
     private fun u16be(msb: Byte, lsb: Byte): Int =

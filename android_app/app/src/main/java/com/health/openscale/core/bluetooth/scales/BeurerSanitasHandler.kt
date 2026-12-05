@@ -18,7 +18,6 @@
 package com.health.openscale.core.bluetooth.scales
 
 import android.bluetooth.le.ScanResult
-import androidx.annotation.VisibleForTesting
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
@@ -49,9 +48,6 @@ import com.health.openscale.core.data.Percent
  * This class mirrors the legacy state machine with a simple step controller.
  */
 class BeurerSanitasHandler : ScaleDeviceHandler() {
-
-    enum class DeviceType { BEURER_BF700_800_RT_LIBRA, BEURER_BF710, SANITAS_SBF70_70 }
-
     // UUIDs
     private val SERVICE: UUID = uuid16(0xFFE0)
     private val CHR: UUID = uuid16(0xFFE1)
@@ -59,9 +55,6 @@ class BeurerSanitasHandler : ScaleDeviceHandler() {
     // Step machine: negative means "not waiting"; >=0 means "expect data in that step"
     private var waitForDataInStep: Int = -1
     private var step: Int = 0
-
-    // Device flavor (set in supportFor based on name)
-    private var deviceType: DeviceType? = null
 
     // Start byte and "alternative start byte" masks
     private var startByte: Byte = 0x00.toByte()
@@ -125,60 +118,37 @@ class BeurerSanitasHandler : ScaleDeviceHandler() {
 
     // -------------------- Capability & discovery --------------------
 
+    override val models = listOf(SUPPORT_BF700_800, SUPPORT_BF710, SUPPORT_SBF70)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val n = device.name.lowercase(Locale.US)
 
-        val type = when {
+        return when {
             // Beurer BF700/BF800/Runtastic Libra variants
             n.contains("bf-700") || n.contains("BEURER BF700".lowercase()) ||
                     n.contains("bf-800") || n.contains("BEURER BF800".lowercase()) ||
                     n.contains("RT-Libra-B".lowercase()) || n.contains("RT-Libra-W".lowercase()) ||
                     n.contains("Libra-B".lowercase()) || n.contains("Libra-W".lowercase()) ->
-                DeviceType.BEURER_BF700_800_RT_LIBRA
+                SUPPORT_BF700_800
 
             // Beurer BF710
             n.contains("BF700".lowercase()) || n.contains("BEURER BF710".lowercase()) ->
-                DeviceType.BEURER_BF710
+                SUPPORT_BF710
 
             // Sanitas / SilverCrest / Crane
             n.contains("SANITAS SBF70".lowercase()) || n.contains("sbf75") ||
                     n.contains("AICDSCALE1".lowercase()) ->
-                DeviceType.SANITAS_SBF70_70
+                SUPPORT_SBF70
 
             else -> null
-        } ?: return null
-
-        deviceType = type
-        val display = when (type) {
-            DeviceType.BEURER_BF700_800_RT_LIBRA -> "Beurer BF700/800 / Runtastic Libra"
-            DeviceType.BEURER_BF710 -> "Beurer BF710"
-            DeviceType.SANITAS_SBF70_70 -> "Sanitas SBF70 / SilverCrest SBF75 / Crane"
         }
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.UNIT_CONFIG,
-            DeviceCapability.BATTERY_LEVEL
-        )
-        return DeviceSupport(
-            displayName = display,
-            capabilities = caps,
-            implemented = caps,
-            tuningProfile = TuningProfile.Balanced,
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     override fun onConnected(user: ScaleUser) {
         // Compute device-specific start byte
-        startByte = when (deviceType) {
-            DeviceType.BEURER_BF700_800_RT_LIBRA -> ((0xF shl 4) or ID_START_NIBBLE_CMD).toByte()
-            DeviceType.BEURER_BF710,
-            DeviceType.SANITAS_SBF70_70 -> ((0xE shl 4) or ID_START_NIBBLE_CMD).toByte()
-            null -> ((0xE shl 4) or ID_START_NIBBLE_CMD).toByte() // safe default
+        startByte = when (model) {
+            SUPPORT_BF700_800 -> ((0xF shl 4) or ID_START_NIBBLE_CMD).toByte()
+            else -> ((0xE shl 4) or ID_START_NIBBLE_CMD).toByte()
         }
 
         // Reset state
@@ -371,7 +341,8 @@ class BeurerSanitasHandler : ScaleDeviceHandler() {
             cal.time = local.birthday
             val year = cal.get(Calendar.YEAR)
             for (ru in remoteUsers) {
-                if (localName.startsWith(ru.name) && year == ru.year) {
+                // The vendor app may store the scale's user names in lowercase.
+                if (localName.startsWith(ru.name, ignoreCase = true) && year == ru.year) {
                     ru.localUserId = local.id
                     logD("Remote ${ru.name} (0x${ru.remoteUserId.toString(16)}) → local ${local.userName} (${ru.localUserId})")
                     break
@@ -812,10 +783,28 @@ class BeurerSanitasHandler : ScaleDeviceHandler() {
         )
     }
 
-    // -------------------- Testing hooks --------------------
+    private companion object {
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.BATTERY_LEVEL
+        )
 
-    @VisibleForTesting
-    internal fun setDeviceTypeForTests(dt: DeviceType) {
-        deviceType = dt
+        private fun support(id: String, displayName: String) = DeviceSupport(
+            id = id,
+            displayName = displayName,
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        val SUPPORT_BF700_800 = support("beurer.bf700", "Beurer BF700/800 / Runtastic Libra")
+        val SUPPORT_BF710 = support("beurer.bf710", "Beurer BF710")
+        val SUPPORT_SBF70 = support("sanitas.sbf70", "Sanitas SBF70 / SilverCrest SBF75 / Crane")
     }
 }

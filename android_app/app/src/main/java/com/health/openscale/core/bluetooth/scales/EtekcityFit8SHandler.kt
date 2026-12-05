@@ -54,13 +54,30 @@ import com.health.openscale.core.data.Percent
  * 
  */
 class EtekcityFit8SHandler : ScaleDeviceHandler() {
+
     companion object {
         private const val MANUFACTURER_ID = 0x06D0
         private val SCALE_SERVICE = UUID.fromString("0000ffd0-0000-1000-8000-00805f9b34fb")
 
         /** Bytes the layout documented above needs; shorter records are not a measurement. */
         private const val PAYLOAD_SIZE = 20
+
+        private val SUPPORT = DeviceSupport(
+            id = "etekcity.fit_8s",
+            displayName = "Etekcity Fit 8S",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY,
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // device return data in manufacturer data with MANUFACTURER_ID key
@@ -75,18 +92,7 @@ class EtekcityFit8SHandler : ScaleDeviceHandler() {
             return null
         }
 
-        return DeviceSupport(
-            displayName = "Etekcity Fit 8S",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-            ),
-            linkMode = LinkMode.BROADCAST_ONLY,
-        )
+        return SUPPORT
     }
     
     

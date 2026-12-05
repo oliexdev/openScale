@@ -326,7 +326,7 @@ object GenericValueJson {
                     // build() sends dateValue verbatim as epoch millis in a decimal string.
                     InputFieldType.DATE, InputFieldType.TIME ->
                         o.optString("text", "").toLongOrNull()?.let { empty.copy(dateValue = it) }
-                    InputFieldType.USER, InputFieldType.IMAGE -> null
+                    InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null
                 }
                 if (parsed != null) out.add(type to parsed)
             }

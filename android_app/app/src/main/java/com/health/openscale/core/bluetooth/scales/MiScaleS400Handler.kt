@@ -51,6 +51,7 @@ import com.health.openscale.core.bluetooth.libs.BmrFormula
 import com.health.openscale.core.bluetooth.libs.BoneFormula
 import com.health.openscale.core.bluetooth.libs.S400Aggregator
 import com.health.openscale.core.bluetooth.libs.S400BodyComposition
+import com.health.openscale.core.bluetooth.libs.S400HydrationShift
 import com.health.openscale.core.bluetooth.libs.S400Decryptor
 import com.health.openscale.core.bluetooth.libs.S400Inputs
 import com.health.openscale.core.data.GenderType
@@ -94,13 +95,37 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
             "ecw", R.string.measurement_type_ecw,
             icon = MeasurementTypeIcon.IC_M_SCATTER_PLOT, color = 0xFF4FC3F7.toInt()
         )
+
         val INTRACELLULAR_WATER = MeasurementType.devicePercent(
             "icw", R.string.measurement_type_icw,
             icon = MeasurementTypeIcon.IC_M_BUBBLE_CHART, color = 0xFF0288D1.toInt()
         )
+
         val BODY_CELL_MASS = MeasurementType.deviceKg(
             "bcm", R.string.measurement_type_bcm,
             icon = MeasurementTypeIcon.IC_M_HIVE, color = 0xFF558B2F.toInt()
+        )
+
+        /** [S400HydrationShift] against the user's previous weighing; |value| >= 3 % is a warning. */
+        val HYDRATION_SHIFT = MeasurementType.devicePercent(
+            "hydration_shift", R.string.measurement_type_hydration_shift,
+            icon = MeasurementTypeIcon.IC_M_WATER_DROP, color = 0xFF26A69A.toInt()
+        )
+
+        private val S400 = DeviceSupport(
+            id = "xiaomi.s400",
+            displayName = "Xiaomi Body Composition Scale S400",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY,
+            measurementTypes = listOf(EXTRACELLULAR_WATER, INTRACELLULAR_WATER, BODY_CELL_MASS, HYDRATION_SHIFT)
         )
 
         private const val SETTINGS_KEY_BIND_KEY = "s400_bind_key"
@@ -258,6 +283,8 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
         }
     }
 
+    override val models = listOf(S400)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.ROOT)
 
@@ -270,19 +297,7 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
 
         if (!isS400) return null
 
-        return DeviceSupport(
-            displayName = "Xiaomi Body Composition Scale S400",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            ),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
+        return S400
     }
 
     /**
@@ -363,12 +378,22 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
                 sexMale = user.gender == GenderType.MALE,
                 heightCm = user.bodyHeight,
                 weightKg = finalized.weightKg,
-                rHighRaw = finalized.impedanceHigh,
-                // Single-band fallback when Packet B never arrives (older firmware path).
-                rLowRaw = finalized.impedanceLow ?: finalized.impedanceHigh,
+                // Single-band fallback when Packet B never arrives leaves both
+                // bands equal, which the dispersion gate then rejects: weight,
+                // BMI and the anthropometric outputs still come through.
+                rHighRaw = finalized.impedanceHigh ?: finalized.impedanceLow,
+                rLowRaw = finalized.impedanceLow,
             ),
             boneFormula = boneFormula,
             bmrFormula = bmrFormula,
+        )
+
+        val previous = lastMeasurementFor(user.id)
+        val hydrationShift = S400HydrationShift.shiftPct(
+            currentLow = finalized.impedanceLow,
+            currentHigh = finalized.impedanceHigh,
+            previousLow = previous?.get(MeasurementType.IMPEDANCE_LOW)?.value,
+            previousHigh = previous?.get(MeasurementType.IMPEDANCE)?.value,
         )
 
         val scaleMeasurement = ScaleMeasurement().apply {
@@ -376,8 +401,8 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
             userId = user.id
             this[MeasurementType.WEIGHT] = Kg(finalized.weightKg)
             finalized.heartRate?.let { this[MeasurementType.HEART_RATE] = Bpm(it) }
-            this[MeasurementType.IMPEDANCE] = Ohm(finalized.impedanceHigh.toFloat())
-            finalized.impedanceLow?.let { this[MeasurementType.IMPEDANCE_LOW] = Ohm(it.toFloat()) }
+            this[MeasurementType.IMPEDANCE_LOW] = Ohm(finalized.impedanceLow)
+            finalized.impedanceHigh?.let { this[MeasurementType.IMPEDANCE] = Ohm(it) }
 
             this[MeasurementType.BODY_FAT] = Percent(composition.bfPct ?: 0f)
             this[MeasurementType.WATER] = Percent(composition.tbwPct ?: 0f)
@@ -394,6 +419,7 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
             composition.ecwPct?.let { this[EXTRACELLULAR_WATER] = Percent(it) }
             composition.icwPct?.let { this[INTRACELLULAR_WATER] = Percent(it) }
             composition.bcmKg?.let { this[BODY_CELL_MASS] = Kg(it) }
+            hydrationShift?.let { this[HYDRATION_SHIFT] = Percent(it) }
         }
 
         publish(scaleMeasurement)

@@ -61,30 +61,35 @@ class BeurerBF450Handler : StandardWeightProfileHandler() {
     private var lastImpedance  = 0.0
 
     // DeviceSupport 
+    companion object {
+        private val BF450 = DeviceSupport(
+            id = "beurer.bf450",
+            displayName = "Beurer BF450",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.BATTERY_LEVEL,
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.HISTORY_READ,
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(BF450)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
         if ("bf450" !in name) return null
 
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.BATTERY_LEVEL,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.UNIT_CONFIG
-        )
-        val impl = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.HISTORY_READ,
-        )
-        return DeviceSupport(
-            displayName = "Beurer BF450",
-            capabilities = caps,
-            implemented = impl,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return BF450
     }
 
     // Connection
@@ -281,6 +286,10 @@ class BeurerBF450Handler : StandardWeightProfileHandler() {
 
     override fun transformBeforePublish(m: ScaleMeasurement): ScaleMeasurement {
         val transformed = super.transformBeforePublish(m)
+
+        // The BF450's 2A9C layout is not the standard one, so the base's soft-lean derivation is meaningless.
+        transformed.values.remove(MeasurementType.LBM)
+        transformed.values.remove(MeasurementType.BONE)
 
         if (pendingBodyComposition) {
             transformed[MeasurementType.BODY_FAT] = Percent(lastFatPct)

@@ -47,23 +47,8 @@ import com.health.openscale.core.data.Kg
  */
 class RunstarR5Handler : ScaleDeviceHandler() {
     companion object {
-        private const val WEIGHT_RAW_BASE = 0x680000
-    }
-
-    private val service = uuid16(0xFFB0)
-    private val writeCharacteristic = uuid16(0xFFB1)
-    private val notifyCharacteristic = uuid16(0xFFB2)
-
-    private var lastPublishedWeightRaw: Int? = null
-    private var lastPreviewWeightKg = -1f
-
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val name = device.name.uppercase(Locale.US)
-        // Match known advertising names only — not a "RUNSTAR-" prefix wildcard, which
-        // would also swallow the incompatible R6 (see RunstarR6Handler).
-        if (name != "RUNSTAR-R5" && name != "RUNSTAR-RX") return null
-
-        return DeviceSupport(
+        private val RUNSTAR_R5 = DeviceSupport(
+            id = "runstar.r5",
             displayName = "Runstar R5",
             capabilities = setOf(
                 DeviceCapability.LIVE_WEIGHT_STREAM,
@@ -80,6 +65,26 @@ class RunstarR5Handler : ScaleDeviceHandler() {
             ),
             linkMode = LinkMode.CONNECT_GATT
         )
+
+        private const val WEIGHT_RAW_BASE = 0x680000
+    }
+
+    private val service = uuid16(0xFFB0)
+    private val writeCharacteristic = uuid16(0xFFB1)
+    private val notifyCharacteristic = uuid16(0xFFB2)
+
+    private var lastPublishedWeightRaw: Int? = null
+    private var lastPreviewWeightKg = -1f
+
+    override val models = listOf(RUNSTAR_R5)
+
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
+        val name = device.name.uppercase(Locale.US)
+        // Match known advertising names only — not a "RUNSTAR-" prefix wildcard, which
+        // would also swallow the incompatible R6 (see RunstarR6Handler).
+        if (name != "RUNSTAR-R5" && name != "RUNSTAR-RX") return null
+
+        return RUNSTAR_R5
     }
 
     override fun onConnected(user: ScaleUser) {

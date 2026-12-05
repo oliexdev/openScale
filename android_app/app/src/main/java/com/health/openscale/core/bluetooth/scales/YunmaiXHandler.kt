@@ -40,7 +40,8 @@ import com.health.openscale.core.data.Percent
  * YMBS-M268 advertisement capture and confirmed against a live measurement):
  *
  *   [0..5]   device MAC, byte-reversed
- *   [6..8]   constant signature 0B 74 17
+ *   [6..8]   constant signature; 0B 74 17 on the international YMBS-M268,
+ *            06 52 11 on the Chinese M1827CH (好轻 mini 2S). Everything else is identical.
  *   [9]      per-session byte, constant within a weigh-in but varying between them
  *            (observed 0x04, 0x0F, 0x10); purpose unknown, so it is ignored
  *   [10]     state: 01 = measuring (live weight), 02 = weight stable,
@@ -51,7 +52,7 @@ import com.health.openscale.core.data.Percent
  *
  * Android peels the first two bytes off as the manufacturer id, so the payload seen here is
  * the last 14 bytes (offsets above shift by -2). That id is just part of the reversed MAC,
- * so matching relies on the MAC echo, the 0B 74 17 signature and the checksum.
+ * so matching relies on the MAC echo, a known signature and the checksum.
  */
 internal object YunmaiXAdv {
     const val STATE_LIVE = 0x01
@@ -67,8 +68,13 @@ internal object YunmaiXAdv {
     fun parse(manufacturerId: Int, payload: ByteArray?, address: String?): Frame? {
         if (payload == null || payload.size != 14) return null
 
-        // Constant signature
-        if (payload[4] != 0x0B.toByte() || payload[5] != 0x74.toByte() || payload[6] != 0x17.toByte()) {
+        // Constant signature. International YMBS-M268 units use 0B 74 17; the
+        // Chinese M1827CH (好轻 mini 2S) uses 06 52 11 with an otherwise identical frame.
+        val isInternationalSignature =
+            payload[4] == 0x0B.toByte() && payload[5] == 0x74.toByte() && payload[6] == 0x17.toByte()
+        val isChineseSignature =
+            payload[4] == 0x06.toByte() && payload[5] == 0x52.toByte() && payload[6] == 0x11.toByte()
+        if (!isInternationalSignature && !isChineseSignature) {
             return null
         }
 
@@ -106,17 +112,22 @@ internal object YunmaiXAdv {
  */
 class YunmaiXHandler : ScaleDeviceHandler() {
 
-    private val deviceSupport = DeviceSupport(
-        displayName = "Yunmai X",
-        capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM
-        ),
-        implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION
-        ),
-        linkMode = LinkMode.BROADCAST_ONLY
-    )
+    companion object {
+        private val YUNMAI_X = DeviceSupport(
+            id = "yunmai.x",
+            displayName = "Yunmai X",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+    }
+
+    override val models = listOf(YUNMAI_X)
 
     /** Publish the next final frame; re-armed by live/stable frames of a new session. */
     private var armed = true
@@ -126,7 +137,7 @@ class YunmaiXHandler : ScaleDeviceHandler() {
         if (manufacturerData != null) {
             for (i in 0 until manufacturerData.size()) {
                 if (YunmaiXAdv.parse(manufacturerData.keyAt(i), manufacturerData.valueAt(i), device.address) != null) {
-                    return deviceSupport
+                    return YUNMAI_X
                 }
             }
         }
@@ -134,7 +145,7 @@ class YunmaiXHandler : ScaleDeviceHandler() {
         // Saved-device snapshots carry no manufacturer data, and the scale advertises no
         // name — fall back to the advertised 16-bit service UUID.
         if (device.serviceUuids.any { it == uuid16(YunmaiXAdv.ADV_SERVICE_UUID16) }) {
-            return deviceSupport
+            return YUNMAI_X
         }
 
         return null

@@ -27,6 +27,7 @@ import android.net.Uri
 import com.health.openscale.BuildConfig
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
@@ -77,6 +78,11 @@ class DatabaseProvider : ContentProvider() {
         const val MUSCLE = "muscle"
         // Phase 2: self-describing generic value set (all types incl. custom) as a JSON string.
         const val VALUES_JSON = "values_json"
+        /**
+         * Where a measurement came from (`manual`, `ble:<scale id>`, `csv`, `provider:<package>[/<service>]`, …).
+         * On insert only the service is taken, e.g. `health_connect`; the package is the caller's.
+         */
+        const val SOURCE = "source"
     }
 
     override fun onCreate(): Boolean {
@@ -163,20 +169,26 @@ class DatabaseProvider : ContentProvider() {
                         val defaultMeasurementProjection = arrayOf(
                             MeasurementColumns._ID,
                             MeasurementColumns.DATETIME,
-                            MeasurementColumns.VALUES_JSON
+                            MeasurementColumns.VALUES_JSON,
+                            MeasurementColumns.SOURCE
                         )
                         val currentProjection = projection ?: defaultMeasurementProjection
                         val matrixCursor = MatrixCursor(currentProjection)
 
                         measurementsWithValuesList.forEach { mcv -> // mcv is MeasurementWithValues
                             val measurement = mcv.measurement
-                            val rowData = mutableListOf<Any?>()
-                            if (currentProjection.contains(MeasurementColumns._ID)) rowData.add(measurement.id)
-                            if (currentProjection.contains(MeasurementColumns.DATETIME)) rowData.add(measurement.timestamp)
-                            if (currentProjection.contains(MeasurementColumns.VALUES_JSON)) {
-                                val typesById = mcv.values.associate { it.type.id to it.type }
-                                val rawValues = mcv.values.map { it.value }
-                                rowData.add(GenericValueJson.build(rawValues, typesById))
+                            // In projection order, as the cursor's columns are.
+                            val rowData = currentProjection.map<String?, Any?> { column ->
+                                when (column) {
+                                    MeasurementColumns._ID -> measurement.id
+                                    MeasurementColumns.DATETIME -> measurement.timestamp
+                                    MeasurementColumns.VALUES_JSON -> GenericValueJson.build(
+                                        mcv.values.map { it.value },
+                                        mcv.values.associate { it.type.id to it.type }
+                                    )
+                                    MeasurementColumns.SOURCE -> measurement.source.encode()
+                                    else -> null
+                                }
                             }
                             matrixCursor.addRow(rowData.toTypedArray())
                         }
@@ -238,7 +250,8 @@ class DatabaseProvider : ContentProvider() {
                 val measurement = Measurement(
                     // id = 0, // Room will generate this if it's an AutoGenerate PrimaryKey
                     userId = userIdFromUri,
-                    timestamp = datetime
+                    timestamp = datetime,
+                    source = MeasurementSource.Provider(callingPackage ?: "unknown", values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() })
                 )
 
                 val measurementValuesToInsert = mutableListOf<MeasurementValue>()
@@ -311,7 +324,7 @@ class DatabaseProvider : ContentProvider() {
                     val insertedMeasurementId: Long? = runBlocking {
                         val pair = Pair(measurement, measurementValuesToInsert)
                         val ids = databaseRepository.insertMeasurementsWithValues(listOf(pair)) // Expects List<Pair<Measurement, List<MeasurementValue>>>
-                        ids.first.firstOrNull() // Returns list of inserted measurement IDs
+                        ids.first.firstOrNull()?.also { databaseRepository.recalculateDerivedValuesForMeasurement(it.toInt()) }
                     }
 
                     if (insertedMeasurementId != null && insertedMeasurementId > 0) {
@@ -439,7 +452,7 @@ class DatabaseProvider : ContentProvider() {
 
                                 if (existingValue != null) { // Value exists, so update it.
                                     if (existingValue.value.floatValue != targetValue) {
-                                        val updatedDbValue = existingValue.value.copy(floatValue = targetValue)
+                                        val updatedDbValue = existingValue.value.copy(floatValue = targetValue, inherited = false)
                                         databaseRepository.updateMeasurementValue(updatedDbValue)
                                         anyChangeMade = true
                                         LogManager.d(TAG, "Updated $typeKey for measurement ${measurementToUpdate.id} to $targetValue ${targetType.unit}")
@@ -595,8 +608,9 @@ class DatabaseProvider : ContentProvider() {
          * v3 — generic value JSON identifies types by `identity` (namespaced, stable across
          *      installations); the legacy `key`/`typeId` fields are gone from the wire in
          *      both directions — inbound entries without an identity are dropped.
+         * v4 — measurements carry their [MeasurementColumns.SOURCE]; an insert may name its service.
          */
-        private const val API_VERSION = 3
+        private const val API_VERSION = 4
         val AUTHORITY = BuildConfig.APPLICATION_ID + ".provider"
 
         private const val MATCH_TYPE_META = 1

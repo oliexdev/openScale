@@ -77,7 +77,7 @@ import java.util.concurrent.ConcurrentHashMap
  * `00 f3` with protocol version 2) or it never answers. Measurements arrive as DP 1 (`weight`)
  * and DP 9 (`realtime_data`) in 0.01 kg steps, with foot impedance on DP 7 (`body_r`) in ohms.
  *
- * The scale requires device_id / uuid / local_key (from the Tuya cloud, e.g. via tinytuya);
+ * The scale requires device_id / uuid / local_key from the Tuya cloud;
  * they are entered in the driver settings and never leave the device. See [TuyaBleLib].
  */
 class SilvergearTuyaHandler : ScaleDeviceHandler() {
@@ -87,10 +87,10 @@ class SilvergearTuyaHandler : ScaleDeviceHandler() {
         val CHAR_WRITE: UUID = UUID.fromString("00000001-0000-1001-8001-00805f9b07d0")
         val CHAR_NOTIFY: UUID = UUID.fromString("00000002-0000-1001-8001-00805f9b07d0")
 
-        internal const val SETTINGS_KEY_DEVICE_ID = "ble/tuya_silvergear/device_id"
-        internal const val SETTINGS_KEY_UUID = "ble/tuya_silvergear/uuid"
-        internal const val SETTINGS_KEY_LOCAL_KEY = "ble/tuya_silvergear/local_key"
-        internal const val SETTINGS_KEY_SEC_KEY = "ble/tuya_silvergear/sec_key"
+        internal const val SETTINGS_KEY_DEVICE_ID = "device_id"
+        internal const val SETTINGS_KEY_UUID = "uuid"
+        internal const val SETTINGS_KEY_LOCAL_KEY = "local_key"
+        internal const val SETTINGS_KEY_SEC_KEY = "sec_key"
 
         /** DP ids carrying weight in 0.01 kg steps on this scale family. */
         private val WEIGHT_DP_IDS = setOf(1, 9)
@@ -104,7 +104,18 @@ class SilvergearTuyaHandler : ScaleDeviceHandler() {
         private const val STABILITY_TICK_MS = 250L
         private const val STATUS_POLL_MS = 2_000L
         private const val RESPONSE_TIMEOUT_MS = 15_000L
+
+        private val SILVERGEAR = DeviceSupport(
+            id = "silvergear.smart_scale",
+            displayName = "Silvergear Smart Scale",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM, DeviceCapability.BODY_COMPOSITION),
+            implemented = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
+
+    override val models = listOf(SILVERGEAR)
 
     private var security: TuyaSecurity? = null
     private var sessionKey: ByteArray? = null
@@ -130,22 +141,8 @@ class SilvergearTuyaHandler : ScaleDeviceHandler() {
     private val earlyImpedances = ConcurrentHashMap<Int, Float>()
     private val earlyImpedanceTimes = ConcurrentHashMap<Int, Long>()
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        // Tuya scales keep the default name "TY" unless renamed in the vendor app.
-        // No other registered handler claims the exact name "TY".
-        // The FD50 service UUID is advertised but not required here: saved-device
-        // snapshots can lose parts of the advertisement data.
-        if (!device.name.equals("TY", ignoreCase = true)) return null
-
-        val caps = setOf(DeviceCapability.LIVE_WEIGHT_STREAM, DeviceCapability.BODY_COMPOSITION)
-        return DeviceSupport(
-            displayName = "Silvergear Smart Scale",
-            capabilities = caps,
-            implemented = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.CONNECT_GATT
-        )
-    }
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
+        if (device.name.equals("TY", ignoreCase = true) && SERVICE_FD50 in device.serviceUuids) SILVERGEAR else null
 
     override fun onConnected(user: ScaleUser) {
         resetState()
@@ -476,10 +473,12 @@ class SilvergearTuyaHandler : ScaleDeviceHandler() {
 
     private fun publishStable() {
         if (published) return
-        published = true
 
         val newestWeightDp = weightTimes.entries.maxByOrNull { it.value }?.key
         val kg = newestWeightDp?.let { weights[it] } ?: return
+        // A scale that reads 0 after stepping off is not a measurement.
+        if (kg < MIN_WEIGHT_KG) return
+        published = true
         val impedance = impedanceTimes.entries.maxByOrNull { it.value }?.key?.let { impedances[it] }
             ?: earlyImpedanceTimes.entries.maxByOrNull { it.value }?.key?.let { earlyImpedances[it] }
 
@@ -511,7 +510,8 @@ class SilvergearTuyaHandler : ScaleDeviceHandler() {
 
     // ── time sync replies ─────────────────────────────────────────────────────
 
-    private fun timezoneUnits(): Int = TimeZone.getDefault().rawOffset / 36_000 // 15-min units
+    // Local UTC offset including daylight saving time, in hours × 100.
+    private fun timezoneUnits(): Int = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 36_000
 
     private fun respondTime1(responseTo: Int) {
         val millis = System.currentTimeMillis().toString().toByteArray(Charsets.US_ASCII)
