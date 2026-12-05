@@ -157,6 +157,18 @@ class QNHandlerBroadcast : ScaleDeviceHandler() {
 
     // ── Device identification ─────────────────────────────────────────────────
 
+    companion object {
+        private val QN_BROADCAST = DeviceSupport(
+            id = "qn.broadcast",
+            displayName  = "QN Scale (Broadcast)",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented  = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            linkMode     = LinkMode.BROADCAST_ONLY
+        )
+    }
+
+    override val models = listOf(QN_BROADCAST)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // The sole reliable fingerprint for Variant 3 is the AABB magic header in
         // Manufacturer Specific Data (Company ID 0xFFFF). Name-based matching is
@@ -169,12 +181,7 @@ class QNHandlerBroadcast : ScaleDeviceHandler() {
 
         if (!isAabb) return null
 
-        return DeviceSupport(
-            displayName  = "QN Scale (Broadcast)",
-            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-            implemented  = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-            linkMode     = LinkMode.BROADCAST_ONLY
-        )
+        return QN_BROADCAST
     }
 
     // ── GATT hooks (intentional no-ops — device is non-connectable) ───────────

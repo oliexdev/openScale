@@ -68,7 +68,6 @@ import java.util.UUID
  * body composition, rather than feeding a bogus 0 into [StandardImpedanceLib].
  */
 class AiLinkBroadcastHandler : ScaleDeviceHandler() {
-
     companion object {
         /**
          * Advertised service that marks the AiLink *broadcast* profile
@@ -80,7 +79,23 @@ class AiLinkBroadcastHandler : ScaleDeviceHandler() {
         /** Guard against nonsense decodes; the hardware is a ~180 kg consumer scale. */
         private const val WEIGHT_MIN_KG = 1.0f
         private const val WEIGHT_MAX_KG = 300.0f
+
+        private val SUPPORT = DeviceSupport(
+            id = "ailink.body_fat_scale_broadcast",
+            displayName = "AiLink Body Fat Scale",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY,
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     private val serviceBroadcast: UUID = uuid16(SERVICE_BROADCAST_SHORT)
 
@@ -98,18 +113,7 @@ class AiLinkBroadcastHandler : ScaleDeviceHandler() {
         val mfr = device.manufacturerData ?: return null
         if (firstAiLinkFrame(mfr) == null) return null
 
-        return DeviceSupport(
-            displayName = "AiLink Body Fat Scale",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-            ),
-            linkMode = LinkMode.BROADCAST_ONLY,
-        )
+        return SUPPORT
     }
 
     // --- GATT hooks (intentional no-ops — the device is non-connectable) -----------------------

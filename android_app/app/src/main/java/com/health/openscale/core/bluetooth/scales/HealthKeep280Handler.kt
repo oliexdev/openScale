@@ -32,8 +32,19 @@ import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 
 class HealthKeep280Handler : ScaleDeviceHandler() {
-
     companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "healthkeep.smart_scale",
+            displayName = "Healthkeep Smart Scale",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /** Command byte marking the final measurement indication (weight + heart rate + impedance). */
         const val CMD_FINAL_MEASUREMENT = 0xA3
 
@@ -70,6 +81,8 @@ class HealthKeep280Handler : ScaleDeviceHandler() {
         }
     }
 
+    override val models = listOf(SUPPORT)
+
     private val SERVICE_UUID: UUID = uuid16(0xFFB0)
     private val WRITE_CHAR: UUID = uuid16(0xFFB1)
     private val NOTIFY_CHAR: UUID = uuid16(0xFFB2)
@@ -79,16 +92,7 @@ class HealthKeep280Handler : ScaleDeviceHandler() {
         val name = device.name.trim().uppercase(Locale.US)
 
         if (name.startsWith("HEALTHKEEP")) {
-            val caps = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            )
-            return DeviceSupport(
-                displayName = "Healthkeep Smart Scale",
-                capabilities = caps,
-                implemented = caps,
-                linkMode = LinkMode.CONNECT_GATT
-            )
+            return SUPPORT
         }
 
         return null

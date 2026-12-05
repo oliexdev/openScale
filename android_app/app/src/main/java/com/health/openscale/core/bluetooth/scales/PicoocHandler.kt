@@ -85,6 +85,8 @@ class PicoocHandler : ScaleDeviceHandler() {
     /** Latched in [onConnected] so [onDisconnected] can still publish after the link is gone. */
     private var sessionUser: ScaleUser? = null
 
+    override val models = listOf(PICOOC)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
 
@@ -97,35 +99,9 @@ class PicoocHandler : ScaleDeviceHandler() {
         // and the S3 Lite V2.0 which shows up as PICOOC-CQ) or, for the Latin series, a bare
         // "Latin-…" with no vendor prefix at all. No other handler in this package claims
         // either prefix.
-        val isPicooc = name.startsWith("picooc")
-        val isLatin = name.startsWith("latin-")
-        if (!isPicooc && !isLatin) return null
+        if (!name.startsWith("picooc") && !name.startsWith("latin-")) return null
 
-        return DeviceSupport(
-            // Show the advertised model: the line spans a lot of hardware and the name is the
-            // only thing that tells two of them apart in the device list.
-            displayName = if (isPicooc) device.name else "Picooc ${device.name}",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG,
-                DeviceCapability.HISTORY_READ,
-                DeviceCapability.BATTERY_LEVEL
-            ),
-            // History frames are logged but not decoded yet, and the scale only reports that the
-            // battery is low, never a level.
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return PICOOC
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -288,7 +264,7 @@ class PicoocHandler : ScaleDeviceHandler() {
 
         val frame = parseLiveFrame(data)
         if (frame == null) {
-            logW("Picooc live frame 0x%02X too short to decode (len=%d)".format(opcode, data.size))
+            logW("Picooc live frame 0x%02X has unsupported or truncated layout (len=%d)".format(opcode, data.size))
             return
         }
         logI("Picooc live: $frame")
@@ -450,6 +426,32 @@ class PicoocHandler : ScaleDeviceHandler() {
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
 
+        private val PICOOC = DeviceSupport(
+            id = "picooc.scale",
+            displayName = "PICOOC",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            // History frames are logged but not decoded yet, and the scale only reports that the
+            // battery is low, never a level.
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+
         // App→scale frame prefixes.
         const val PREFIX_LATIN = 0xF1
         const val PREFIX_MODERN = 0xA1
@@ -484,6 +486,12 @@ class PicoocHandler : ScaleDeviceHandler() {
          * arrive, which is exactly what a 1.5 s window did.
          */
         const val SETTLE_WAIT_MS = 8000L
+
+        /** Length of the PICOOC-CC live frame, which stops after the impedance field. */
+        private const val SHORT_LIVE_FRAME_SIZE = 10
+        /** Mini Pro (PICOOC-CQ): includes pounds and unit, but no phase angle or flag. */
+        private const val MINI_PRO_LIVE_FRAME_SIZE = 13
+        private const val KG_TO_LB = 2.20462f
 
         private const val MIN_WEIGHT_KG = 2.0f
         private const val MAX_WEIGHT_KG = 250.0f
@@ -553,7 +561,7 @@ class PicoocHandler : ScaleDeviceHandler() {
         )
 
         /**
-         * Decode a 0x39 / 0x52 streaming frame, or `null` if it is too short.
+         * Decode a 0x39 / 0x52 streaming frame, or `null` if its layout is unsupported or truncated.
          *
          * Layout: `[op][len][ts BE 4B][weight/20][impedance/10][lb/10][unit][phase/100][flag]`,
          * where `flag == 0` marks the reading as settled and reportable.
@@ -562,9 +570,37 @@ class PicoocHandler : ScaleDeviceHandler() {
          * `86 2C`, and 0x862C/10 = 3434.8 is nonsense while (0x862C & 0x7FFF)/10 = 158.0 lb
          * matches 71.7 kg exactly. The top bit is therefore a separate flag, not part of the
          * value. It is decoded into [LiveFrame.poundFlag] and logged pending an explanation.
+         *
+         * PICOOC-CC and PICOOC-S3 send a short 10-byte variant instead: `[op][len][ts BE 4B]
+         * [weight/20][impedance/10]`, with no pound, unit, phase or flag fields. It arrives once,
+         * after the profile exchange, with the settled reading, so it is treated as complete. The
+         * impedance is 0 when the user weighs with socks on.
+         *
+         * Mini Pro (also named PICOOC-CQ) sends a 13-byte variant ending at the unit field.
+         * Captured readings of 69.0 / 69.1 kg give 543 / 544 ohms and 152.2 / 152.4 lb with
+         * the same scaling and pound mask as the long frame. There is no phase angle or
+         * completion flag. Like the 10-byte variant, the result is treated as complete;
+         * publication still waits for the settle window or the scale's disconnect after ACK.
          */
         fun parseLiveFrame(data: ByteArray): LiveFrame? {
-            if (data.size < 16) return null
+            val isMiniPro = data.size >= MINI_PRO_LIVE_FRAME_SIZE &&
+                u8(data, 1) == MINI_PRO_LIVE_FRAME_SIZE
+            // Keyed on the length byte, so a truncated long frame is still rejected below.
+            if (data.size >= SHORT_LIVE_FRAME_SIZE && u8(data, 1) == SHORT_LIVE_FRAME_SIZE) {
+                val weightKg = u16be(data, 6) / 20.0f
+                return LiveFrame(
+                    timestamp = ((u8(data, 2).toLong() shl 24) or (u8(data, 3).toLong() shl 16) or
+                        (u8(data, 4).toLong() shl 8) or u8(data, 5).toLong()),
+                    weightKg = weightKg,
+                    impedance = u16be(data, 8) / 10.0,
+                    weightLb = weightKg * KG_TO_LB,
+                    unit = 0,
+                    phaseAngle = 0f,
+                    complete = true,
+                    poundFlag = false,
+                )
+            }
+            if (!isMiniPro && data.size < 16) return null
             return LiveFrame(
                 timestamp = ((u8(data, 2).toLong() shl 24) or (u8(data, 3).toLong() shl 16) or
                     (u8(data, 4).toLong() shl 8) or u8(data, 5).toLong()),
@@ -572,8 +608,8 @@ class PicoocHandler : ScaleDeviceHandler() {
                 impedance = u16be(data, 8) / 10.0,
                 weightLb = (u16be(data, 10) and 0x7FFF) / 10.0f,
                 unit = u8(data, 12),
-                phaseAngle = u16be(data, 13) / 100.0f,
-                complete = u8(data, 15) == 0,
+                phaseAngle = if (isMiniPro) 0f else u16be(data, 13) / 100.0f,
+                complete = isMiniPro || u8(data, 15) == 0,
                 poundFlag = (u8(data, 10) and 0x80) != 0,
             )
         }

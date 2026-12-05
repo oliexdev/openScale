@@ -18,11 +18,14 @@
 package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.bluetooth.ScaleCatalog
 import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.bluetooth.libs.Wla25BodyComposition
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.WeightUnit
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Test
 import java.util.Calendar
@@ -176,11 +179,43 @@ class RunstarR6HandlerTest {
         val (handler, callbacks) = connected()
 
         handler.handleNotification(CHAR_RESULT, hex("05 1a 00 a3 25 00 28 64 00 00 32 00 0a 00 00 00 0a 00 00 1a"))
+        assertThat(callbacks.published).isEmpty() // part 1 waits for part 2
+        handler.handleNotification(CHAR_RESULT, hex("05 1a 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"))
 
         val measurement = callbacks.published.single()
         assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-3f).of(10.34f)
         assertThat(measurement[MeasurementType.IMPEDANCE]).isNull()
         assertThat(measurement[MeasurementType.BODY_FAT]).isNull()
+    }
+
+    // Synthetic, in the layout of a captured Sacoma Ultra weigh-in (handlebar held): 72.40 kg,
+    // impedances 24.0, 340.0, 350.0, 280.0, 285.0 | 19.0, 300.0, 310.0, 250.0, 255.0 Ω.
+    private val sacomaPart1 = hex("02 1a 00 a3 25 01 1a d0 00 00 f0 0d 48 0d ac 0a f0 0b 22 18")
+    private val sacomaPart2 = hex("02 1a 01 00 be 0b b8 0c 1c 09 c4 09 f6 00 00 00 00 00 00 15")
+
+    @Test
+    fun `derives WLA25 body composition from a two-part A3`() {
+        val (handler, callbacks) = connected(heightCm = 180f)
+
+        handler.handleNotification(CHAR_RESULT, sacomaPart1)
+        handler.handleNotification(CHAR_RESULT, sacomaPart2)
+
+        val measurement = callbacks.published.single()
+        assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-3f).of(72.4f)
+        assertThat(measurement[MeasurementType.BODY_FAT]?.value).isWithin(1e-3f).of(15.8f)
+        assertThat(measurement[MeasurementType.IMPEDANCE]).isNull()
+        // MUSCLE is skeletal muscle; the broad WLA25 "muscle rate" is TOTAL_MUSCLE.
+        val wla25 = Wla25BodyComposition.compute(
+            180, 72.4, doubleArrayOf(24.0, 340.0, 350.0, 280.0, 285.0, 19.0, 300.0, 310.0, 250.0, 255.0)
+        )!!
+        assertThat(measurement[MeasurementType.MUSCLE]?.value).isEqualTo(wla25.skeletalMuscle)
+        assertThat(measurement[RunstarR6Handler.TOTAL_MUSCLE]?.value).isEqualTo(wla25.musclePercent)
+        assertThat(wla25.skeletalMuscle).isLessThan(60f) // openScale's skeletal-muscle range
+        // 31-year-old woman at 15.8 % fat: WLA25 body age band "< 24 %" is age - 3.
+        assertThat(measurement[RunstarR6Handler.METABOLIC_AGE]).isEqualTo(28)
+        // Left to openScale's derived values.
+        assertThat(measurement[MeasurementType.BMR]).isNull()
+        assertThat(measurement[MeasurementType.LBM]).isNull()
     }
 
     @Test
@@ -277,19 +312,88 @@ class RunstarR6HandlerTest {
         assertThat(RunstarR6Handler.isChecksumValid(f)).isTrue()
     }
 
+    @Test
+    fun `claims the Lescale F4P by name`() {
+        val support = RunstarR6Handler().supportFor(ScaleCatalog.device("Lescale F4P"))
+        assertThat(support).isNotNull()
+        assertThat(support!!.displayName).isEqualTo("Lescale F4P")
+    }
+
+    @Test
+    fun `decodes the frame captured from a Lescale F4P`() {
+        // Verbatim from a barefoot weigh-in with the scale displaying pounds (trailer flag
+        // 0x20): 73.55 kg, 71 bpm, 493 Ω.
+        val captured = hex("19 08 00 a3 00 01 1f 4e 47 01 ed 00 00 00 00 00 00 00 00 26")
+        val result = RunstarR6Handler.decodeFinalResult(captured)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.status).isEqualTo(0x00)
+        assertThat(result.grams).isEqualTo(73550)
+        assertThat(result.heartRate).isEqualTo(71)
+        assertThat(result.impedanceOhm).isEqualTo(493)
+    }
+
+    @Test
+    fun `accepts the Lescale F4P unit flag in the trailer`() {
+        // Captured F4P frames in pounds: live A2 (73.55 kg, measuring), device info A1 and
+        // a history A4. Each trailer is 0x20 | checksum.
+        listOf(
+            "ff 07 00 a2 01 00 01 1f 4e 00 00 00 00 00 00 00 00 00 00 31",
+            "01 08 00 a1 80 71 1e 5a 00 07 05 00 00 00 00 00 00 00 00 36",
+            "11 0c 00 a4 6a d5 3c 69 00 01 1f 4e 00 00 00 00 00 00 00 36",
+        ).map(::hex).forEach { f ->
+            assertThat(f[19].toInt() and RunstarR6Handler.FLAG_UNIT_LB)
+                .isEqualTo(RunstarR6Handler.FLAG_UNIT_LB)
+            assertThat(RunstarR6Handler.isChecksumValid(f)).isTrue()
+        }
+        // The same A3 in kg, captured after a user frame without the flag switched the unit.
+        assertThat(
+            RunstarR6Handler.isChecksumValid(hex("06 08 00 a3 00 01 1f 80 00 00 00 00 00 00 00 00 00 00 00 03"))
+        ).isTrue()
+    }
+
+    @Test
+    fun `still rejects a flagged trailer whose checksum bits are wrong`() {
+        val f = hex("19 08 00 a3 00 01 1f 4e 47 01 ed 00 00 00 00 00 00 00 00 26")
+        f[19] = (0x20 or ((f[19].toInt() + 1) and 0x1F)).toByte()
+        assertThat(RunstarR6Handler.decodeFinalResult(f)).isNull()
+    }
+
+    @Test
+    fun `builds the user frame the Lescale F4P accepted in pounds`() {
+        // Written to a real F4P, which answered 0xA0 01 and kept displaying pounds:
+        // male, 25, 178 cm. Without the 0x20 flag the same frame switched it to kg.
+        val sent = hex("01 10 00 ba 6a d5 3a 8a 01 4a 00 00 00 00 b2 00 00 99 2f 22")
+
+        val payload = RunstarR6Handler.encodeHoffenUserInfo(
+            epochSeconds = 0x6AD53A8AL, heightCm = 178, age = 25, isMale = true
+        )
+
+        assertThat(payload).isEqualTo(sent.copyOfRange(4, 19))
+        assertThat(RunstarR6Handler.computeChecksum(sent) or RunstarR6Handler.unitFlags(WeightUnit.LB))
+            .isEqualTo(sent[19].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `only pounds set the F4P unit flag`() {
+        assertThat(RunstarR6Handler.unitFlags(WeightUnit.LB)).isEqualTo(0x20)
+        assertThat(RunstarR6Handler.unitFlags(WeightUnit.KG)).isEqualTo(0x00)
+        assertThat(RunstarR6Handler.unitFlags(WeightUnit.ST)).isEqualTo(0x00)
+    }
+
     // --- Harness ---------------------------------------------------------------
 
     private val CHAR_RESULT: UUID = uuid16(0xFFB3)
 
     /** A connected handler and what it publishes; writes (acks) are discarded. */
-    private fun connected(): Pair<RunstarR6Handler, CapturingCallbacks> {
+    private fun connected(heightCm: Float = 165f): Pair<RunstarR6Handler, CapturingCallbacks> {
         val user = ScaleUser(
             id = 7,
             birthday = Calendar.getInstance().apply { add(Calendar.YEAR, -31); add(Calendar.DAY_OF_YEAR, -1) }.time,
-            bodyHeight = 165f,
+            bodyHeight = heightCm,
             gender = GenderType.FEMALE,
         )
-        val handler = RunstarR6Handler()
+        val handler = RunstarR6Handler().apply { select(models.first()) }
         val callbacks = CapturingCallbacks()
         handler.attach(
             transport = NullTransport(),

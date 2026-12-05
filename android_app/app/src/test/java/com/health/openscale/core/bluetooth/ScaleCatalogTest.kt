@@ -18,18 +18,21 @@
 package com.health.openscale.core.bluetooth
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.health.openscale.core.data.MeasurementType
 import java.io.File
+import java.lang.reflect.Modifier
 
 /**
  * Keeps the published scale list honest and regenerates it.
  *
  * The wiki page "Supported scales in openScale" used to be maintained by hand and drifted behind
  * the registry — scales were added to [ScaleFactory] for releases without ever reaching the table.
- * [ScaleCatalog] derives that table from `supportFor` instead; this test is the half that stops it
+ * [ScaleCatalog] derives that table from the handlers' declared models instead; this test is the half that stops it
  * from going stale again: a handler nobody lists a fixture for fails the build.
  *
  * Robolectric is required because some handlers touch the Android framework while being constructed
@@ -48,9 +51,52 @@ class ScaleCatalogTest {
     @Test
     fun `every registered handler is covered by a fixture`() {
         val registered = ScaleFactory.createHandlers().map { it.javaClass.simpleName }.toSet()
-        val covered = ScaleCatalog.rows().map { it.handler }.toSet()
+        val covered = ScaleCatalog.fixtures.mapNotNull { ScaleCatalog.winner(it.device)?.javaClass?.simpleName }.toSet()
 
         assertThat(registered - covered).isEmpty()
+    }
+
+    /**
+     * The table is generated from [ScaleDeviceHandler.models], so a model without a fixture would be
+     * published without ever being proven reachable through `supportFor`.
+     */
+    @Test
+    fun `every declared model is covered by a fixture`() {
+        val declared = ScaleCatalog.rows().map { it.id }.toSet()
+        val covered = ScaleCatalog.fixtures.mapNotNull { ScaleCatalog.model(it.device)?.id }.toSet()
+
+        assertThat(declared - covered).isEmpty()
+    }
+
+    /** `supportFor` must hand out one of the handler's declared models, never an ad-hoc one. */
+    @Test
+    fun `every fixture resolves to a declared model of its handler`() {
+        for (fixture in ScaleCatalog.fixtures) {
+            val handler = ScaleCatalog.winner(fixture.device) ?: continue
+            val model = handler.supportFor(fixture.device)
+
+            assertWithMessage("device '${fixture.device.name}'").that(handler.models).contains(model)
+        }
+    }
+
+    /**
+     * A handler's own `ble.*` types must be declared on the models that report them, so they are
+     * known without the scale. Every such constant in a handler must appear on one of its models.
+     */
+    @Test
+    fun `every device type a handler declares is listed on one of its models`() {
+        for (handler in ScaleFactory.createHandlers()) {
+            val declared = handler.javaClass.declaredFields
+                .filter { Modifier.isStatic(it.modifiers) && MeasurementType.Key::class.java.isAssignableFrom(it.type) }
+                .map { field -> field.isAccessible = true; field.get(null) as MeasurementType.Key<*> }
+                .filter { it.identity.startsWith(MeasurementType.DEVICE_PREFIX) }
+            val listed = handler.models.flatMap { it.measurementTypes }
+
+            assertWithMessage(handler.javaClass.simpleName).that(listed).containsAtLeastElementsIn(declared)
+            listed.forEach {
+                assertWithMessage(handler.javaClass.simpleName).that(it.identity).startsWith(MeasurementType.DEVICE_PREFIX)
+            }
+        }
     }
 
     /** Two rows with the same product name would publish a duplicate line in the wiki table. */

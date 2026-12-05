@@ -13,6 +13,28 @@ import com.health.openscale.core.data.Kg
  * Handler for EEBBL Body Fat Scale (P1) - 8-electrode with handle.
  */
 class EEBBLHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "eebbl.p1",
+            displayName = "EEBBL Body Fat Scale (P1) - 8-electrode",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE_UUID = uuid16(0xFFB0)
     private val CHAR_NOTIFY  = uuid16(0xFFB2)
@@ -39,23 +61,7 @@ class EEBBLHandler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase()
         if (name.contains("EEBBL") || name.contains("P1")) {
-            return DeviceSupport(
-                displayName = "EEBBL Body Fat Scale (P1) - 8-electrode",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.UNIT_CONFIG
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.UNIT_CONFIG
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
+            return SUPPORT
         }
         return null
     }

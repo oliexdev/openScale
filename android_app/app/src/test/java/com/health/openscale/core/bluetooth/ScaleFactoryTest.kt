@@ -113,19 +113,12 @@ class ScaleFactoryTest {
         }
     }
 
-    /**
-     * The Yunmai driver is registered twice with different constructor arguments, so the class
-     * name alone does not prove the right variant answered — check the reported product instead.
-     */
+    /** One Yunmai handler serves two models, so the class name alone does not prove the variant. */
     @Test
-    fun `the two Yunmai registry entries stay distinguishable`() {
-        val classic = winner(device("YUNMAI-ISSE-1234"))
-        val mini = winner(device("YUNMAI-SIGNAL-1234"))
-
-        assertThat(classic).isInstanceOf(YunmaiHandler::class.java)
-        assertThat(mini).isInstanceOf(YunmaiHandler::class.java)
-        assertThat(classic!!.supportFor(device("YUNMAI-ISSE-1234"))!!.displayName)
-            .isNotEqualTo(mini!!.supportFor(device("YUNMAI-SIGNAL-1234"))!!.displayName)
+    fun `the two Yunmai models stay distinguishable`() {
+        assertThat(winner(device("YUNMAI-ISSE-1234"))).isInstanceOf(YunmaiHandler::class.java)
+        assertThat(ScaleCatalog.model(device("YUNMAI-ISSE-1234"))?.id).isEqualTo("yunmai.se")
+        assertThat(ScaleCatalog.model(device("YUNMAI-SIGNAL-1234"))?.id).isEqualTo("yunmai.mini")
     }
 
     /**
@@ -425,8 +418,7 @@ class ScaleFactoryTest {
 
     /**
      * Guards against a handler being pasted into the list twice — harmless at runtime, but it
-     * hides the real winner and makes the order impossible to reason about. YunmaiHandler is the
-     * one intentional double entry (classic + mini).
+     * hides the real winner and makes the order impossible to reason about.
      */
     @Test
     fun `registry contains no accidental duplicate handlers`() {
@@ -435,6 +427,144 @@ class ScaleFactoryTest {
             .eachCount()
             .filterValues { it > 1 }
 
-        assertThat(duplicates).containsExactly("YunmaiHandler", 2)
+        assertThat(duplicates).isEmpty()
+    }
+
+    /**
+     * Model ids are stored with the saved scale and with measurements. Renaming or dropping one
+     * breaks those references on existing installs, so this list may only ever grow.
+     */
+    @Test
+    fun `model ids are unique, well-formed and never change`() {
+        val ids = ScaleFactory.createHandlers().flatMap { handler -> handler.models.map { it.id } }
+
+        assertThat(ids).containsNoDuplicates()
+        ids.forEach { assertWithMessage("id '%s'", it).that(it).matches("[a-z0-9_]+\\.[a-z0-9_.-]+") }
+        assertThat(ids).containsExactly(
+            "1byone.classic",
+            "1byone.new",
+            "aaa.broadcast_scale",
+            "active_era.bf-06",
+            "afu.bh-tz-b1",
+            "ailink.body_fat_scale_broadcast",
+            "alpha.smart_scale_pro_3",
+            "and.uc-352ble",
+            "beurer.bf1000",
+            "beurer.bf105",
+            "beurer.bf450",
+            "beurer.bf500",
+            "beurer.bf600",
+            "beurer.bf700",
+            "beurer.bf710",
+            "beurer.bf915",
+            "beurer.bf950",
+            "bodyconnect.1body_connect",
+            "bodyconnect.1x-line",
+            "bodypod.body_pod_2",
+            "chipsea.ble",
+            "cult.smart_scale_pro",
+            "digoo.dg-so38h",
+            "dr_trust.ssw532",
+            "ebelter.body_fat-b2",
+            "eebbl.p1",
+            "etekcity.esf-551",
+            "etekcity.fit_8s",
+            "eufy.a1_t9120",
+            "eufy.c1_t9146",
+            "eufy.c20_t9130",
+            "eufy.p1_t9147",
+            "eufy.smart_scale_p2",
+            "excelvan.cf36xble",
+            "exingtech.y1",
+            "fitdays.fg2202wb",
+            "fittrack.dara_2.0",
+            "healthkeep.smart_scale",
+            "hesley.yunchen",
+            "hoffen.bbs-8107",
+            "hoffen.ho-36",
+            "honor.scale_2",
+            "honor.smart_scale_ch100s",
+            "huawei.ah100",
+            "huawei.ch100",
+            "huawei.scale_2_pro",
+            "huawei.scale_3",
+            "huawei.scale_3_pro",
+            "huawei.wsp_scale",
+            "hume.dara_2.0",
+            "ifit.scale",
+            "ihealth.hs2s",
+            "ihealth.hs2s_pro",
+            "ihealth.hs3",
+            "inlife.fatscale",
+            "keep.s3",
+            "lescale.f4p",
+            "medisana.bs430",
+            "medisana.bs444",
+            "medisana.bs44x",
+            "meditive.uip50",
+            "okok.c0",
+            "okok.v11",
+            "okok.v20",
+            "okok.vf0",
+            "omron.bcm-500",
+            "omron.hbf-222t",
+            "omron.hbf-227t",
+            "omron.hbf-228t",
+            "omron.hbf-230t",
+            "omron.hbf-702t",
+            "omron.krd-703t",
+            "omron.viva",
+            "openscale.custom",
+            "picooc.mini_lite",
+            "picooc.scale",
+            "proficare.pc-pw_3008_bt",
+            "qardio.qardiobase",
+            "qn.broadcast",
+            "qn.renpho_scale",
+            "qn.scale",
+            "realme.smart_scale",
+            "redmond.rs-73s",
+            "redmond.rs-744s",
+            "redmond.rs-745s",
+            "redmond.rs-762s",
+            "redmond.rs-773s",
+            "redmond.rs-78s",
+            "relaxmedic.scale",
+            "renpho.es-26bb-b",
+            "renpho.es-cs20m",
+            "renpho.es-wbe28",
+            "renpho.r-a012",
+            "renpho.r-a020",
+            "robi.s9",
+            "runstar.r5",
+            "runstar.r6",
+            "ryfit.smart_scale",
+            "sacoma.ultra",
+            "samsung.gp-belad001bp0",
+            "sanitas.sbf70",
+            "sanitas.sbf72",
+            "sanitas.sbf73",
+            "scaleup.scale",
+            "senssun.fat",
+            "sinocare.weight_scale",
+            "soehnle.shape",
+            "swan.mgb",
+            "taylor.5331891",
+            "terraillon.smart_connect",
+            "trisa.body_analyze_4.0",
+            "urikar.aero_i",
+            "vitafit.vt701",
+            "weightgurus.smart_scale_0376",
+            "wyze.scale_x",
+            "wyze.whscl1",
+            "xiaomi.body_composition_scale_s800",
+            "xiaomi.mi_scale_v1",
+            "xiaomi.mi_scale_v2",
+            "xiaomi.s400",
+            "xiaomi.smart_scale_s200",
+            "yunmai.mini",
+            "yunmai.se",
+            "yunmai.x",
+        )
     }
 }

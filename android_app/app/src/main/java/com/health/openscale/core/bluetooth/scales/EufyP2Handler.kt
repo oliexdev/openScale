@@ -46,6 +46,19 @@ import com.health.openscale.core.data.Ohm
  * with impedance. See [EufyP2Lib] for the protocol details and tests.
  */
 class EufyP2Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(DeviceCapability.LIVE_WEIGHT_STREAM, DeviceCapability.BODY_COMPOSITION)
+        private val SUPPORT = DeviceSupport(
+            id = "eufy.smart_scale_p2",
+            displayName = "Eufy Smart Scale P2/P2 Pro",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            tuningProfile = TuningProfile.Conservative, // Eufy needs slow handshake pacing
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE: UUID = uuid16(0xFFF0)
     private val CHAR_WRITE: UUID = uuid16(0xFFF1)
@@ -58,23 +71,15 @@ class EufyP2Handler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         if (!name.startsWith("eufy t9148") && !name.startsWith("eufy t9149")) return null
-
-        val caps = setOf(DeviceCapability.LIVE_WEIGHT_STREAM, DeviceCapability.BODY_COMPOSITION)
-        return DeviceSupport(
-            displayName = "Eufy Smart Scale P2/P2 Pro",
-            capabilities = caps,
-            implemented = caps,
-            tuningProfile = TuningProfile.Conservative, // Eufy needs slow handshake pacing
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {
         auth = null
         c3Seen = false
 
-        val mac = getPeripheral()?.address
-        if (mac.isNullOrEmpty()) {
+        val mac = address
+        if (mac.isEmpty()) {
             logE("Eufy P2: no device MAC available — cannot authenticate")
             return
         }

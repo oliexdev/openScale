@@ -18,21 +18,27 @@ import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 
 class EufyC20Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "eufy.c20_t9130",
+            displayName = "Eufy C20 (T9130)",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.HISTORY_READ
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+    }
+
+    override val models = listOf(SUPPORT)
+
     private val MANUFACTURER_ID = 48228
-    private val deviceSupport = DeviceSupport(
-        displayName = "Eufy C20 (T9130)",
-        capabilities = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.HISTORY_READ
-        ),
-        implemented = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION
-        ),
-        tuningProfile = TuningProfile.Conservative,
-        linkMode = LinkMode.BROADCAST_ONLY
-    )
 
     // single simple global stored measurement to merge into
     private var stored: ScaleMeasurement? = null
@@ -49,10 +55,10 @@ class EufyC20Handler : ScaleDeviceHandler() {
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val m = device.manufacturerData
-        if (m != null && extractManufacturerIds(m).any { it == MANUFACTURER_ID }) return deviceSupport
+        if (m != null && extractManufacturerIds(m).any { it == MANUFACTURER_ID }) return SUPPORT
         val un = device.name.uppercase(Locale.US)
         if (un.startsWith("EUFY") && (un.contains("C20") || un.contains("T9130"))) {
-            return deviceSupport
+            return SUPPORT
         }
         return null
     }

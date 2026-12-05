@@ -108,8 +108,27 @@ import com.health.openscale.core.data.Percent
  * provide, and [ScaleMeasurement] has no field for the last one regardless.
  */
 class HumeDara2Handler : ScaleDeviceHandler() {
-
     companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "hume.dara_2.0",
+            displayName = "Hume Health Dara 2.0",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            // Body composition is StandardImpedanceLib's estimate, not a device reading — see
+            // the class doc comment for the measured accuracy against Hume's own display.
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /** Only trust the impedance-derived body-comp formula in the plausible foot-to-foot
          *  BIA range — see [StandardImpedanceLib]'s own doc comment (500 ± 100Ω for a ~180cm
          *  adult of normal BMI). The very first unit we captured read ~26Ω on a rushed/bad
@@ -137,6 +156,8 @@ class HumeDara2Handler : ScaleDeviceHandler() {
                     frame[6].toInt() or frame[7].toInt()) != 0
     }
 
+    override val models = listOf(SUPPORT)
+
     private val SVC get() = uuid16(0xFFF0)
     private val CHAR_WRITE get() = uuid16(0xFFF1)
     private val CHAR_NOTIFY get() = uuid16(0xFFF4)
@@ -146,25 +167,7 @@ class HumeDara2Handler : ScaleDeviceHandler() {
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.equals("Dara 2.0", ignoreCase = true)) return null
-
-        return DeviceSupport(
-            displayName = "Hume Health Dara 2.0",
-            capabilities = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            // Body composition is StandardImpedanceLib's estimate, not a device reading — see
-            // the class doc comment for the measured accuracy against Hume's own display.
-            implemented = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

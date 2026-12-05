@@ -95,18 +95,37 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
             "ecw", R.string.measurement_type_ecw,
             icon = MeasurementTypeIcon.IC_M_SCATTER_PLOT, color = 0xFF4FC3F7.toInt()
         )
+
         val INTRACELLULAR_WATER = MeasurementType.devicePercent(
             "icw", R.string.measurement_type_icw,
             icon = MeasurementTypeIcon.IC_M_BUBBLE_CHART, color = 0xFF0288D1.toInt()
         )
+
         val BODY_CELL_MASS = MeasurementType.deviceKg(
             "bcm", R.string.measurement_type_bcm,
             icon = MeasurementTypeIcon.IC_M_HIVE, color = 0xFF558B2F.toInt()
         )
+
         /** [S400HydrationShift] against the user's previous weighing; |value| >= 3 % is a warning. */
         val HYDRATION_SHIFT = MeasurementType.devicePercent(
             "hydration_shift", R.string.measurement_type_hydration_shift,
             icon = MeasurementTypeIcon.IC_M_WATER_DROP, color = 0xFF26A69A.toInt()
+        )
+
+        private val S400 = DeviceSupport(
+            id = "xiaomi.s400",
+            displayName = "Xiaomi Body Composition Scale S400",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY,
+            measurementTypes = listOf(EXTRACELLULAR_WATER, INTRACELLULAR_WATER, BODY_CELL_MASS, HYDRATION_SHIFT)
         )
 
         private const val SETTINGS_KEY_BIND_KEY = "s400_bind_key"
@@ -264,6 +283,8 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
         }
     }
 
+    override val models = listOf(S400)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.ROOT)
 
@@ -276,19 +297,7 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
 
         if (!isS400) return null
 
-        return DeviceSupport(
-            displayName = "Xiaomi Body Composition Scale S400",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            ),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
+        return S400
     }
 
     /**
