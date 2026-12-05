@@ -50,13 +50,17 @@ object OmronBodyCompositionLib {
      * @property visceralFatStep level increment of one raw unit — the 48-byte models report half
      *   levels, the 32-byte models whole ones.
      * @property hasBodyAge some regional variants of the HBF-222T omit the body age field.
+     * @property plainRecord the record starts with the weight (bytes 0-1, big-endian, 50 g units)
+     *   and a byte-per-field timestamp (bytes 2-7: year-2000, month, day, hour, minute, second)
+     *   instead of the bit-packed WLC layout.
      */
     data class Profile(
         val recordSize: Int,
         val slotBaseAddresses: IntArray,
         val recordsPerSlot: Int,
         val visceralFatStep: Float,
-        val hasBodyAge: Boolean
+        val hasBodyAge: Boolean,
+        val plainRecord: Boolean = false
     ) {
         val userSlotCount: Int get() = slotBaseAddresses.size
 
@@ -67,11 +71,13 @@ object OmronBodyCompositionLib {
             other is Profile && recordSize == other.recordSize &&
                 slotBaseAddresses.contentEquals(other.slotBaseAddresses) &&
                 recordsPerSlot == other.recordsPerSlot &&
-                visceralFatStep == other.visceralFatStep && hasBodyAge == other.hasBodyAge
+                visceralFatStep == other.visceralFatStep && hasBodyAge == other.hasBodyAge &&
+                plainRecord == other.plainRecord
 
         override fun hashCode(): Int =
-            ((((recordSize * 31 + slotBaseAddresses.contentHashCode()) * 31 +
-                recordsPerSlot) * 31 + visceralFatStep.hashCode()) * 31) + hasBodyAge.hashCode()
+            (((((recordSize * 31 + slotBaseAddresses.contentHashCode()) * 31 +
+                recordsPerSlot) * 31 + visceralFatStep.hashCode()) * 31) + hasBodyAge.hashCode()) * 31 +
+                plainRecord.hashCode()
     }
 
     /** HBF-702T and its KRD-703T / Asia-Pacific siblings: 48-byte records, half visceral levels. */
@@ -94,6 +100,19 @@ object OmronBodyCompositionLib {
 
     /** HBF-222T in its European/Latin-American/BCM-500 trims, which do not report body age. */
     val PROFILE_HBF_32_NO_BODY_AGE = PROFILE_HBF_32.copy(hasBodyAge = false)
+
+    /**
+     * HN-300T2: 16-byte records of which only weight and timestamp are known. Only slot 0's base
+     * is known, and the ring depth is not: 64 is the range of the six-bit write pointer.
+     */
+    val PROFILE_HN_300T2 = Profile(
+        recordSize = 16,
+        slotBaseAddresses = intArrayOf(0x02C0),
+        recordsPerSlot = 64,
+        visceralFatStep = 1.0f,
+        hasBodyAge = false,
+        plainRecord = true
+    )
 
     // Field positions shared by every WLC-class record seen so far. The 48-byte record extends the
     // 32-byte one with segmental values; openScale has nowhere to store those, so they are skipped.
@@ -151,6 +170,7 @@ object OmronBodyCompositionLib {
     fun decodeRecord(record: ByteArray, profile: Profile): Record? {
         if (record.size < profile.recordSize) return null
         if (isBlank(record, profile.recordSize)) return null
+        if (profile.plainRecord) return decodePlainRecord(record)
 
         val rawWeight = readField(record, FIELD_WEIGHT)
         if (rawWeight == 0) return null
@@ -172,6 +192,23 @@ object OmronBodyCompositionLib {
             } else {
                 null
             }
+        )
+    }
+
+    private fun decodePlainRecord(record: ByteArray): Record? {
+        val rawWeight = ((record[0].toInt() and 0xFF) shl 8) or (record[1].toInt() and 0xFF)
+        if (rawWeight == 0) return null
+        val v = IntArray(6) { record[2 + it].toInt() and 0xFF }
+        val timestamp = toDate(2000 + v[0], v[1], v[2], v[3], v[4], v[5]) ?: return null
+        return Record(
+            timestamp = timestamp,
+            weightKg = rawWeight * WEIGHT_KG_PER_UNIT,
+            bodyFatPercent = null,
+            skeletalMusclePercent = null,
+            bmi = null,
+            bmrKcal = null,
+            visceralFatLevel = null,
+            bodyAgeYears = null
         )
     }
 
@@ -200,7 +237,10 @@ object OmronBodyCompositionLib {
         val hour = readField(record, FIELD_HOUR)
         val minute = readField(record, FIELD_MINUTE)
         val second = readField(record, FIELD_SECOND)
+        return toDate(year, month, day, hour, minute, second)
+    }
 
+    private fun toDate(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int): Date? {
         if (month !in 1..12 || day !in 1..31 || hour !in 0..23 ||
             minute !in 0..59 || second !in 0..59
         ) {
@@ -256,6 +296,12 @@ object OmronWlpFrame {
     private const val OP_UNLOCK = 0x01
     private const val OP_ENTER_KEY_PROGRAMMING = 0x02
 
+    /** Session-token opcode on the unlock channel of the models that use no pairing key (HN-300T2). */
+    private const val OP_SESSION_TOKEN = 0x11
+    private const val SESSION_ECHO = 0x91
+    private const val SESSION_FRAME_SIZE = 20
+    const val SESSION_TOKEN_SIZE = 4
+
     const val ACK_KEY_WRITTEN = 0x8000
     const val ACK_UNLOCKED = 0x8100
     const val ACK_KEY_PROGRAMMING = 0x8200
@@ -293,6 +339,22 @@ object OmronWlpFrame {
                 0x00
             )
         )
+    }
+
+    /** Unlock-channel frame opening a session: opcode, the token, zero padding to 20 bytes. */
+    fun sessionToken(token: ByteArray): ByteArray {
+        require(token.size == SESSION_TOKEN_SIZE) { "token must be $SESSION_TOKEN_SIZE bytes, was ${token.size}" }
+        return ByteArray(SESSION_FRAME_SIZE).also {
+            it[0] = OP_SESSION_TOKEN.toByte()
+            token.copyInto(it, 1)
+        }
+    }
+
+    /** True if [notify] is the device's `0x91 0x00 <token>` acknowledgement of [token]. */
+    fun sessionEchoMatches(notify: ByteArray, token: ByteArray): Boolean {
+        if (notify.size < 2 + token.size) return false
+        if (notify[0] != SESSION_ECHO.toByte() || notify[1] != 0.toByte()) return false
+        return token.indices.all { notify[2 + it] == token[it] }
     }
 
     /** Unlock-channel command proving we know the key the device was paired with. */
