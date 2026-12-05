@@ -1,6 +1,7 @@
 package com.health.openscale.core.bluetooth.scales
 
 import android.bluetooth.le.ScanResult
+import android.os.SystemClock
 import androidx.core.util.size
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -15,6 +16,13 @@ import com.health.openscale.core.utils.ConverterUtils
 import java.util.Date
 
 class SalenteSlimFitHandler : ScaleDeviceHandler() {
+
+    companion object {
+        private const val IMPEDANCE_TIMEOUT_MS = 12000L
+    }
+
+    private var hasPublished = false
+    private var stableSince: Long? = null
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase()
@@ -39,6 +47,8 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
     }
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {
+        if(hasPublished)
+            return BroadcastAction.IGNORED
         val manufacturerSpecifiData = result.scanRecord?.manufacturerSpecificData
         if (manufacturerSpecifiData == null)
             return BroadcastAction.IGNORED
@@ -68,13 +78,12 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
         }
 
         val stable = (payload[14].toInt() ushr 4)  and  0x0F
-        if(stable != 0xA)
+        if(stable != 0xA){
+            logD("Weight not stable, continuing")
+            stableSince = null
             return BroadcastAction.CONSUMED_KEEP_SCANNING
-
-        //TODO: Handle if user has socks
-        val impedance = ConverterUtils.fromUnsignedInt16Be(payload,12)
-        if (impedance == 0)
-            return BroadcastAction.CONSUMED_KEEP_SCANNING
+        }
+        logD("Weight stable, waiting for impedance")
 
         val division = payload[9].toUByte().toInt()
         val weight = (ConverterUtils.fromUnsignedInt16Be(payload, 10)) / 100.0f
@@ -84,6 +93,26 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             dateTime = Date()
             this[MeasurementType.WEIGHT] = Kg(weight)
         }
+
+
+        //TODO: Handle if user has socks
+        val impedance = ConverterUtils.fromUnsignedInt16Be(payload,12)
+        if (impedance <= 0){
+            val now = SystemClock.elapsedRealtime()
+            if(stableSince == null)
+                stableSince = now
+            logD("Impedance 0, first measurement: $stableSince, now: $now")
+            if((now - stableSince!!) > IMPEDANCE_TIMEOUT_MS ) {
+                logI("Weight only measurement done, publishing")
+                publish(measurement)
+                hasPublished = true
+                return BroadcastAction.CONSUMED_STOP
+            }
+            return BroadcastAction.CONSUMED_KEEP_SCANNING
+        }
+
+
+
         measurement[MeasurementType.IMPEDANCE] = Ohm(impedance.toFloat())
         val lib = StandardImpedanceLib(
             gender = user.gender,
@@ -99,11 +128,14 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
         measurement[MeasurementType.BONE] = Kg(lib.boneMassKg.toFloat())
         measurement[MeasurementType.BMR] = Kcal(lib.basalMetabolicRate.toFloat())
         measurement[MeasurementType.LBM] = Kg(lib.fatFreeMassKg.toFloat())
+
         publish(measurement)
+        hasPublished = true
         return BroadcastAction.CONSUMED_STOP
     }
 
     override fun onDisconnected() {
-        super.onDisconnected()
+        hasPublished = false
+        stableSince = null
     }
 }
