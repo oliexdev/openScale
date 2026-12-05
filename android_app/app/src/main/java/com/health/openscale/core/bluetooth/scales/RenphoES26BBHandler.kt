@@ -54,6 +54,34 @@ import com.health.openscale.core.data.Percent
 class RenphoES26BBHandler : ScaleDeviceHandler() {
 
     companion object {
+        // Implemented today: live + offline read + body composition from impedance
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.HISTORY_READ
+        )
+        private val ES_26BB_B = DeviceSupport(
+            id = "renpho.es-26bb-b",
+            displayName = "RENPHO ES-26BB-B",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val ELIS_SOLAR_R_A012 = DeviceSupport(
+            id = "renpho.r-a012",
+            displayName = "RENPHO Elis Solar (R-A012)",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val ELIS_SOLAR_R_A020 = DeviceSupport(
+            id = "renpho.r-a020",
+            displayName = "RENPHO Elis Solar (R-A020)",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /** One decoded 0x14 live measurement frame. */
         data class LiveFrame(val weightX100: Long, val resistance: Int) {
             val weightKg: Float get() = weightX100 / 100f
@@ -97,33 +125,16 @@ class RenphoES26BBHandler : ScaleDeviceHandler() {
         0x55, 0xAA.toByte(), 0x90.toByte(), 0x00, 0x04, 0x01, 0x00, 0x00, 0x00, 0x94.toByte()
     )
 
+    override val models = listOf(ES_26BB_B, ELIS_SOLAR_R_A012, ELIS_SOLAR_R_A020)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.trim()
-        val displayName = when {
-            name.equals("ES-26BB-B", ignoreCase = true) -> "RENPHO ES-26BB-B"
-            name.equals("R-A012", ignoreCase = true) -> "RENPHO Elis Solar (R-A012)"
-            name.equals("R-A020", ignoreCase = true) -> "RENPHO Elis Solar (R-A020)"
-            else -> return null
+        return when {
+            name.equals("ES-26BB-B", ignoreCase = true) -> ES_26BB_B
+            name.equals("R-A012", ignoreCase = true) -> ELIS_SOLAR_R_A012
+            name.equals("R-A020", ignoreCase = true) -> ELIS_SOLAR_R_A020
+            else -> null
         }
-
-        val capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.HISTORY_READ
-        )
-        // Implemented today: live + offline read + body composition from impedance
-        val implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.HISTORY_READ
-        )
-
-        return DeviceSupport(
-            displayName = displayName,
-            capabilities = capabilities,
-            implemented = implemented,
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     override fun onConnected(user: ScaleUser) {

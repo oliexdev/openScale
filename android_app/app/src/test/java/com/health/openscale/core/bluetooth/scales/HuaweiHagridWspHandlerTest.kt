@@ -87,6 +87,7 @@ class HuaweiHagridWspHandlerTest {
     fun `raw standard weight notification publishes standard measurement`() {
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
+        handler.connectToGeneric()
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -109,7 +110,7 @@ class HuaweiHagridWspHandlerTest {
     fun `does not send auth token when Hagrid secrets are not configured`() {
         val handler = HuaweiHagridWspHandler()
         val transport = CapturingTransport.allHagrid()
-        handler.supportFor(device("HUAWEI Scale 2 Pro", address = HAGRID_ADDRESS))
+        handler.connectTo(device("HUAWEI Scale 2 Pro", address = HAGRID_ADDRESS))
         handler.attach(
             transport = transport,
             callbacks = CapturingCallbacks(),
@@ -143,7 +144,7 @@ class HuaweiHagridWspHandlerTest {
             putString(HuaweiHagridWspHandler.SETTINGS_KEY_C2_HEX, c2.toHex())
         }
         val transport = CapturingTransport.allHagrid()
-        handler.supportFor(device("HUAWEI Scale 3", address = HAGRID_ADDRESS))
+        handler.connectTo(device("HUAWEI Scale 3", address = HAGRID_ADDRESS))
         handler.attach(
             transport = transport,
             callbacks = CapturingCallbacks(),
@@ -161,9 +162,10 @@ class HuaweiHagridWspHandlerTest {
 
     @Test
     fun `non Scale 3 Hagrid realtime notification is never published`() {
-        // Default profile is UNKNOWN (no supportFor call) → not SCALE_3 → always progress-only.
+        // Generic model starts with the DOBBY profile → not SCALE_3 → always progress-only.
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
+        handler.connectToGeneric()
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -187,7 +189,7 @@ class HuaweiHagridWspHandlerTest {
         // persistence on non-SCALE_3 families.
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
-        handler.supportFor(device("HUAWEI Scale 2 Pro"))
+        handler.connectTo(device("HUAWEI Scale 2 Pro"))
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -206,7 +208,7 @@ class HuaweiHagridWspHandlerTest {
     fun `Scale 3 realtime notification before status=0 is published immediately`() {
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
-        handler.supportFor(device("HUAWEI Scale 3"))
+        handler.connectTo(device("HUAWEI Scale 3"))
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -237,7 +239,7 @@ class HuaweiHagridWspHandlerTest {
         )
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
-        handler.supportFor(device("HUAWEI Scale 3"))
+        handler.connectTo(device("HUAWEI Scale 3"))
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -265,7 +267,7 @@ class HuaweiHagridWspHandlerTest {
         )
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
-        handler.supportFor(device("HUAWEI Scale 3"))
+        handler.connectTo(device("HUAWEI Scale 3"))
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -304,7 +306,7 @@ class HuaweiHagridWspHandlerTest {
         // Persist it immediately; status=0 only closes the hardware/display cycle.
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
-        handler.supportFor(device("HUAWEI Scale 3"))
+        handler.connectTo(device("HUAWEI Scale 3"))
         handler.attach(
             transport = NoopTransport(),
             callbacks = callbacks,
@@ -334,6 +336,7 @@ class HuaweiHagridWspHandlerTest {
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
         val transport = CapturingTransport(setOf(SVC_BODY_COMPOSITION to CHR_HISTORY_WEIGHT))
+        handler.connectToGeneric()
         handler.attach(
             transport = transport,
             callbacks = callbacks,
@@ -362,6 +365,7 @@ class HuaweiHagridWspHandlerTest {
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
         val transport = CapturingTransport(setOf(SVC_BODY_COMPOSITION to CHR_HISTORY_WEIGHT))
+        handler.connectToGeneric()
         handler.attach(
             transport = transport,
             callbacks = callbacks,
@@ -382,6 +386,7 @@ class HuaweiHagridWspHandlerTest {
         val handler = HuaweiHagridWspHandler()
         val callbacks = CapturingCallbacks()
         val transport = CapturingTransport(setOf(SVC_BODY_COMPOSITION to CHR_HISTORY_WEIGHT))
+        handler.connectToGeneric()
         handler.attach(
             transport = transport,
             callbacks = callbacks,
@@ -424,7 +429,7 @@ class HuaweiHagridWspHandlerTest {
             putString(HuaweiHagridWspHandler.SETTINGS_KEY_C2_HEX, c2.toHex())
         }
         val transport = CapturingTransport.allHagrid()
-        handler.supportFor(device("HUAWEI Scale 2 Pro", address = HAGRID_ADDRESS))
+        handler.connectTo(device("HUAWEI Scale 2 Pro", address = HAGRID_ADDRESS))
         handler.attach(
             transport = transport,
             callbacks = CapturingCallbacks(),
@@ -566,7 +571,7 @@ class HuaweiHagridWspHandlerTest {
             }
             val transport = CapturingTransport.allHagrid()
 
-            handler.supportFor(device(deviceName, address = HAGRID_ADDRESS))
+            handler.connectTo(device(deviceName, address = HAGRID_ADDRESS))
             handler.attach(
                 transport = transport,
                 callbacks = CapturingCallbacks(),
@@ -623,7 +628,7 @@ class HuaweiHagridWspHandlerTest {
             putString(HuaweiHagridWspHandler.SETTINGS_KEY_C2_HEX, c2.toHex())
         }
         val transport = CapturingTransport.allHagrid()
-        handler.supportFor(device(deviceName, address = HAGRID_ADDRESS))
+        handler.connectTo(device(deviceName, address = HAGRID_ADDRESS))
         handler.attach(
             transport = transport,
             callbacks = CapturingCallbacks(),
@@ -643,6 +648,16 @@ class HuaweiHagridWspHandlerTest {
         val encryptedPayload = transport.reassembleWritesTo(CHR_SET_USER_INFO)
         val plain = HuaweiHagridWspLib.decryptPayload(encryptedPayload, workKey)
         return plain[62].toInt() and 0xFF
+    }
+
+    private fun HuaweiHagridWspHandler.connectTo(device: ScannedDeviceInfo) {
+        select(supportFor(device)!!)
+        target(device.address)
+    }
+
+    private fun HuaweiHagridWspHandler.connectToGeneric() {
+        select(models.single { it.id == "huawei.wsp_scale" })
+        target("00:11:22:33:44:55")
     }
 
     private fun device(

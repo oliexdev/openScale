@@ -889,7 +889,7 @@ class TaylorBIAHandlerTest {
             Model.MEDITIVE_UIP50 -> "meditive"
             Model.TAYLOR_BIA -> "BIA SCALE"
         }
-        assertThat(handler.supportFor(device(name, serviceFfb0))).isNotNull()
+        handler.select(handler.supportFor(device(name, serviceFfb0))!!)
 
         val transport = CapturingTransport()
         val callbacks = CapturingCallbacks()

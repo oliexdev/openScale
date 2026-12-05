@@ -78,4 +78,6 @@ class FakeBluetoothFacade : BluetoothFacade {
 
     @Composable
     override fun DeviceConfigurationUi() { /* no-op in tests */ }
+
+    override fun scaleModelName(scaleId: String): String? = null
 }

@@ -136,6 +136,18 @@ class MeasurementValueInheritanceTest {
     }
 
     @Test
+    fun inherits_marksOnlyTheCarriedValues(): Unit = runBlocking {
+        insertHistory(1_000L, float(weightId, 70f), float(waistId, 90f))
+
+        val result = transformation.applyValueInheritance(
+            incoming(2_000L), listOf(float(weightId, 71f))
+        )
+
+        assertThat(result.first { it.typeId == waistId }.inherited).isTrue()
+        assertThat(result.first { it.typeId == weightId }.inherited).isFalse()
+    }
+
+    @Test
     fun inherits_noComment() = runBlocking {
         insertHistory(
             1_000L,

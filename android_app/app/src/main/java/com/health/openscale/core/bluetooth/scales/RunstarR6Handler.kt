@@ -96,62 +96,44 @@ class RunstarR6Handler : ScaleDeviceHandler() {
     private var lastPublishedWeightRaw: Int? = null
     private var outgoingSeq = 0
     /** Fitdays sends these the 0xBA user frame after the 0xA1 ack; see [sendHoffenUserInfo]. */
-    private var sendsUserInfo = false
-    private var isLescale = false
+    private val sendsUserInfo: Boolean
+        get() = model == HOFFEN_HO_36 || model == LESCALE_F4P || model == SACOMA_ULTRA
+    private val isLescale: Boolean
+        get() = model == LESCALE_F4P
     /** Trailer flag bits for outgoing frames; only the F4P gets any (see [unitFlags]). */
     private var outgoingFlags = 0
     /** Part 1 of a two-part 0xA3, held until part 2 arrives. */
     private var pendingResultPart1: ByteArray? = null
 
+    override val models = listOf(RUNSTAR_R6, HOFFEN_HO_36, FITDAYS_FG2202WB, SACOMA_ULTRA, LESCALE_F4P)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         // Claim strictly by advertised name — openScale only sees the name (not the
         // characteristic list) before connecting.
-        val displayName = when {
-            name == "runstar-r6" || name.startsWith("runstar-r6") -> "Runstar R6"
+        return when {
+            name == "runstar-r6" || name.startsWith("runstar-r6") -> RUNSTAR_R6
             // The HO-36 advertises as "HOFFEN" with 0xFFB0 (and 0x1530) — MGBHandler would
             // otherwise claim it by service.
-            name == "hoffen" && SERVICE in device.serviceUuids -> "Hoffen HO-36"
+            name == "hoffen" && SERVICE in device.serviceUuids -> HOFFEN_HO_36
             // The FG2202WB advertises as "MY_SCALE", like the ALPHA Smart Scale PRO 3 that
             // TaylorBIAHandler serves — but only the FG2202WB advertises 0x1530 next to 0xFFB0,
             // and TaylorBIAHandler leaves it alone for that.
             name == "my_scale" && SERVICE in device.serviceUuids &&
-                SERVICE_FG2202WB in device.serviceUuids -> "Fitdays FG2202WB"
+                SERVICE_FG2202WB in device.serviceUuids -> FITDAYS_FG2202WB
             // The Sacoma Ultra (8 electrodes + handle, Fitdays/Sacoma app) advertises the
             // FG2202WB's 0xFFB0 + 0x1530 pair under its own name.
             name == SACOMA_NAME.lowercase(Locale.ROOT) && SERVICE in device.serviceUuids &&
-                SERVICE_FG2202WB in device.serviceUuids -> "Sacoma Ultra"
-            name == LESCALE_F4P_NAME.lowercase(Locale.ROOT) -> "Lescale F4P"
-            else -> return null
+                SERVICE_FG2202WB in device.serviceUuids -> SACOMA_ULTRA
+            name == LESCALE_F4P_NAME.lowercase(Locale.ROOT) -> LESCALE_F4P
+            else -> null
         }
-
-        return DeviceSupport(
-            displayName = displayName,
-            // The scale reports only weight, heart rate and raw impedance; fat/water/muscle
-            // are derived from the impedance via StandardImpedanceLib, as in
-            // VitafitVT701Handler and EtekcityESF551Handler.
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.HISTORY_READ
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.HISTORY_READ
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     override fun onConnected(user: ScaleUser) {
         lastPreviewWeightKg = -1f
         lastPublishedWeightRaw = null
         outgoingSeq = 0
-        val name = getPeripheral()?.name
-        isLescale = name.equals(LESCALE_F4P_NAME, ignoreCase = true)
-        sendsUserInfo = listOf(HOFFEN_NAME, LESCALE_F4P_NAME, SACOMA_NAME)
-            .any { name.equals(it, ignoreCase = true) }
         outgoingFlags = if (isLescale) unitFlags(user.scaleUnit) else 0
         pendingResultPart1 = null
 
@@ -433,9 +415,56 @@ class RunstarR6Handler : ScaleDeviceHandler() {
             "total_muscle", R.string.measurement_type_total_muscle,
             icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
         )
+
         val METABOLIC_AGE = MeasurementType.deviceInt(
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
+        )
+
+        // The scale reports only weight, heart rate and raw impedance; fat/water/muscle
+        // are derived from the impedance via StandardImpedanceLib, as in
+        // VitafitVT701Handler and EtekcityESF551Handler.
+        private val CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.HISTORY_READ
+        )
+        private val RUNSTAR_R6 = DeviceSupport(
+            id = "runstar.r6",
+            displayName = "Runstar R6",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val HOFFEN_HO_36 = DeviceSupport(
+            id = "hoffen.ho-36",
+            displayName = "Hoffen HO-36",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val FITDAYS_FG2202WB = DeviceSupport(
+            id = "fitdays.fg2202wb",
+            displayName = "Fitdays FG2202WB",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(TOTAL_MUSCLE, METABOLIC_AGE)
+        )
+        private val SACOMA_ULTRA = DeviceSupport(
+            id = "sacoma.ultra",
+            displayName = "Sacoma Ultra",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(TOTAL_MUSCLE, METABOLIC_AGE)
+        )
+        private val LESCALE_F4P = DeviceSupport(
+            id = "lescale.f4p",
+            displayName = "Lescale F4P",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
         )
 
         private const val TYPE_DEVICE_INFO = 0xA1
@@ -447,7 +476,6 @@ class RunstarR6Handler : ScaleDeviceHandler() {
         private const val TYPE_USER_INFO_OUT = 0xBA
 
         /** Advertised name of the Hoffen HO-36. */
-        private const val HOFFEN_NAME = "HOFFEN"
         private const val SACOMA_NAME = "SACOMA SCALE"
 
         /** Advertised name of the Lescale F4P. */

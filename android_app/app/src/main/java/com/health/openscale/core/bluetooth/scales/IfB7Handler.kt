@@ -21,7 +21,6 @@ import android.bluetooth.le.ScanResult
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.libs.StandardImpedanceLib
-import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Ohm
@@ -34,9 +33,8 @@ import java.util.Date
  *
  * Sold under the Grifema brand (the name is printed on the glass, above the lower electrodes); the
  * plate on the back reads "Smart Body Fat scale / Model: GA2001". It is a square glass platform
- * with four round electrode discs. Inside it is a Senssun/Camry "Broad Fat Scale DC" board: the
- * vendor SDK names this family `IF_B7` (`BroadFatScaleDC(5, "IF_B7")` in
- * `senssun.blelib.model.BleDevice`), which is the name the device advertises as. It **never
+ * with four round electrode discs. Inside it is a Senssun/Camry "Broad Fat Scale DC" board that
+ * advertises as `IF_B7`. It **never
  * accepts a GATT connection** — a connect attempt times out — and reports every measurement inside
  * its advertisement, so this handler is a [LinkMode.BROADCAST_ONLY] one: it reads the manufacturer
  * record and never touches GATT.
@@ -129,7 +127,23 @@ class IfB7Handler : ScaleDeviceHandler() {
         /** Guard against nonsense decodes; the hardware is a ~180 kg consumer scale. */
         private const val WEIGHT_MIN_KG = 1.0f
         private const val WEIGHT_MAX_KG = 300.0f
+
+        private val GA2001 = DeviceSupport(
+            id = "grifema.ga2001",
+            // The marketed brand and model (printed on the glass and on the plate on the back) come
+            // first, because that is what the buyer sees on the device; the name it advertises as
+            // follows, which is the name the user has to tap in the scan list.
+            displayName = "Grifema GA2001 / Senssun IF_B7",
+            capabilities = setOf(DeviceCapability.BODY_COMPOSITION),
+            implemented = setOf(DeviceCapability.BODY_COMPOSITION),
+            linkMode = LinkMode.BROADCAST_ONLY,
+            // The scale streams ~6 advertisements a second, and its BIA pass starts ~15 s after
+            // someone steps on, so a long scan window is what covers a whole weigh-in.
+            tuningProfile = TuningProfile.Conservative,
+        )
     }
+
+    override val models = listOf(GA2001)
 
     // --- Session state ------------------------------------------------------------------------
 
@@ -149,9 +163,9 @@ class IfB7Handler : ScaleDeviceHandler() {
     // --- Device identification ----------------------------------------------------------------
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        // Exact vendor family name. The sibling `IF_B7A` in the same vendor SDK is deliberately not
-        // matched: its frames were never captured, so its grammar is only assumed, and openScale
-        // should not publish a catalog row for a device nobody tested. The name is not enough on
+        // Exact family name. The sibling `IF_B7A` is deliberately not matched: its frames were
+        // never captured, so its grammar is only assumed, and openScale should not publish a
+        // catalog row for a device nobody tested. The name is not enough on
         // its own: the record under our company id has to decode as a real frame (header, marker,
         // checksum, embedded MAC).
         if (!device.name.equals("IF_B7", ignoreCase = true)) return null
@@ -163,18 +177,7 @@ class IfB7Handler : ScaleDeviceHandler() {
         }
         if (parseFrame(record, device.address) == null) return null
 
-        return DeviceSupport(
-            // The marketed brand and model (printed on the glass and on the plate on the back) come
-            // first, because that is what the buyer sees on the device; the name it advertises as
-            // follows, which is the name the user has to tap in the scan list.
-            displayName = "Grifema GA2001 / Senssun IF_B7",
-            capabilities = setOf(DeviceCapability.BODY_COMPOSITION),
-            implemented = setOf(DeviceCapability.BODY_COMPOSITION),
-            linkMode = LinkMode.BROADCAST_ONLY,
-            // The scale streams ~6 advertisements a second, and its BIA pass starts ~15 s after
-            // someone steps on, so a long scan window is what covers a whole weigh-in.
-            tuningProfile = TuningProfile.Conservative,
-        )
+        return GA2001
     }
 
     override fun onConnected(user: ScaleUser) = reset()
@@ -257,11 +260,11 @@ class IfB7Handler : ScaleDeviceHandler() {
             this[MeasurementType.WEIGHT] = Kg(weightKg)
         }
 
+        if (impedance > 0) measurement[MeasurementType.IMPEDANCE] = Ohm(impedance.toFloat())
+
         // Height and age are inputs of every body-composition equation, and ScaleUser defaults
         // bodyHeight to -1: without them the percentages would be numbers out of a garbage input.
         if (impedance > 0 && user.bodyHeight > 0f && user.age > 0) {
-            measurement[MeasurementType.IMPEDANCE] = Ohm(impedance.toFloat())
-
             val lib = StandardImpedanceLib(
                 gender = user.gender,
                 age = user.age,
@@ -274,8 +277,6 @@ class IfB7Handler : ScaleDeviceHandler() {
             measurement[MeasurementType.WATER] = Percent(lib.totalBodyWaterPercentage.toFloat())
             measurement[MeasurementType.MUSCLE] = Percent(lib.skeletalMusclePercentage.toFloat())
             measurement[MeasurementType.BONE] = Kg(lib.boneMassKg.toFloat())
-            measurement[MeasurementType.BMR] = Kcal(lib.basalMetabolicRate.toFloat())
-            measurement[MeasurementType.LBM] = Kg(lib.fatFreeMassKg.toFloat())
         } else {
             logD("no BIA impedance recorded (impedance=$impedance); publishing weight only")
         }

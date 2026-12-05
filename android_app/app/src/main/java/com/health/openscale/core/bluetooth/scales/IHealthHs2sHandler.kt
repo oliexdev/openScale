@@ -70,9 +70,35 @@ class IHealthHs2sHandler : ScaleDeviceHandler() {
     companion object {
         private const val SETTINGS_KEY_DEVICE_KEY = "hs2s_device_key"
         private const val DISCONNECT_DELAY_MS = 1_000L
+
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+        )
+
+        private fun hs2sSupport(id: String, variant: Variant) = DeviceSupport(
+            id = id,
+            displayName = variant.displayName,
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val MODELS = mapOf(
+            Variant.HS2S to hs2sSupport("ihealth.hs2s", Variant.HS2S),
+            Variant.HS2S_PRO to hs2sSupport("ihealth.hs2s_pro", Variant.HS2S_PRO),
+            Variant.WYZE_WHSCL1 to hs2sSupport("wyze.whscl1", Variant.WYZE_WHSCL1),
+        )
     }
 
-    private var variant: Variant? = null
+    override val models = MODELS.values.toList()
+
+    private val variant: Variant
+        get() = MODELS.entries.first { it.value == model }.key
+
     private val assembler = IHealthHs2sLib.FrameAssembler()
     private val random = SecureRandom()
     private var seq = 1
@@ -90,20 +116,7 @@ class IHealthHs2sHandler : ScaleDeviceHandler() {
                 else -> null
             }
             ?: return null
-        variant = v
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-        )
-        return DeviceSupport(
-            displayName = v.displayName,
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return MODELS.getValue(v)
     }
 
     @Composable
@@ -157,13 +170,7 @@ class IHealthHs2sHandler : ScaleDeviceHandler() {
     // --- Lifecycle -------------------------------------------------------------------------
 
     override fun onConnected(user: ScaleUser) {
-        val v = variant ?: Variant.entries.firstOrNull { hasCharacteristic(it.service, it.notifyChar) }
-        if (v == null) {
-            logW("No HS2S-family service found")
-            requestDisconnect()
-            return
-        }
-        variant = v
+        val v = variant
         seq = 1
         offlineRead = 0
         pendingOnlineUser = false
@@ -177,7 +184,7 @@ class IHealthHs2sHandler : ScaleDeviceHandler() {
     }
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
-        val v = variant ?: return
+        val v = variant
         if (characteristic != v.notifyChar) return
         for (frame in assembler.feed(data)) handleFrame(v, frame, user)
     }
@@ -309,7 +316,7 @@ class IHealthHs2sHandler : ScaleDeviceHandler() {
     }
 
     private fun send(cmd: Int, payload: ByteArray = ByteArray(0)) {
-        val v = variant ?: return
+        val v = variant
         val frame = IHealthHs2sLib.buildFrame(seq, cmd, payload)
         seq += 2
         IHealthHs2sLib.chunk(frame).forEach { writeTo(v.service, v.writeChar, it, withResponse = false) }

@@ -22,11 +22,18 @@ import com.health.openscale.core.data.AmputationPart
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Limb
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.UnitType
 import kotlin.collections.joinToString
 import kotlin.collections.map
 
 class DatabaseConverters {
+
+    @TypeConverter
+    fun fromMeasurementSource(value: MeasurementSource): String = value.encode()
+
+    @TypeConverter
+    fun toMeasurementSource(value: String): MeasurementSource = MeasurementSource.parse(value)
 
     // UnitType
     @TypeConverter

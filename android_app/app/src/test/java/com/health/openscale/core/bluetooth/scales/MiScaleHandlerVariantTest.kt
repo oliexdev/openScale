@@ -149,8 +149,7 @@ class MiScaleHandlerVariantTest {
         setup.handler.supportFor(device("MI SCALE2", serviceMiCfg))
         setup.handler.handleConnected(syntheticUser()) // GATT downgrades the session to v1.
 
-        // The handler is a shared singleton: the UI re-queries device support at any time
-        // (saved-device screens, scan results) while a session is live.
+        // supportFor may run at any time (saved-device screens, scan results) while a session is live.
         setup.handler.supportFor(device("MI SCALE2", serviceMiCfg))
 
         // The live v1 frame on 0x2A9D must still be parsed afterwards.

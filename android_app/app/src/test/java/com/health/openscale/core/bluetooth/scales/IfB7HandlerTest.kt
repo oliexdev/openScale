@@ -206,8 +206,9 @@ class IfB7HandlerTest {
         assertThat(published[MeasurementType.WATER]!!.value).isWithin(0.01f).of(lib.totalBodyWaterPercentage.toFloat())
         assertThat(published[MeasurementType.MUSCLE]!!.value).isWithin(0.01f).of(lib.skeletalMusclePercentage.toFloat())
         assertThat(published[MeasurementType.BONE]!!.value).isWithin(0.01f).of(lib.boneMassKg.toFloat())
-        assertThat(published[MeasurementType.LBM]!!.value).isWithin(0.01f).of(lib.fatFreeMassKg.toFloat())
-        assertThat(published[MeasurementType.BMR]!!.value).isWithin(0.1f).of(lib.basalMetabolicRate.toFloat())
+        // BMR and lean body mass are left to openScale's derived values.
+        assertThat(published[MeasurementType.LBM]).isNull()
+        assertThat(published[MeasurementType.BMR]).isNull()
     }
 
     /**
@@ -457,7 +458,8 @@ class IfB7HandlerTest {
 
         val published = setup.callbacks.published.single()
         assertThat(published[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(111.60f)
-        assertThat(published[MeasurementType.IMPEDANCE]).isNull()
+        // The raw impedance is kept, so composition can be derived once a height is set.
+        assertThat(published[MeasurementType.IMPEDANCE]!!.value).isWithin(0.0001f).of(404f)
         assertThat(published[MeasurementType.BODY_FAT]).isNull()
     }
 
