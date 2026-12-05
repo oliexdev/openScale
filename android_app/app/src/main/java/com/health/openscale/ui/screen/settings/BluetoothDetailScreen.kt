@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.People
@@ -62,6 +63,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import android.companion.AssociationInfo
+import android.companion.CompanionDeviceManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.health.openscale.core.bluetooth.auto.AutoRecord
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -205,6 +215,7 @@ fun BluetoothDetailScreen(
                 onCheckedChange = null,
             )
         }
+        AutoRecordRow(savedAddress = savedDevice?.address)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingsRow(
@@ -380,5 +391,58 @@ private fun SettingsRow(
             }
             content()
         }
+    }
+}
+
+
+/** Toggle for background auto-record (companion-device presence wake-up). */
+@Composable
+private fun AutoRecordRow(savedAddress: String?) {
+    val context = LocalContext.current
+    var enabled by remember(savedAddress) {
+        mutableStateOf(AutoRecord.isEnabled(context) && AutoRecord.isWatched(context, savedAddress))
+    }
+
+    fun onAssociated(info: AssociationInfo) {
+        AutoRecord.enable(context, info)
+        enabled = AutoRecord.isEnabled(context)
+        if (enabled) Toast.makeText(context, R.string.auto_record_enabled_toast, Toast.LENGTH_SHORT).show()
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val info = result.data?.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)
+        if (info != null && !enabled) onAssociated(info)
+    }
+
+    SettingsRow(
+        modifier    = Modifier.padding(horizontal = 16.dp),
+        label       = stringResource(R.string.auto_record_title),
+        description = stringResource(R.string.auto_record_description),
+        icon        = Icons.Default.MonitorWeight,
+        onClick     = {
+            if (enabled) {
+                AutoRecord.disable(context)
+                enabled = false
+            } else if (savedAddress == null) {
+                Toast.makeText(context, R.string.auto_record_no_scale, Toast.LENGTH_SHORT).show()
+            } else {
+                val existing = AutoRecord.findAssociation(context, savedAddress)
+                if (existing != null) {
+                    onAssociated(existing)
+                } else {
+                    Toast.makeText(context, R.string.auto_record_step_on_scale, Toast.LENGTH_LONG).show()
+                    AutoRecord.associate(
+                        context, savedAddress, ContextCompat.getMainExecutor(context),
+                        onPending = { sender -> launcher.launch(IntentSenderRequest.Builder(sender).build()) },
+                        onCreated = { info -> if (!enabled) onAssociated(info) },
+                        onFailure = { err ->
+                            Toast.makeText(context, context.getString(R.string.auto_record_failed, err), Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
+            }
+        }
+    ) {
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }

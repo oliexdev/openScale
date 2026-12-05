@@ -1037,4 +1037,15 @@
     <string name="dialog_message_export_photos">Export only the CSV, or a ZIP file with the CSV and all photos? The ZIP can be imported again, photos included.</string>
     <string name="action_export_csv_only">CSV only</string>
     <string name="action_export_zip_with_photos">ZIP with photos</string>
+    <string name="auto_record_title">Record automatically in background</string>
+    <string name="auto_record_description">Saves a measurement whenever you step on the scale, even with the app closed. Bluetooth must be on.</string>
+    <string name="auto_record_step_on_scale">Step on the scale now so the phone can find it…</string>
+    <string name="auto_record_no_scale">Choose a scale first.</string>
+    <string name="auto_record_failed">Could not set up background recording: %1$s</string>
+    <string name="auto_record_enabled_toast">Background recording is on.</string>
+    <string name="auto_record_reading_scale">Reading scale…</string>
+    <string name="auto_record_saved_title">Weigh-in saved</string>
+    <string name="auto_record_channel_progress">Background scale reading</string>
+    <string name="auto_record_channel_result">Saved weigh-ins</string>
+    <string name="reminder_turn_on_bluetooth">Turn on Bluetooth</string>
 </resources>

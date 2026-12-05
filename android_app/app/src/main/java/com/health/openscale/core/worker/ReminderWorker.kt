@@ -17,6 +17,8 @@
  */
 package com.health.openscale.core.worker
 
+import com.health.openscale.core.bluetooth.auto.EnableBluetoothActivity
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -79,7 +81,25 @@ class ReminderWorker @AssistedInject constructor(
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or (PendingIntent.FLAG_IMMUTABLE)
-        val pendingIntent = PendingIntent.getActivity(appContext, 0, intent, pendingFlags)
+        val btOff = !EnableBluetoothActivity.isBluetoothOn(appContext)
+        // With Bluetooth off, tapping first asks to turn it on, then opens the app.
+        val pendingIntent = if (btOff) {
+            PendingIntent.getActivity(
+                appContext, 1,
+                Intent(appContext, EnableBluetoothActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(EnableBluetoothActivity.EXTRA_OPEN_APP, true),
+                pendingFlags
+            )
+        } else {
+            PendingIntent.getActivity(appContext, 0, intent, pendingFlags)
+        }
+        // Action button: only turn Bluetooth on (background auto-record does the rest).
+        val enableBtIntent = PendingIntent.getActivity(
+            appContext, 2,
+            Intent(appContext, EnableBluetoothActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            pendingFlags
+        )
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_foreground)
@@ -89,6 +109,9 @@ class ReminderWorker @AssistedInject constructor(
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .apply {
+                if (btOff) addAction(0, appContext.getString(R.string.reminder_turn_on_bluetooth), enableBtIntent)
+            }
             .build()
 
         // Explicit permission check to satisfy Lint and avoid SecurityException on Android 13+
