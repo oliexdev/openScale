@@ -76,7 +76,9 @@ class RenphoHandlerTest {
 
     private fun connect(scope: CoroutineScope): TestLink {
         val link = TestLink(central.getPeripheral(scale.address))
-        assertThat(link.handler.supportFor(scale)?.displayName).isEqualTo("RENPHO ES-WBE28 (QN-Scale)")
+        val model = link.handler.supportFor(scale)
+        assertThat(model?.displayName).isEqualTo("RENPHO ES-WBE28 (QN-Scale)")
+        link.handler.select(model!!)
         link.handler.attach(link, link, link, link, scope)
         link.handler.handleConnected(link.currentUser())
         return link

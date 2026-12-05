@@ -112,17 +112,22 @@ internal object YunmaiXAdv {
  */
 class YunmaiXHandler : ScaleDeviceHandler() {
 
-    private val deviceSupport = DeviceSupport(
-        displayName = "Yunmai X",
-        capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM
-        ),
-        implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION
-        ),
-        linkMode = LinkMode.BROADCAST_ONLY
-    )
+    companion object {
+        private val YUNMAI_X = DeviceSupport(
+            id = "yunmai.x",
+            displayName = "Yunmai X",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+    }
+
+    override val models = listOf(YUNMAI_X)
 
     /** Publish the next final frame; re-armed by live/stable frames of a new session. */
     private var armed = true
@@ -132,7 +137,7 @@ class YunmaiXHandler : ScaleDeviceHandler() {
         if (manufacturerData != null) {
             for (i in 0 until manufacturerData.size()) {
                 if (YunmaiXAdv.parse(manufacturerData.keyAt(i), manufacturerData.valueAt(i), device.address) != null) {
-                    return deviceSupport
+                    return YUNMAI_X
                 }
             }
         }
@@ -140,7 +145,7 @@ class YunmaiXHandler : ScaleDeviceHandler() {
         // Saved-device snapshots carry no manufacturer data, and the scale advertises no
         // name — fall back to the advertised 16-bit service UUID.
         if (device.serviceUuids.any { it == uuid16(YunmaiXAdv.ADV_SERVICE_UUID16) }) {
-            return deviceSupport
+            return YUNMAI_X
         }
 
         return null

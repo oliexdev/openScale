@@ -43,6 +43,23 @@ import com.health.openscale.core.data.Percent
  * We convert to kilograms before publishing, matching app storage semantics.
  */
 class ExcelvanCF36xHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.UNIT_CONFIG
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "excelvan.cf36xble",
+            displayName = "Excelvan CF36xBLE",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     // --- GATT UUIDs (Bluetooth Base UUID) -------------------------------------
     private val SVC get() = uuid16(0xFFF0)
@@ -57,26 +74,7 @@ class ExcelvanCF36xHandler : ScaleDeviceHandler() {
         // (no reliable manufacturer data). Keep it simple and name-match.
         val name = device.name
         if (!name.equals("Electronic Scale", ignoreCase = true)) return null
-
-        val theoretical = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.UNIT_CONFIG
-        )
-        val implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.UNIT_CONFIG
-        )
-
-        return DeviceSupport(
-            displayName = "Excelvan CF36xBLE",
-            capabilities = theoretical,
-            implemented = implemented,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

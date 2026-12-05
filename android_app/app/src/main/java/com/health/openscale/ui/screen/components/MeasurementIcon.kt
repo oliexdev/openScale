@@ -7,6 +7,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import com.health.openscale.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.Text
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -88,3 +99,23 @@ fun RoundMeasurementIcon(
         )
     }
 }
+
+/** Marks a value carried over from the previous measurement; a long press explains it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InheritedValueIcon(modifier: Modifier = Modifier) {
+    val hint = stringResource(R.string.inherited_value_hint)
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(hint, style = MaterialTheme.typography.labelSmall) } },
+        state = rememberTooltipState(),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.History,
+            contentDescription = hint,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.size(14.dp),
+        )
+    }
+}
+

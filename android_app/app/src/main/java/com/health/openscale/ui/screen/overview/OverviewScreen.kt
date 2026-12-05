@@ -121,6 +121,7 @@ import com.health.openscale.core.model.ValueWithDifference
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
+import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.components.LinearGauge
 import com.health.openscale.ui.components.MeasurementImageThumbnail
@@ -990,8 +991,10 @@ fun MeasurementValueRow(
 ) {
     val type          = valueWithTrend.currentValue.type
     val originalValue = valueWithTrend.currentValue.value
+    // Averages are no longer the carried-over value itself.
+    val inherited     = originalValue.inherited && valuePrefix.isEmpty()
     val difference    = valueWithTrend.difference
-    val trend         = valueWithTrend.trend
+    val trend         = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend
     val unitName      = type.unit.displayName
     val context       = LocalContext.current
 
@@ -1001,7 +1004,7 @@ fun MeasurementValueRow(
         InputFieldType.TEXT  -> originalValue.textValue
         InputFieldType.DATE  -> originalValue.dateValue?.let { DateFormat.getDateInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
         InputFieldType.TIME  -> originalValue.dateValue?.let { DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
-        InputFieldType.USER, InputFieldType.IMAGE -> null
+        InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null
     } ?: "-"
     val imageFile = if (type.inputType == InputFieldType.IMAGE) sharedViewModel.imageFile(originalValue.textValue) else null
     var showImageViewer by remember { mutableStateOf(false) }
@@ -1118,10 +1121,15 @@ fun MeasurementValueRow(
                     onClick            = { showImageViewer = true },
                 )
             } else {
+                if (inherited) {
+                    InheritedValueIcon()
+                    Spacer(Modifier.width(2.dp))
+                }
                 Text(
                     text       = displayValue,
                     style      = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (valuePrefix.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                    color      = if (inherited) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                     textAlign  = TextAlign.End,
                 )
             }

@@ -426,12 +426,12 @@ class MeasurementTransformationUseCase @Inject constructor(
             when (type.inputType) {
                 InputFieldType.FLOAT -> previousValue.value.floatValue
                     ?.takeIf { it != 0f }
-                    ?.let { MeasurementValue(measurementId = 0, typeId = type.id, floatValue = it) }
+                    ?.let { MeasurementValue(measurementId = 0, typeId = type.id, floatValue = it, inherited = true) }
                 InputFieldType.INT -> previousValue.value.intValue
                     ?.takeIf { it != 0 }
-                    ?.let { MeasurementValue(measurementId = 0, typeId = type.id, intValue = it) }
+                    ?.let { MeasurementValue(measurementId = 0, typeId = type.id, intValue = it, inherited = true) }
                 InputFieldType.TEXT, InputFieldType.DATE,
-                InputFieldType.TIME, InputFieldType.USER, InputFieldType.IMAGE -> null
+                InputFieldType.TIME, InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null
             }
         }
 

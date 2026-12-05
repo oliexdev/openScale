@@ -198,8 +198,7 @@ class HuaweiUserRecordWireTest {
         user: ScaleUser,
         previous: ScaleMeasurement?,
     ): Setup<H> {
-        // supportFor() is where both handlers latch the scale MAC they need for
-        // the XOR obfuscation; skipping it makes every frame a no-op XOR.
+        // Both handlers key the XOR obfuscation with the target MAC.
         val support = handler.supportFor(
             ScannedDeviceInfo(
                 name = advertName,
@@ -210,6 +209,8 @@ class HuaweiUserRecordWireTest {
             )
         )
         assertThat(support).isNotNull()
+        handler.select(support!!)
+        handler.target(TEST_MAC)
 
         val transport = CapturingTransport()
         handler.attach(

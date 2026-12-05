@@ -31,7 +31,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.UUID
 import com.health.openscale.core.data.Kg
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,11 +50,36 @@ import kotlinx.coroutines.launch
  */
 class RenphoHandler : ScaleDeviceHandler() {
 
-    companion object { private const val TAG = "RenphoHandler" }
+    companion object {
+        private const val TAG = "RenphoHandler"
 
-    // Android can omit the name on reconnect. Match the connected address to its advertisement.
-    private val qnScaleAddresses = ConcurrentHashMap.newKeySet<String>()
-    private var isQnScale = false
+        private val ES_WBE28 = DeviceSupport(
+            id = "renpho.es-wbe28",
+            displayName = "RENPHO ES-WBE28",
+            capabilities = setOf(
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = setOf(
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        /** ES-WBE28 units that advertise as `QN-Scale` with the Weight Scale service; weight only. */
+        private val ES_WBE28_QN = DeviceSupport(
+            id = "renpho.es-wbe28_qn",
+            displayName = "RENPHO ES-WBE28 (QN-Scale)",
+            capabilities = setOf(DeviceCapability.BODY_COMPOSITION),
+            implemented = emptySet(),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    private val isQnScale: Boolean
+        get() = model == ES_WBE28_QN
     private var pendingWeight: ScaleMeasurement? = null
     private var weightTimeout: Job? = null
     private var weightPublished = false
@@ -106,6 +130,8 @@ class RenphoHandler : ScaleDeviceHandler() {
 
     // -------------------------------------------------------------------------
 
+    override val models = listOf(ES_WBE28, ES_WBE28_QN)
+
     /**
      * Recognize Renpho by name or by a mix of advertised services.
      * We keep this moderately strict to avoid grabbing unrelated scales.
@@ -119,28 +145,10 @@ class RenphoHandler : ScaleDeviceHandler() {
 
         // Never claim Renpho when QN services are present
         if (hasQN) return null
-        if (nameLc == "qn-scale" && SERV_WEIGHT_SCALE in svc) {
-            qnScaleAddresses.add(device.address)
-            return DeviceSupport("RENPHO ES-WBE28 (QN-Scale)", setOf(DeviceCapability.BODY_COMPOSITION), implemented = emptySet())
-        }
+        if (nameLc == "qn-scale" && SERV_WEIGHT_SCALE in svc) return ES_WBE28_QN
         if (!looksRenphoByName) return null
-        qnScaleAddresses.remove(device.address)
 
-        val caps = setOf(
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.BODY_COMPOSITION
-        )
-        val impl = setOf(
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC
-        )
-        return DeviceSupport(
-            displayName = "RENPHO ES-WBE28",
-            capabilities = caps,
-            implemented = impl,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return ES_WBE28
     }
 
     /** QN-Scale only needs user consent before subscribing to the measurements. */
@@ -148,7 +156,6 @@ class RenphoHandler : ScaleDeviceHandler() {
     override fun onConnected(user: ScaleUser) {
         clearPendingWeight()
         weightPublished = false
-        isQnScale = getPeripheral()?.address?.let(qnScaleAddresses::contains) == true
 
         if (isQnScale) {
             setNotifyOn(SERV_USER_DATA, CHAR_CUSTOM1_NOTIFY)

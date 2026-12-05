@@ -29,7 +29,6 @@ import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Percent
 
 class MedisanaBs44xHandler : ScaleDeviceHandler() {
-
     // GATT
     private val SERVICE: UUID     = uuid16(0x78B2)
     private val CHR_WEIGHT: UUID  = uuid16(0x8A21) // Indicate
@@ -43,12 +42,19 @@ class MedisanaBs44xHandler : ScaleDeviceHandler() {
     private val KEY_EPOCH_MODE = "epochMode"     // persisted per device via DriverSettings
 
     private var epochMode: EpochMode? = null
-    private var predictedFromName: EpochMode? = null
+    private val predictedFromName: EpochMode?
+        get() = when (model) {
+            MEDISANA_BS430 -> EpochMode.UNIX
+            MEDISANA_BS444 -> EpochMode.FROM_2010
+            else -> null // unknown → will auto-detect at runtime
+        }
 
     // Aggregation (weight first, then feature → publish)
     private var current: ScaleMeasurement? = null
 
     // ---------- Support detection ----------
+    override val models = listOf(MEDISANA_BS430, MEDISANA_BS444, MEDISANA_BS44X)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         val serviceHint = device.serviceUuids.any { it == SERVICE }
@@ -62,30 +68,11 @@ class MedisanaBs44xHandler : ScaleDeviceHandler() {
 
         if (!looksMedisana) return null
 
-        predictedFromName = when {
-            name.startsWith("0203b") -> EpochMode.UNIX
-            name.startsWith("013197") || name.startsWith("013198") || name.startsWith("0202b6") -> EpochMode.FROM_2010
-            else -> null // unknown → will auto-detect at runtime
+        return when {
+            name.startsWith("0203b") -> MEDISANA_BS430
+            name.startsWith("013197") || name.startsWith("013198") || name.startsWith("0202b6") -> MEDISANA_BS444
+            else -> MEDISANA_BS44X
         }
-
-        val variant = when {
-            name.startsWith("0203b") -> "Medisana BS430"
-            name.startsWith("013197") || name.startsWith("013198") || name.startsWith("0202b6") -> "Medisana BS444/BS440"
-            else -> "Medisana BS44x"
-        }
-
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC
-        )
-
-        return DeviceSupport(
-            displayName = variant,
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     // ---------- Session ----------
@@ -249,5 +236,25 @@ class MedisanaBs44xHandler : ScaleDeviceHandler() {
             ((x ushr 16) and 0xFF).toByte(),
             ((x ushr 24) and 0xFF).toByte()
         )
+    }
+
+    private companion object {
+        private val CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC
+        )
+
+        private fun medisanaSupport(id: String, displayName: String) = DeviceSupport(
+            id = id,
+            displayName = displayName,
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        val MEDISANA_BS430 = medisanaSupport("medisana.bs430", "Medisana BS430")
+        val MEDISANA_BS444 = medisanaSupport("medisana.bs444", "Medisana BS444/BS440")
+        val MEDISANA_BS44X = medisanaSupport("medisana.bs44x", "Medisana BS44x")
     }
 }

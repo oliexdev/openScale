@@ -53,10 +53,29 @@ import com.health.openscale.core.data.Percent
  *  D8 = historical record
  */
 class ActiveEraBF06Handler : ScaleDeviceHandler() {
-
     companion object {
         private const val DEVICE_NAME = "AE BS-06"
+
+        private val SUPPORT = DeviceSupport(
+            id = "active_era.bf-06",
+            displayName = "Active Era BF-06",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ // D8 packets
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     // --- GATT UUIDs -----------------------------------------------------------
     private val SERVICE: UUID = uuid16(0xFFB0)
@@ -83,23 +102,7 @@ class ActiveEraBF06Handler : ScaleDeviceHandler() {
     // --- Capability declaration ----------------------------------------------
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.equals(DEVICE_NAME, ignoreCase = true)) return null
-
-        return DeviceSupport(
-            displayName = "Active Era BF-06",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.HISTORY_READ // D8 packets
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.HISTORY_READ
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     // --- Connection lifecycle -------------------------------------------------

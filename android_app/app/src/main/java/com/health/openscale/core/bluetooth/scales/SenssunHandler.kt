@@ -53,6 +53,23 @@ import com.health.openscale.core.data.Percent
 class SenssunHandler : ScaleDeviceHandler() {
 
     companion object {
+        private val SENSSUN_FAT = DeviceSupport(
+            id = "senssun.fat",
+            displayName = "Senssun Fat",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC
+            ),
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private const val TAG = "SenssunHandler"
     }
 
@@ -66,26 +83,12 @@ class SenssunHandler : ScaleDeviceHandler() {
     private val CHR_B_NOTIFY = uuid16(0xFFB2)
     private val CHR_B_WRITE  = uuid16(0xFFB2)
 
+    override val models = listOf(SENSSUN_FAT)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // Legacy mapping used exact name "SENSSUN FAT"
         val ok = device.name.equals("SENSSUN FAT", ignoreCase = true)
-        return if (ok) {
-            DeviceSupport(
-                displayName = "Senssun Fat",
-                capabilities = setOf(
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC
-                ),
-                implemented = setOf(
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC
-                ),
-                tuningProfile = TuningProfile.Balanced,
-                linkMode = LinkMode.CONNECT_GATT
-            )
-        } else null
+        return if (ok) SENSSUN_FAT else null
     }
 
     // Chosen write target once we know which model is notifying

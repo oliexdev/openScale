@@ -23,6 +23,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Input
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -366,7 +367,8 @@ enum class MeasurementTypeIcon(val resource: IconResource) {
     IC_M_SCATTER_PLOT(IconResource.VectorResource(Icons.Filled.ScatterPlot)),
     IC_M_BUBBLE_CHART(IconResource.VectorResource(Icons.Filled.BubbleChart)),
     IC_M_HIVE(IconResource.VectorResource(Icons.Filled.Hive)),
-    IC_PHOTO(IconResource.VectorResource(Icons.Filled.PhotoCamera));
+    IC_PHOTO(IconResource.VectorResource(Icons.Filled.PhotoCamera)),
+    IC_M_INPUT(IconResource.VectorResource(Icons.AutoMirrored.Filled.Input));
 }
 
 
@@ -480,7 +482,8 @@ enum class InputFieldType {
     DATE,
     TIME,
     USER,
-    IMAGE
+    IMAGE,
+    SOURCE
 }
 
 enum class Trend {
