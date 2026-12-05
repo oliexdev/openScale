@@ -86,6 +86,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementValue
@@ -337,7 +338,9 @@ fun MeasurementDetailScreen(
                     val measurementToSave = Measurement(
                         id = currentMeasurementDbId,
                         userId = effectiveUserIdForSave,
-                        timestamp = measurementTimestampState
+                        timestamp = measurementTimestampState,
+                        source = if (currentMeasurementDbId == 0) MeasurementSource.Manual
+                            else loadedData?.measurement?.source ?: MeasurementSource.Unknown
                     )
 
                     val valueList = mutableListOf<MeasurementValue>()

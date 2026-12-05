@@ -25,6 +25,7 @@ import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.utils.LogManager
@@ -329,7 +330,7 @@ class BleConnector(
 
             is BluetoothEvent.MeasurementReceived -> {
                 LogManager.i(TAG, "Event: Measurement received from $deviceDisplayName: Weight ${event.measurement[MeasurementType.WEIGHT]}")
-                saveMeasurementFromEvent(event.measurement, deviceDisplayName)
+                saveMeasurementFromEvent(event.measurement, deviceDisplayName, deviceInfo.scaleId)
             }
 
             is BluetoothEvent.DeviceMessage -> {
@@ -406,10 +407,12 @@ class BleConnector(
      *
      * @param measurementData Raw measurement from the scale (weight etc.)
      * @param deviceName      Human-friendly device name (for snackbar/logging).
+     * @param scaleId         The scale model it came from, recorded as the measurement's source.
      */
     private fun saveMeasurementFromEvent(
         measurementData: ScaleMeasurement,
-        deviceName: String
+        deviceName: String,
+        scaleId: String?,
     ) {
         val currentAppUserId = getCurrentUserId()
         if (currentAppUserId == 0) {
@@ -428,7 +431,8 @@ class BleConnector(
         scope.launch(Dispatchers.IO) {
             val newDbMeasurement = Measurement(
                 userId = currentAppUserId ?: 0,
-                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis()
+                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis(),
+                source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )
 
             // Load all measurement types once: predefined ones are resolved from this

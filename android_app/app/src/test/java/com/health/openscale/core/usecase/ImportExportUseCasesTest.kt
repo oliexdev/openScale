@@ -27,6 +27,7 @@ import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
@@ -119,6 +120,29 @@ class ImportExportUseCasesTest {
         val report = useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()
         assertThat(report.importedMeasurementsCount).isEqualTo(2)
         assertThat(repo.getMeasurementsWithValuesForUser(userId).first()).hasSize(2)
+    }
+
+    @Test
+    fun csvRoundTrip_keepsTheSource_andAFileWithoutOneImportsAsCsv() = runBlocking {
+        val measurement = repo.getMeasurementsWithValuesForUser(userId).first().first().measurement
+        db.measurementDao().update(measurement.copy(source = MeasurementSource.Ble("beurer.bf710")))
+        val file = File(context.cacheDir, "source-${System.nanoTime()}.csv")
+        val cr = context.contentResolver
+
+        useCases.exportUserToCsv(userId, Uri.fromFile(file), cr).getOrThrow()
+        assertThat(file.readLines().first().split(",")).contains(MeasurementType.SOURCE_COLUMN_KEY)
+
+        repo.deleteAllMeasurementsForUser(userId)
+        useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()
+        assertThat(repo.getMeasurementsWithValuesForUser(userId).first().map { it.measurement.source })
+            .containsExactly(MeasurementSource.Ble("beurer.bf710"), MeasurementSource.Unknown)
+
+        val withoutSource = File(context.cacheDir, "nosource-${System.nanoTime()}.csv")
+        withoutSource.writeText("DATE,TIME,WEIGHT\n2026-01-02,08:00,72.5\n")
+        repo.deleteAllMeasurementsForUser(userId)
+        useCases.importUserFromCsv(userId, Uri.fromFile(withoutSource), cr).getOrThrow()
+        assertThat(repo.getMeasurementsWithValuesForUser(userId).first().single().measurement.source)
+            .isEqualTo(MeasurementSource.Csv)
     }
 
     @Test

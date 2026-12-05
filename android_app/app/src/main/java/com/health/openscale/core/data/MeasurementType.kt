@@ -414,9 +414,12 @@ data class MeasurementType(
         fun identityColumnKey(identity: String): String =
             identity.substringAfter('.').replace('.', '_').uppercase()
 
+        /** The CSV column a measurement's source is written to. */
+        const val SOURCE_COLUMN_KEY = "SOURCE"
+
         /** Reserved column headers a user-created type must never shadow. */
         private val BUILT_IN_COLUMN_KEYS: Set<String> =
-            allKeys.map { identityColumnKey(it.identity) }.toSet()
+            allKeys.map { identityColumnKey(it.identity) }.toSet() + SOURCE_COLUMN_KEY
 
         /**
          * Builds the `user.*` identity for a user-created type from its display name.
