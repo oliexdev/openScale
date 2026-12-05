@@ -23,6 +23,7 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.testutil.RoomTestSupport
 import kotlinx.coroutines.flow.first
@@ -168,5 +169,28 @@ class MigrationTest {
         assertThat(photo.isEnabled).isTrue()
         assertThat(photo.isPinned).isFalse()
         assertThat(photo.displayOrder).isGreaterThan(types.single { it.key == MeasurementType.WEIGHT }.displayOrder)
+    }
+
+    /** MIGRATION_18_19 gives every existing measurement the source "unknown" and keeps its values as reported. */
+    @Test
+    fun migration18To19_marksExistingMeasurementsAsUnknownSource(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val measurements = RoomTestSupport.repositoryFor(opened).getMeasurementsWithValuesForUser(1).first()
+
+        assertThat(measurements.map { it.measurement.source }).containsExactly(MeasurementSource.Unknown)
+        assertThat(measurements.single().values.map { it.value.inherited }).doesNotContain(true)
+
+        val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
+        val source = types.single { it.identity == MeasurementType.SOURCE.identity }
+        assertThat(source.inputType).isEqualTo(InputFieldType.SOURCE)
+        assertThat(source.isEnabled).isTrue()
+        assertThat(source.isPinned).isFalse()
+        assertThat(source.displayOrder).isEqualTo(types.maxOf { it.displayOrder })
     }
 }

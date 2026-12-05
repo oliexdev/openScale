@@ -76,8 +76,25 @@ import com.health.openscale.core.data.Percent
  * and subcutaneous fat / metabolic age have no field.
  */
 class FitTrackDaraHandler : ScaleDeviceHandler() {
-
     companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "fittrack.dara_2.0",
+            displayName = "FitTrack Dara 2.0",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.UNIT_CONFIG,
+            ),
+            // Weight + fat/water/bone/visceral are decoded from real hardware (see [applyDumpIndex]).
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /** Consecutive identical live readings that mark a weight as final (~1 s at the scale's rate). */
         private const val STABLE_FRAMES = 4
 
@@ -107,6 +124,8 @@ class FitTrackDaraHandler : ScaleDeviceHandler() {
             ((hi.toInt() and 0xFF) shl 8) or (lo.toInt() and 0xFF)
     }
 
+    override val models = listOf(SUPPORT)
+
     private val SERVICE: UUID = uuid16(0xFFB0)
     private val CHAR_CFG: UUID = uuid16(0xFFB1)   // config/command writes (App → Scale)
     private val CHAR_DATA: UUID = uuid16(0xFFB2)  // measurement notifications (Scale → App)
@@ -128,27 +147,11 @@ class FitTrackDaraHandler : ScaleDeviceHandler() {
         // Match on the advertised name so we don't collide with the other 0xFFB0 handlers.
         val name = device.name.uppercase(Locale.ROOT)
         if (!name.startsWith("FITTRACK")) return null
-
-        return DeviceSupport(
-            displayName = "FitTrack Dara 2.0",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.UNIT_CONFIG,
-            ),
-            // Weight + fat/water/bone/visceral are decoded from real hardware (see [applyDumpIndex]).
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {
-        // Handlers are long-lived singletons reused across connections, so reset per-session state.
+        // The instance is reused across connections to the same scale, so reset per-session state.
         pendingWeightKg = 0f
         stableCount = 0
         lastDeci = -1

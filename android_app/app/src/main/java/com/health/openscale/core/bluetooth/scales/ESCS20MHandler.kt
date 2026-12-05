@@ -99,7 +99,18 @@ class ESCS20MHandler : ScaleDeviceHandler() {
         private const val PHASE_WAIT_HIST_ACK    = 1  // sent 0x96 pre-meas, waiting for 0x16
         private const val PHASE_MEASURING        = 2  // sent 0x90, receiving 0x14 frames
         private const val PHASE_BIA_DONE         = 3  // received 0x18, sent post-BIA 0x96 × 2
+
+        private val SUPPORT_CAPS = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val SUPPORT = DeviceSupport(
+            id           = "renpho.es-cs20m",
+            displayName  = "ES-CS20M / ES-32MD",
+            capabilities = SUPPORT_CAPS,
+            implemented  = SUPPORT_CAPS,
+            linkMode     = LinkMode.CONNECT_GATT
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     // GATT service / characteristic UUIDs for the 0x1A10 Lefu service
     private val SVC_MAIN     = uuid16(0x1A10)
@@ -129,14 +140,7 @@ class ESCS20MHandler : ScaleDeviceHandler() {
             name.contains("es-32md") ||
             name.startsWith("113360_")
         if (!hasSvc && !nameMatch) return null
-
-        val caps = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.LIVE_WEIGHT_STREAM)
-        return DeviceSupport(
-            displayName = "ES-CS20M / ES-32MD",
-            capabilities = caps,
-            implemented  = caps,
-            linkMode     = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     // ── Connection sequencing ─────────────────────────────────────────────────

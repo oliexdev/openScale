@@ -22,6 +22,8 @@ import kotlin.math.roundToInt
 
 /** Lefu Body Pod 2 segmental, dual-frequency protocol. */
 class BodyPod2Handler : ScaleDeviceHandler() {
+    override val models = listOf(SUPPORT)
+
     private val service = uuid16(0xFFF0)
     private val profileCharacteristic = uuid16(0xFFF1)
     private val fallbackCharacteristic = uuid16(0xFFF2)
@@ -35,19 +37,7 @@ class BodyPod2Handler : ScaleDeviceHandler() {
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.equals("Body Pod 2", ignoreCase = true)) return null
-        return DeviceSupport(
-            displayName = "Body Pod 2",
-            capabilities = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.USER_SYNC,
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.USER_SYNC,
-            ),
-            linkMode = LinkMode.CONNECT_GATT,
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -110,6 +100,21 @@ class BodyPod2Handler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "bodypod.body_pod_2",
+            displayName = "Body Pod 2",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.USER_SYNC,
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.USER_SYNC,
+            ),
+            linkMode = LinkMode.CONNECT_GATT,
+        )
+
         internal fun buildUserProfile(user: ScaleUser): ByteArray {
             val activity = when (user.activityLevel) {
                 ActivityLevel.SEDENTARY, ActivityLevel.MILD -> 0

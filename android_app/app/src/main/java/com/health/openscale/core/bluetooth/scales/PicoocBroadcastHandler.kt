@@ -117,6 +117,34 @@ internal object PicoocMiniLiteAdv {
 class PicoocBroadcastHandler : ScaleDeviceHandler() {
 
     companion object {
+        // Generic paths on purpose: both quantities are reported by scales of several vendors
+        // (total muscle = lean mass minus bone, metabolic age), so a user switching brands
+        // keeps one continuous history instead of a second vendor-bound column.
+        val TOTAL_MUSCLE = MeasurementType.devicePercent(
+            "total_muscle", R.string.measurement_type_total_muscle,
+            icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
+        )
+
+        val METABOLIC_AGE = MeasurementType.deviceInt(
+            "metabolic_age", R.string.measurement_type_metabolic_age,
+            icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
+        )
+
+        private val PICOOC_MINI_LITE = DeviceSupport(
+            id = "picooc.mini_lite",
+            displayName = "PICOOC Mini Lite",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY,
+            measurementTypes = listOf(TOTAL_MUSCLE, METABOLIC_AGE)
+        )
+
         private const val ADVERTISED_NAME = "PICOOC-L"
         private const val WEIGHT_MIN_KG = 0.5f
         private const val WEIGHT_MAX_KG = 300.0f
@@ -137,31 +165,7 @@ class PicoocBroadcastHandler : ScaleDeviceHandler() {
         private const val KEY_UI_ANCHOR_WEIGHT = "ui/anchorWeight"
         private const val KEY_UI_FIXED = "ui/fixed"
 
-        // Generic paths on purpose: both quantities are reported by scales of several vendors
-        // (total muscle = lean mass minus bone, metabolic age), so a user switching brands
-        // keeps one continuous history instead of a second vendor-bound column.
-        val TOTAL_MUSCLE = MeasurementType.devicePercent(
-            "total_muscle", R.string.measurement_type_total_muscle,
-            icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
-        )
-        val METABOLIC_AGE = MeasurementType.deviceInt(
-            "metabolic_age", R.string.measurement_type_metabolic_age,
-            icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
-        )
     }
-
-    private val deviceSupport = DeviceSupport(
-        displayName = "PICOOC Mini Lite",
-        capabilities = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-        ),
-        implemented = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-        ),
-        linkMode = LinkMode.BROADCAST_ONLY,
-    )
 
     /** The scale repeats its final advertisement; publish it at most once per scan session. */
     private var armed = true
@@ -219,8 +223,10 @@ class PicoocBroadcastHandler : ScaleDeviceHandler() {
         }
     }
 
+    override val models = listOf(PICOOC_MINI_LITE)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
-        deviceSupport.takeIf { device.name.trim().equals(ADVERTISED_NAME, ignoreCase = true) }
+        PICOOC_MINI_LITE.takeIf { device.name.trim().equals(ADVERTISED_NAME, ignoreCase = true) }
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {
         val manufacturerData = result.scanRecord?.manufacturerSpecificData

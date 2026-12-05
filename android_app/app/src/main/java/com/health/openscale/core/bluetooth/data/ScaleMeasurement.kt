@@ -126,7 +126,7 @@ class ScaleMeasurement(
                 InputFieldType.TEXT -> MeasurementValue(measurementId = 0, typeId = type.id, textValue = raw as String)
                 InputFieldType.DATE, InputFieldType.TIME ->
                     MeasurementValue(measurementId = 0, typeId = type.id, dateValue = (raw as Date).time)
-                InputFieldType.USER, InputFieldType.IMAGE -> null
+                InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null
             }
         }
 
@@ -164,7 +164,7 @@ class ScaleMeasurement(
                     }
                     InputFieldType.TEXT -> value.textValue ?: continue
                     InputFieldType.DATE, InputFieldType.TIME -> Date(value.dateValue ?: continue)
-                    InputFieldType.USER, InputFieldType.IMAGE -> continue
+                    InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> continue
                 }
                 @Suppress("UNCHECKED_CAST")
                 m[key as MeasurementType.Key<Any>] = raw

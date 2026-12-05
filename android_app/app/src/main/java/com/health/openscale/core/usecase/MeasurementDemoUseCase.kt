@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import kotlinx.coroutines.Dispatchers
@@ -321,7 +322,7 @@ class MeasurementDemoUseCase @Inject constructor(
         for (i in count downTo 0) {
             val timestamp   = now - (i.toFloat() / count * daysBack * MS_PER_DAY).toLong()
             bw             += noise(-0.2f, 0.2f)
-            val measurement = Measurement(userId = userId, timestamp = timestamp)
+            val measurement = Measurement(userId = userId, timestamp = timestamp, source = MeasurementSource.Demo)
             val value       = MeasurementValue(measurementId = 0, typeId = weightType.id, floatValue = bw)
             crud.saveMeasurement(measurement, listOf(value))
         }
@@ -370,7 +371,7 @@ class MeasurementDemoUseCase @Inject constructor(
         w: Float, f: Float, m: Float,
         index: Int,
     ) {
-        val measurement = Measurement(userId = userId, timestamp = ts)
+        val measurement = Measurement(userId = userId, timestamp = ts, source = MeasurementSource.Demo)
         val values = types.mapNotNull { type ->
             when (type.inputType) {
                 InputFieldType.TEXT -> {

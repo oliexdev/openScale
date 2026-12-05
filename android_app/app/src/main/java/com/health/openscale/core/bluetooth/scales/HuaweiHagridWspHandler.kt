@@ -105,8 +105,9 @@ class HuaweiHagridWspHandler(
     private val chrHistoryWeight = UUID.fromString("0212f42a-5f19-4bc1-ba52-d7ec7ccb71a4")
 
     private val accumulators = ConcurrentHashMap<UUID, HuaweiHagridWspLib.FrameAccumulator>()
-    private var pendingDeviceAddress: String? = null
-    private var pendingProductProfile = HuaweiHagridWspLib.productProfileForMarker(null)
+    private var reportedProfile: HuaweiHagridWspLib.HagridProductProfile? = null
+    private val productProfile: HuaweiHagridWspLib.HagridProductProfile
+        get() = reportedProfile ?: HuaweiHagridWspLib.productProfileForMarker(MODEL_MARKERS.getValue(model.id))
     private var pendingCapabilityBits: HuaweiHagridWspLib.HagridCapabilityBits? = null
     private var configuredSecrets: HuaweiHagridWspLib.HagridSecrets? = null
     private var pendingRandA: ByteArray? = null
@@ -210,36 +211,29 @@ class HuaweiHagridWspHandler(
         )
     }
 
+    override val models = listOf(
+        HUAWEI_SCALE_2_PRO,
+        HUAWEI_SCALE_3_PRO,
+        HUAWEI_SCALE_3,
+        HONOR_SCALE_2,
+        HUAWEI_WSP_SCALE,
+    )
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val marker = findProductMarker(device) ?: return null
-        pendingDeviceAddress = device.address
-        pendingProductProfile = HuaweiHagridWspLib.productProfileForMarker(marker)
-        pendingCapabilityBits = findCapabilityBits(device)
-
-        val capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.UNIT_CONFIG
-        )
-
-        return DeviceSupport(
-            displayName = pendingProductProfile.displayName,
-            capabilities = capabilities,
-            implemented = setOf(
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.HISTORY_READ,
-            ),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return when (HuaweiHagridWspLib.productProfileForMarker(marker).family) {
+            HuaweiHagridWspLib.HagridProductFamily.SCALE_2_PRO -> HUAWEI_SCALE_2_PRO
+            HuaweiHagridWspLib.HagridProductFamily.SCALE_3_PRO -> HUAWEI_SCALE_3_PRO
+            HuaweiHagridWspLib.HagridProductFamily.SCALE_3 -> HUAWEI_SCALE_3
+            HuaweiHagridWspLib.HagridProductFamily.HONOR_SCALE_2 -> HONOR_SCALE_2
+            HuaweiHagridWspLib.HagridProductFamily.DOBBY,
+            HuaweiHagridWspLib.HagridProductFamily.UNKNOWN -> HUAWEI_WSP_SCALE
+        }
     }
 
     override fun onConnected(user: ScaleUser) {
+        reportedProfile = null
+        pendingCapabilityBits = findCapabilityBits()
         accumulators.clear()
         pendingRandA = null
         pendingRandB = null
@@ -292,7 +286,7 @@ class HuaweiHagridWspHandler(
                 "Huawei Hagrid WSP secrets configured; starting authentication"
             }
         )
-        logDeviceProfile("scan")
+        logDeviceProfile("model")
 
         writeWspPlainIfPresent(svcUserData, chrRequestAuth, ByteArray(0))
         if (configuredSecrets == null) {
@@ -448,8 +442,7 @@ class HuaweiHagridWspHandler(
             return
         }
 
-        val address = getPeripheral()?.address ?: pendingDeviceAddress
-        if (address.isNullOrBlank()) {
+        if (address.isBlank()) {
             handshakeState = HandshakeState.AUTH_FAILED
             logW("Cannot derive Huawei Hagrid root key without Bluetooth address")
             return
@@ -630,10 +623,10 @@ class HuaweiHagridWspHandler(
     }
 
     private fun localSyntheticHuid(): String {
-        val compactAddress = (getPeripheral()?.address ?: pendingDeviceAddress)
-            ?.filter { it != ':' && it != '-' }
-            ?.uppercase(Locale.US)
-            ?.takeIf { it.length == 12 }
+        val compactAddress = address
+            .filter { it != ':' && it != '-' }
+            .uppercase(Locale.US)
+            .takeIf { it.length == 12 }
             ?: "000000000000"
         return "openscale:$compactAddress"
     }
@@ -802,7 +795,7 @@ class HuaweiHagridWspHandler(
             }
             !isScale3 -> {
                 logD(
-                    "Huawei Hagrid body-composition model skipped for family=${pendingProductProfile.family}"
+                    "Huawei Hagrid body-composition model skipped for family=${productProfile.family}"
                 )
             }
             else -> {
@@ -903,16 +896,16 @@ class HuaweiHagridWspHandler(
         // The 4-char product id is coarser than the scan marker and can be shared
         // across families (a Scale 3 fw 2.0.0.70 reports "M0CJ", which also maps
         // to DOBBY). Never let it downgrade a specific scan-derived profile.
-        if (!isGenericProductFamily(pendingProductProfile.family) &&
+        if (!isGenericProductFamily(productProfile.family) &&
             isGenericProductFamily(reported.family)
         ) {
             logD(
-                "Huawei Hagrid: keeping ${pendingProductProfile.family} scan profile; " +
+                "Huawei Hagrid: keeping ${productProfile.family} scan profile; " +
                     "product-info id=${parsed.smartProductId} maps to generic ${reported.family}"
             )
             return
         }
-        pendingProductProfile = reported
+        reportedProfile = reported
         logDeviceProfile("product-info")
     }
 
@@ -1166,18 +1159,21 @@ class HuaweiHagridWspHandler(
             .getOrNull()
 
     private fun isScale3Profile(): Boolean =
-        pendingProductProfile.family == HuaweiHagridWspLib.HagridProductFamily.SCALE_3
+        productProfile.family == HuaweiHagridWspLib.HagridProductFamily.SCALE_3
 
     private fun isGenericProductFamily(family: HuaweiHagridWspLib.HagridProductFamily): Boolean =
         family == HuaweiHagridWspLib.HagridProductFamily.UNKNOWN ||
             family == HuaweiHagridWspLib.HagridProductFamily.DOBBY
 
     private fun logDeviceProfile(source: String) {
-        val highFrequency = pendingCapabilityBits?.supportsHighFrequencyImpedance
-            ?: pendingProductProfile.expectedHighFrequencyImpedance
+        val bits = pendingCapabilityBits
+        val highFrequency = bits?.supportsHighFrequencyImpedance
+            ?: productProfile.expectedHighFrequencyImpedance
+        val highFrequencySource = if (bits != null) "advertisement" else "profile"
         logD(
-            "Huawei Hagrid profile source=$source family=${pendingProductProfile.family} " +
-                "display=${pendingProductProfile.displayName} highFrequency=$highFrequency"
+            "Huawei Hagrid profile source=$source family=${productProfile.family} " +
+                "display=${productProfile.displayName} highFrequency=$highFrequency " +
+                "highFrequencySource=$highFrequencySource"
         )
     }
 
@@ -1186,17 +1182,18 @@ class HuaweiHagridWspHandler(
         asciiFromManufacturerData(device.manufacturerData).forEach { text ->
             extractProductMarker(text)?.let { return it }
         }
-        asciiFromServiceData(device.serviceData).forEach { text ->
+        asciiFromServiceData(device.serviceData.values).forEach { text ->
             extractProductMarker(text)?.let { return it }
         }
         return null
     }
 
-    private fun findCapabilityBits(device: ScannedDeviceInfo): HuaweiHagridWspLib.HagridCapabilityBits? {
+    private fun findCapabilityBits(): HuaweiHagridWspLib.HagridCapabilityBits? {
+        val record = advertisement?.scanRecord ?: return null
         val texts = buildList {
-            add(device.name)
-            addAll(asciiFromManufacturerData(device.manufacturerData))
-            addAll(asciiFromServiceData(device.serviceData))
+            record.deviceName?.let { add(it) }
+            addAll(asciiFromManufacturerData(record.manufacturerSpecificData))
+            addAll(asciiFromServiceData(record.serviceData?.values.orEmpty()))
         }
 
         for (text in texts) {
@@ -1221,8 +1218,8 @@ class HuaweiHagridWspHandler(
         }
     }
 
-    private fun asciiFromServiceData(data: Map<UUID, ByteArray>): List<String> =
-        data.values.map { it.toAsciiString() }
+    private fun asciiFromServiceData(data: Collection<ByteArray>): List<String> =
+        data.map { it.toAsciiString() }
 
     private fun ByteArray.toAsciiString(): String =
         map { byte ->
@@ -1273,6 +1270,45 @@ class HuaweiHagridWspHandler(
         private const val REARM_POLL_TIMEOUT_MS = 3000L
         private const val MAX_STATUS_POLLS = 30
         private const val MAX_HISTORY_RECORDS = 64
+
+        private val HAGRID_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.UNIT_CONFIG
+        )
+        private val HAGRID_IMPLEMENTED = setOf(
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.HISTORY_READ,
+        )
+
+        private fun hagridSupport(id: String, displayName: String) = DeviceSupport(
+            id = id,
+            displayName = displayName,
+            capabilities = HAGRID_CAPS,
+            implemented = HAGRID_IMPLEMENTED,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val HUAWEI_SCALE_2_PRO = hagridSupport("huawei.scale_2_pro", "HUAWEI Scale 2 Pro")
+        private val HUAWEI_SCALE_3_PRO = hagridSupport("huawei.scale_3_pro", "HUAWEI Scale 3 Pro")
+        private val HUAWEI_SCALE_3 = hagridSupport("huawei.scale_3", "HUAWEI Scale 3")
+        private val HONOR_SCALE_2 = hagridSupport("honor.scale_2", "HONOR Scale 2")
+        private val HUAWEI_WSP_SCALE = hagridSupport("huawei.wsp_scale", "Huawei/Honor WSP Scale")
+
+        // Session start profile per model (generic model: only DOBBY markers map to it).
+        private val MODEL_MARKERS = mapOf(
+            HUAWEI_SCALE_2_PRO.id to "007B",
+            HUAWEI_SCALE_3_PRO.id to "M00F",
+            HUAWEI_SCALE_3.id to "M00D",
+            HONOR_SCALE_2.id to "N001",
+            HUAWEI_WSP_SCALE.id to "M0CJ",
+        )
 
         private val PRODUCT_MARKERS = listOf(
             "HUAWEI SCALE 2 PRO",

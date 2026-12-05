@@ -55,32 +55,21 @@ class HoffenBbs8107Handler : ScaleDeviceHandler() {
     // --- DeviceSupport --------------------------------------------------------
 
     /**
-     * Advertised name (lowercased) → name to show in the UI.
+     * Advertised name (lowercased) → model.
      *
      * Matched by exact name on purpose. These scales also advertise service 0xFEE7, but that is
      * the generic WeChat BLE service used by all kinds of unrelated devices, so claiming it
      * outright would produce false positives in the scan list.
      */
     private val KNOWN_DEVICES = mapOf(
-        "hoffen bs-8107" to "Hoffen BBS-8107",
-        "pc-pw 3008 bt" to "ProfiCare PC-PW 3008 BT",
+        "hoffen bs-8107" to HOFFEN_BBS_8107,
+        "pc-pw 3008 bt" to PROFICARE_PC_PW_3008_BT,
     )
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val displayName = KNOWN_DEVICES[device.name.trim().lowercase(Locale.US)] ?: return null
+    override val models = listOf(HOFFEN_BBS_8107, PROFICARE_PC_PW_3008_BT)
 
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.UNIT_CONFIG
-        )
-        // We implement everything we claim above.
-        return DeviceSupport(
-            displayName = displayName,
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
+        return KNOWN_DEVICES[device.name.trim().lowercase(Locale.US)]
     }
 
     // --- Wire constants -------------------------------------------------------
@@ -255,5 +244,27 @@ class HoffenBbs8107Handler : ScaleDeviceHandler() {
             }
         }
         return m
+    }
+
+    companion object {
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.UNIT_CONFIG
+        )
+        private val HOFFEN_BBS_8107 = DeviceSupport(
+            id = "hoffen.bbs-8107",
+            displayName = "Hoffen BBS-8107",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val PROFICARE_PC_PW_3008_BT = DeviceSupport(
+            id = "proficare.pc-pw_3008_bt",
+            displayName = "ProfiCare PC-PW 3008 BT",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
 }

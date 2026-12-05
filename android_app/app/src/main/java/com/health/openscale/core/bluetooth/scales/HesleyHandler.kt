@@ -38,7 +38,6 @@ import com.health.openscale.core.data.Percent
  *  - Enable NOTIFY on char 0xFFF4 and parse a 20-byte frame with composition values
  */
 class HesleyHandler : ScaleDeviceHandler() {
-
     companion object {
         /**
          * Metabolic age the scale reports in byte 17. The identity stays vendor-neutral so a
@@ -48,7 +47,20 @@ class HesleyHandler : ScaleDeviceHandler() {
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
+
+        private val SUPPORT_CAPS = setOf(DeviceCapability.BODY_COMPOSITION)
+        private val SUPPORT = DeviceSupport(
+            id = "hesley.yunchen",
+            displayName = "Hesley (YunChen)",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+
     }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE: UUID = uuid16(0xFFF0)
     private val CHAR_CMD: UUID = uuid16(0xFFF1) // write-only
@@ -58,14 +70,7 @@ class HesleyHandler : ScaleDeviceHandler() {
         val name = device.name.lowercase(Locale.US)
         // Legacy mapping used exact "YunChen"
         if (!name.equals("yunchen")) return null
-
-        val caps = setOf(DeviceCapability.BODY_COMPOSITION)
-        return DeviceSupport(
-            displayName = "Hesley (YunChen)",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: com.health.openscale.core.bluetooth.data.ScaleUser) {

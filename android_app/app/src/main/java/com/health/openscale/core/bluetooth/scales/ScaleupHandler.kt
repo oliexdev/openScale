@@ -52,6 +52,14 @@ import com.health.openscale.core.data.Kg
 class ScaleupHandler : ScaleDeviceHandler() {
 
     companion object {
+        private val SCALE_UP = DeviceSupport(
+            id = "scaleup.scale",
+            displayName  = "Scale Up",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented  = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            linkMode     = LinkMode.BROADCAST_ONLY
+        )
+
         private const val FLAG_MEASURING  = 0xD0
         private const val FLAG_STABLE     = 0xE0
         private const val MIN_DATA_LEN    = 9
@@ -63,10 +71,12 @@ class ScaleupHandler : ScaleDeviceHandler() {
 
     // ── Device identification ─────────────────────────────────────────────────
 
+    override val models = listOf(SCALE_UP)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.trim()
         if (name.equals("da", ignoreCase = true)) {
-            return deviceSupport
+            return SCALE_UP
         }
 
         val m = device.manufacturerData ?: return null
@@ -74,7 +84,7 @@ class ScaleupHandler : ScaleDeviceHandler() {
             val key = m.keyAt(i)
             val flag = key and 0xFF
             if (flag == FLAG_MEASURING || flag == FLAG_STABLE) {
-                return deviceSupport
+                return SCALE_UP
             }
         }
         return null
@@ -144,11 +154,4 @@ class ScaleupHandler : ScaleDeviceHandler() {
 
         return BroadcastAction.IGNORED
     }
-
-    private val deviceSupport = DeviceSupport(
-        displayName  = "Scale Up",
-        capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-        implemented  = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-        linkMode     = LinkMode.BROADCAST_ONLY
-    )
 }

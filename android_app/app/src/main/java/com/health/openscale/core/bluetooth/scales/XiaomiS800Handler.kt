@@ -73,6 +73,26 @@ import com.health.openscale.core.data.Kg
 class XiaomiS800Handler : ScaleDeviceHandler() {
 
     companion object {
+        // Only the final weight is broadcast, so not even a live weight stream.
+        private val S200 = DeviceSupport(
+            id = "xiaomi.smart_scale_s200",
+            displayName = "Xiaomi Smart Scale S200",
+            capabilities = emptySet(),
+            implemented = emptySet(),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val S800 = DeviceSupport(
+            id = "xiaomi.body_composition_scale_s800",
+            displayName = "Xiaomi Body Composition Scale S800",
+            // Body composition only travels over the encrypted Mi-auth GATT path (see class doc);
+            // the broadcast carries the final weight only.
+            capabilities = setOf(DeviceCapability.BODY_COMPOSITION),
+            implemented = emptySet(),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+
         private const val SETTINGS_KEY_BIND_KEY = "s800_bind_key"
         private const val SETTINGS_KEY_S200_LAST_STAMP = "s200_last_stamp"
 
@@ -87,6 +107,8 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
     /** Real device MAC (frame byte order) cached from a MAC-included frame. */
     private var cachedMac: ByteArray? = null
 
+    override val models = listOf(S200, S800)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.ROOT)
         // Some S200 units advertise no name at all; their product id is in the FE95 service data.
@@ -94,27 +116,12 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
         val productId = fe95?.takeIf { it.size >= 4 }
             ?.let { (it[2].toInt() and 0xFF) or ((it[3].toInt() and 0xFF) shl 8) }
         if (S200_NAME_PATTERNS.any { name.contains(it) } || productId in XiaomiS800Lib.S200_PIDS) {
-            // Only the final weight is broadcast, so not even a live weight stream.
-            return DeviceSupport(
-                displayName = "Xiaomi Smart Scale S200",
-                capabilities = emptySet(),
-                implemented = emptySet(),
-                tuningProfile = TuningProfile.Conservative,
-                linkMode = LinkMode.BROADCAST_ONLY
-            )
+            return S200
         }
         val isS800 = KNOWN_NAME_PATTERNS.any { name.contains(it) }
         if (!isS800) return null
 
-        return DeviceSupport(
-            displayName = "Xiaomi Body Composition Scale S800",
-            // Body composition only travels over the encrypted Mi-auth GATT path (see class doc);
-            // the broadcast carries the final weight only.
-            capabilities = setOf(DeviceCapability.BODY_COMPOSITION),
-            implemented = emptySet(),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
+        return S800
     }
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {

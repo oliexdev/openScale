@@ -79,4 +79,11 @@ class QNHandlerMatchTest {
         // Regression guard: the original name+service path keeps working.
         assertThat(QNHandler().supportFor(device("QN-Scale", uuid16(0xFFF0)))).isNotNull()
     }
+
+    @Test
+    fun `renpho-scale name selects the Renpho QN model`() {
+        val handler = QNHandler()
+        assertThat(handler.supportFor(device("Renpho-Scale", uuid16(0xFFF0)))?.id).isEqualTo("qn.renpho_scale")
+        assertThat(handler.supportFor(device("QN-Scale", uuid16(0xFFF0)))?.id).isEqualTo("qn.scale")
+    }
 }

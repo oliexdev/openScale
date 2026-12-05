@@ -28,30 +28,42 @@ import java.util.UUID
  */
 class PlainSigScaleHandler : StandardWeightProfileHandler() {
 
-    private class Model(val namePrefix: String, val displayName: String, val requiredService: UUID? = null)
+    private class Variant(val namePrefix: String, val model: DeviceSupport, val requiredService: UUID? = null)
 
-    private val models = listOf(
-        Model("A&D_UC-352BLE_", "A&D UC-352BLE"),
-        // LEFU_SCALE is Lefu's generic name; only the variant on 0x181D speaks this profile.
-        Model("LEFU_SCALE", "Samsung Smart Scale (GP-BELAD001BP0)", requiredService = uuid16(0x181D)),
-    )
-
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val name = device.name.uppercase(Locale.US)
-        val model = models.firstOrNull {
-            name.startsWith(it.namePrefix) && (it.requiredService == null || it.requiredService in device.serviceUuids)
-        } ?: return null
-
-        val capabilities = setOf(
+    companion object {
+        private val CAPS = setOf(
             DeviceCapability.TIME_SYNC,
             DeviceCapability.USER_SYNC,
             DeviceCapability.BATTERY_LEVEL,
         )
-        return DeviceSupport(
-            displayName = model.displayName,
-            capabilities = capabilities,
-            implemented = capabilities,
+        private val AND_UC_352BLE = DeviceSupport(
+            id = "and.uc-352ble",
+            displayName = "A&D UC-352BLE",
+            capabilities = CAPS,
+            implemented = CAPS,
             linkMode = LinkMode.CONNECT_GATT,
         )
+        private val SAMSUNG_SMART_SCALE = DeviceSupport(
+            id = "samsung.gp-belad001bp0",
+            displayName = "Samsung Smart Scale (GP-BELAD001BP0)",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+        )
+    }
+
+    private val variants = listOf(
+        Variant("A&D_UC-352BLE_", AND_UC_352BLE),
+        // LEFU_SCALE is Lefu's generic name; only the variant on 0x181D speaks this profile.
+        Variant("LEFU_SCALE", SAMSUNG_SMART_SCALE, requiredService = uuid16(0x181D)),
+    )
+
+    override val models = listOf(AND_UC_352BLE, SAMSUNG_SMART_SCALE)
+
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
+        val name = device.name.uppercase(Locale.US)
+        return variants.firstOrNull {
+            name.startsWith(it.namePrefix) && (it.requiredService == null || it.requiredService in device.serviceUuids)
+        }?.model
     }
 }
