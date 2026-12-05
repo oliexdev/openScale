@@ -42,6 +42,23 @@ import java.util.UUID
  * claim far too much.
  */
 class ChipseaBleHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "chipsea.ble",
+            displayName = "Chipsea-BLE",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE: UUID = uuid16(0xFFF0)
     private val CHAR_RX: UUID = uuid16(0xFFF1)
@@ -52,19 +69,7 @@ class ChipseaBleHandler : ScaleDeviceHandler() {
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.trim().equals("Chipsea-BLE", ignoreCase = true)) return null
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-        )
-        return DeviceSupport(
-            displayName = "Chipsea-BLE",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT,
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

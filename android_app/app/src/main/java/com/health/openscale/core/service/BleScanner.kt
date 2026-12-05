@@ -50,8 +50,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * @property serviceUuids A list of service UUIDs advertised by the device.
  * @property manufacturerData Manufacturer-specific data advertised by the device.
  * @property serviceData Service-data payloads advertised by the device.
- * @property isSupported Flag indicating whether openScale has a handler for this device.
  * @property determinedHandlerDisplayName The display name of the handler determined for this device, if any.
+ * @property scaleId The [com.health.openscale.core.bluetooth.scales.DeviceSupport.id] of the model determined for this device, if any.
  */
 data class ScannedDeviceInfo(
     var name: String,
@@ -60,9 +60,12 @@ data class ScannedDeviceInfo(
     val serviceUuids: List<UUID>,
     val manufacturerData: SparseArray<ByteArray>?,
     val serviceData: Map<UUID, ByteArray> = emptyMap(),
-    var isSupported: Boolean = false,
-    var determinedHandlerDisplayName: String? = null
-)
+    var determinedHandlerDisplayName: String? = null,
+    var scaleId: String? = null
+) {
+    /** Whether openScale has a handler for this device. */
+    val isSupported: Boolean get() = scaleId != null
+}
 
 /**
  * Manages Bluetooth LE device scanning operations using the Blessed library.
@@ -264,14 +267,12 @@ class BluetoothScannerManager(
                 serviceUuids = serviceUuids,
                 manufacturerData = manufacturerData,
                 serviceData = serviceData,
-                isSupported = false, // will be determined in the next getSupportingHandlerInfo
-                determinedHandlerDisplayName = null // // will be determined in the next getSupportingHandlerInfo
             )
 
-            val (isSupported, handlerName) = scaleFactory.getSupportingHandlerInfo(newDevice)
-
-            newDevice.isSupported = isSupported
-            newDevice.determinedHandlerDisplayName = handlerName
+            scaleFactory.identify(newDevice)?.let { model ->
+                newDevice.determinedHandlerDisplayName = model.displayName
+                newDevice.scaleId = model.id
+            }
 
             val existingDevice = deviceMap[newDevice.address]
             var listShouldBeUpdated = false
@@ -289,8 +290,8 @@ class BluetoothScannerManager(
                     deviceMap[newDevice.address] = existingDevice.copy(
                         name = newDevice.name.ifEmpty { existingDevice.name }, // Prefer new name if available.
                         rssi = newDevice.rssi,
-                        isSupported = existingDevice.isSupported || newDevice.isSupported, // Retain 'supported' status if ever true.
                         determinedHandlerDisplayName = newDevice.determinedHandlerDisplayName ?: existingDevice.determinedHandlerDisplayName,
+                        scaleId = newDevice.scaleId ?: existingDevice.scaleId,
                         serviceUuids = if (newDevice.serviceUuids.isNotEmpty()) newDevice.serviceUuids else existingDevice.serviceUuids,
                         manufacturerData = newDevice.manufacturerData ?: existingDevice.manufacturerData,
                         serviceData = newDevice.serviceData.ifEmpty { existingDevice.serviceData }

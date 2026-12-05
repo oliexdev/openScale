@@ -89,6 +89,22 @@ import kotlin.random.Random
 class QardioBaseHandler : ScaleDeviceHandler() {
 
     companion object {
+        private val QARDIOBASE_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            // The display unit (kg/lb/st) is part of the profile written to the scale.
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.BATTERY_LEVEL,
+        )
+        private val QARDIOBASE = DeviceSupport(
+            id = "qardio.qardiobase",
+            displayName = "Qardio QardioBase / QardioBase 2",
+            capabilities = QARDIOBASE_CAPS,
+            implemented = QARDIOBASE_CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+        )
+
         val SERVICE: UUID = UUID.fromString("c8219e89-93e0-4169-a3dc-ea7959e866af")
         val CHR_STATE: UUID = UUID.fromString("a78af805-8f3f-4e8f-a964-318b768bc38c")
         val CHR_ENGINEERING: UUID = UUID.fromString("9f3f4e1b-37d7-4f95-b374-cf585d808beb")
@@ -193,25 +209,14 @@ class QardioBaseHandler : ScaleDeviceHandler() {
     /** Flags sent with the profile being written, recorded as the scale's once it is acked. */
     private var writtenFlags: QardioBaseLib.ConfigFlags? = null
 
+    override val models = listOf(QARDIOBASE)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val byName = device.name.equals("QardioBase", ignoreCase = true)
         val byService = device.serviceUuids.contains(SERVICE)
         if (!byName && !byService) return null
 
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            // The display unit (kg/lb/st) is part of the profile written to the scale.
-            DeviceCapability.UNIT_CONFIG,
-            DeviceCapability.BATTERY_LEVEL,
-        )
-        return DeviceSupport(
-            displayName = "Qardio QardioBase / QardioBase 2",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT,
-        )
+        return QARDIOBASE
     }
 
     override fun onConnected(user: ScaleUser) = synchronized(lock) {

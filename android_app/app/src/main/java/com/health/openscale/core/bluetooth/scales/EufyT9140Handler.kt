@@ -54,6 +54,26 @@ import java.util.UUID
 class EufyT9140Handler : ScaleDeviceHandler() {
 
     companion object {
+        // The scale streams live weights and has a unit setting, but the handler does not show
+        // live weights and only sets kg (the lb/st codes are unverified), so neither is claimed.
+        private val EUFY_T9140 = DeviceSupport(
+            id = "eufy.t9140",
+            displayName = "Eufy Smart Scale T9140",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.UNIT_CONFIG,
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ,
+            ),
+            linkMode = LinkMode.CONNECT_GATT,
+        )
+
         private fun aicare(short: String): UUID = UUID.fromString("4143$short-5300-4900-4700-414943415245")
 
         /** (service, notify, write) per firmware family; 2026 units use f7b0, the #772 unit f6b0. */
@@ -108,29 +128,10 @@ class EufyT9140Handler : ScaleDeviceHandler() {
     /** Weigh-ins published in this connection, for skipping repeats. */
     private val publishedThisSession = mutableListOf<Published>()
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        if (!device.name.lowercase(Locale.ROOT).startsWith("eufy t9140")) return null
-        // The scale streams live weights and has a unit setting, but the handler does not show
-        // live weights and only sets kg (the lb/st codes are unverified), so neither is claimed.
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.UNIT_CONFIG,
-        )
-        val implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.HISTORY_READ,
-        )
-        return DeviceSupport(
-            displayName = "Eufy Smart Scale T9140",
-            capabilities = caps,
-            implemented = implemented,
-            linkMode = LinkMode.CONNECT_GATT,
-        )
-    }
+    override val models = listOf(EUFY_T9140)
+
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
+        if (device.name.lowercase(Locale.ROOT).startsWith("eufy t9140")) EUFY_T9140 else null
 
     override fun onConnected(user: ScaleUser) {
         resetWeighIn()

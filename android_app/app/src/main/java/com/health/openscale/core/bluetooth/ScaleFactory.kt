@@ -42,6 +42,7 @@ import com.health.openscale.core.bluetooth.scales.ExingtechY1Handler
 import com.health.openscale.core.bluetooth.scales.EufyC20Handler
 import com.health.openscale.core.bluetooth.scales.EufyP2Handler
 import com.health.openscale.core.bluetooth.scales.EufyT9140Handler
+import com.health.openscale.core.bluetooth.scales.FacadeDriverSettings
 import com.health.openscale.core.bluetooth.scales.EbelterBodyFatB2Handler
 import com.health.openscale.core.bluetooth.scales.EtekcityESF551Handler
 import com.health.openscale.core.bluetooth.scales.EtekcityFit8SHandler
@@ -105,7 +106,9 @@ import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.core.service.ScannedDeviceInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
@@ -127,97 +130,105 @@ class ScaleFactory @Inject constructor(
 ) {
     private val TAG = "ScaleHandlerFactory"
 
-    private val modernKotlinHandlers: List<ScaleDeviceHandler> = createHandlers()
+    /** One instance per handler, used only to identify devices and look up models. */
+    private val handlers: List<ScaleDeviceHandler> = createHandlers()
+
+    /**
+     * One instance per paired scale, kept across its connections like the shared instances used
+     * to be: several handlers suppress repeated readings with in-memory state.
+     */
+    private val sessions = mutableMapOf<Pair<String, String>, Pair<ScaleDeviceHandler, DeviceSupport>>()
+
+    private val settingsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         /**
-         * Builds the list of modern Kotlin-based device handlers.
+         * The registered handlers. Each paired scale gets its own instance from the constructor.
          *
-         * Order matters: [createCommunicator] returns the FIRST handler whose [ScaleDeviceHandler.supportFor]
+         * Order matters: [identify] returns the model of the FIRST handler whose [ScaleDeviceHandler.supportFor]
          * is non-null. TaylorBIAHandler, FitTrackDaraHandler, RelaxmedicHandler, RobiS9Handler and
          * DrTrustSSW532Handler must stay ahead of MGBHandler — all live on service 0xFFB0, which
          * MGBHandler matches on its own, so a later position would let MGB wrongly claim them.
-         *
-         * Exposed so the registry (order, device claims, duplicates) can be asserted in unit tests
-         * without building the Hilt graph — see `ScaleFactoryTest`.
          */
-        @VisibleForTesting
-        internal fun createHandlers(): List<ScaleDeviceHandler> = listOf(
-            PlainSigScaleHandler(),
-            HealthKeep280Handler(),
-            PicoocHandler(),
+        private val HANDLERS: List<() -> ScaleDeviceHandler> = listOf(
+            ::PlainSigScaleHandler,
+            ::HealthKeep280Handler,
+            ::PicoocHandler,
             // Exact PICOOC-L match must precede ScaleupHandler's generic 0xD0 manufacturer match.
-            PicoocBroadcastHandler(),
-            ActiveEraBF06Handler(),
-            AfuB1Handler(),
-            KeepS3Handler(),
-            OmronWlcHandler(),
-            BeurerBF450Handler(),
-            TaylorBIAHandler(),
-            RyFitHandler(),
-            CultSmartScaleProHandler(),
-            RealmeSmartScaleHandler(),
-            RedmondSkybalanceHandler(),
-            YunmaiHandler(isMini = false),
-            YunmaiHandler(isMini = true),
-            YunmaiXHandler(),
-            TrisaBodyAnalyzeHandler(),
-            SanitasSbf72Handler(),
-            StandardBeurerSanitasHandler(),
-            SoehnleHandler(),
-            SinocareHandler(),
-            SenssunHandler(),
-            RenphoHandler(),
-            AiLinkBroadcastHandler(),
-            QNHandlerBroadcast(),
-            QNHandler(),
-            OneByoneHandler(),
-            OneByoneNewHandler(),
-            OkOkHandler(),
-            ChipseaBleHandler(),
-            MiScaleS400Handler(),
-            XiaomiS800Handler(),
-            MiScaleHandler(),
-            RunstarR6Handler(),
-            RunstarR5Handler(),
-            RelaxmedicHandler(),
-            RobiS9Handler(),
-            VitafitVT701Handler(),
-            EEBBLHandler(),
-            FitTrackDaraHandler(),
-            EufyT9140Handler(),
-            DrTrustSSW532Handler(),
-            AAAxHandler(),
-            MGBHandler(),
-            MedisanaBs44xHandler(),
-            InlifeHandler(),
-            IHealthHS3Handler(),
-            IHealthHs2sHandler(),
-            WyzeScaleXHandler(),
-            HuaweiAhCh100Handler(),
-            HuaweiCH100SHandler(),
-            HuaweiHagridWspHandler(),
-            HoffenBbs8107Handler(),
-            HesleyHandler(),
-            ExingtechY1Handler(),
-            EbelterBodyFatB2Handler(),
-            HumeDara2Handler(),
-            QardioBaseHandler(),
-            ExcelvanCF36xHandler(),
-            EtekcityESF551Handler(),
-            EtekcityFit8SHandler(),
-            EufyC20Handler(),
-            EufyP2Handler(),
-            ESCS20MHandler(),
-            RenphoES26BBHandler(),
-            DigooDGSO38HHandler(),
-            CustomOpenScaleHandler(),
-            BeurerSanitasHandler(),
-            ScaleupHandler(),
-            BodyConnectHandler(),
-            BodyPod2Handler(),
-            WeightGurusA3Handler(),
+            ::PicoocBroadcastHandler,
+            ::ActiveEraBF06Handler,
+            ::AfuB1Handler,
+            ::KeepS3Handler,
+            ::OmronWlcHandler,
+            ::BeurerBF450Handler,
+            ::TaylorBIAHandler,
+            ::RyFitHandler,
+            ::CultSmartScaleProHandler,
+            ::RealmeSmartScaleHandler,
+            ::RedmondSkybalanceHandler,
+            ::YunmaiHandler,
+            ::YunmaiXHandler,
+            ::TrisaBodyAnalyzeHandler,
+            ::SanitasSbf72Handler,
+            ::StandardBeurerSanitasHandler,
+            ::SoehnleHandler,
+            ::SinocareHandler,
+            ::SenssunHandler,
+            ::RenphoHandler,
+            ::AiLinkBroadcastHandler,
+            ::QNHandlerBroadcast,
+            ::QNHandler,
+            ::OneByoneHandler,
+            ::OneByoneNewHandler,
+            ::OkOkHandler,
+            ::ChipseaBleHandler,
+            ::MiScaleS400Handler,
+            ::XiaomiS800Handler,
+            ::MiScaleHandler,
+            ::RunstarR6Handler,
+            ::RunstarR5Handler,
+            ::RelaxmedicHandler,
+            ::RobiS9Handler,
+            ::VitafitVT701Handler,
+            ::EEBBLHandler,
+            ::FitTrackDaraHandler,
+            ::EufyT9140Handler,
+            ::DrTrustSSW532Handler,
+            ::AAAxHandler,
+            ::MGBHandler,
+            ::MedisanaBs44xHandler,
+            ::InlifeHandler,
+            ::IHealthHS3Handler,
+            ::IHealthHs2sHandler,
+            ::WyzeScaleXHandler,
+            ::HuaweiAhCh100Handler,
+            ::HuaweiCH100SHandler,
+            { HuaweiHagridWspHandler() },
+            ::HoffenBbs8107Handler,
+            ::HesleyHandler,
+            ::ExingtechY1Handler,
+            ::EbelterBodyFatB2Handler,
+            ::HumeDara2Handler,
+            ::QardioBaseHandler,
+            ::ExcelvanCF36xHandler,
+            ::EtekcityESF551Handler,
+            ::EtekcityFit8SHandler,
+            ::EufyC20Handler,
+            ::EufyP2Handler,
+            ::ESCS20MHandler,
+            ::RenphoES26BBHandler,
+            ::DigooDGSO38HHandler,
+            ::CustomOpenScaleHandler,
+            ::BeurerSanitasHandler,
+            ::ScaleupHandler,
+            ::BodyConnectHandler,
+            ::BodyPod2Handler,
+            ::WeightGurusA3Handler,
         )
+
+        /** Exposed so the registry can be asserted in unit tests without the Hilt graph (`ScaleFactoryTest`). */
+        @VisibleForTesting
+        internal fun createHandlers(): List<ScaleDeviceHandler> = HANDLERS.map { it() }
     }
 
     /**
@@ -288,64 +299,65 @@ class ScaleFactory @Inject constructor(
     }
 
     /**
-     * Creates the most suitable [ScaleCommunicator] for the given scanned device.
-     *
-     * @param deviceInfo Information about the scanned Bluetooth device.
-     * @return A [ScaleCommunicator] instance if a suitable handler or adapter is found, otherwise null.
+     * Creates the communicator for the scale [scaleId] at [address], with that scale's own handler
+     * instance. In developer mode every scale goes to the diagnostic [DebugGattHandler].
      */
-    fun createCommunicator(deviceInfo: ScannedDeviceInfo): ScaleCommunicator? {
-        val primaryIdentifier = deviceInfo.name
-        LogManager.d(TAG, "createCommunicator: Searching for communicator for '${primaryIdentifier}' (${deviceInfo.address}). Handler hint: '${deviceInfo.determinedHandlerDisplayName}'")
-
-        // 0. Developer mode wins over every registered handler: route to the diagnostic handler,
-        //    which dumps the GATT tree and logs notifications but stores nothing.
+    fun createCommunicator(scaleId: String?, address: String): ScaleCommunicator? {
         if (readSettingBlocking(settingsFacade.developerModeEnabled) == true) {
-            LogManager.i(TAG, "Developer mode active → routing '$primaryIdentifier' to DebugGattHandler. No measurement will be stored.")
-            return createModernCommunicator(DebugGattHandler(), DebugGattHandler.SUPPORT)
-        }
-
-        // 1. Check if a modern Kotlin handler explicitly supports the device.
-        for (handler in modernKotlinHandlers) {
-            val support = handler.supportFor(deviceInfo)
-            if (support != null) {
-                LogManager.i(TAG, "Modern handler '${support.displayName}' supports '$primaryIdentifier'.")
-                val modern = createModernCommunicator(handler, support)
-                if (modern != null) {
-                    LogManager.i(TAG, "Modern communicator '${modern.javaClass.simpleName}' created for '$primaryIdentifier' with linkMode=${support.linkMode}.")
-                    return modern
-                }
-                LogManager.w(TAG, "Modern handler '${support.displayName}' supports '$primaryIdentifier', but no communicator is available.")
+            LogManager.i(TAG, "Developer mode active → routing '$scaleId' to DebugGattHandler. No measurement will be stored.")
+            val debug = DebugGattHandler().apply {
+                select(DebugGattHandler.SUPPORT)
+                attachSettings(driverSettingsFor(this))
             }
+            return createModernCommunicator(debug, DebugGattHandler.SUPPORT)
         }
 
-        LogManager.w(TAG, "No suitable communicator found for device (name: '${deviceInfo.name}', address: '${deviceInfo.address}', handler hint: '${deviceInfo.determinedHandlerDisplayName}').")
-        return null
+        val (handler, model) = session(scaleId, address) ?: run {
+            LogManager.w(TAG, "No handler for scale id '$scaleId'.")
+            return null
+        }
+        LogManager.i(TAG, "Handler '${handler.javaClass.simpleName}' for '${model.id}' with linkMode=${model.linkMode}.")
+        return createModernCommunicator(handler, model)
     }
 
     /**
-     * Returns the [DeviceSupport] of the first handler that claims [device].
+     * The handler instance of the scale [scaleId] at [address], with its driver settings, for its
+     * configuration UI. No connection is needed: those screens only read and write settings.
+     */
+    fun handlerFor(scaleId: String?, address: String): ScaleDeviceHandler? =
+        session(scaleId, address)?.first
+
+    private fun session(scaleId: String?, address: String): Pair<ScaleDeviceHandler, DeviceSupport>? {
+        val index = handlers.indexOfFirst { handler -> handler.models.any { it.id == scaleId } }
+        if (index < 0) return null
+        val model = handlers[index].models.first { it.id == scaleId }
+        return synchronized(sessions) {
+            sessions.getOrPut(model.id to address) {
+                HANDLERS[index]().apply {
+                    select(model)
+                    attachSettings(driverSettingsFor(this))
+                } to model
+            }
+        }
+    }
+
+    private fun driverSettingsFor(handler: ScaleDeviceHandler) =
+        FacadeDriverSettings(settingsFacade, settingsScope, handler.javaClass.simpleName)
+
+    /**
+     * Returns the model of the first handler that claims [device], or null if none does.
      *
      * Always pass the complete advertisement: handlers that identify a scale by its services,
      * manufacturer data or service data (Etekcity Fit 8S, Yunmai X, the standard weight profile,
      * ...) cannot recognise it from name and address alone and would report "no support".
      */
-    fun getDeviceSupportFor(device: ScannedDeviceInfo): DeviceSupport? =
-        modernKotlinHandlers.firstNotNullOfOrNull { it.supportFor(device) }
+    fun identify(device: ScannedDeviceInfo): DeviceSupport? =
+        handlers.firstNotNullOfOrNull { it.supportFor(device) }
 
     /**
-     * Checks if any known handler can theoretically support the given device.
-     * This can be used by the UI to indicate if a device is potentially recognizable.
-     *
-     * @param deviceInfo Information about the scanned Bluetooth device.
-     * @return A Pair where `first` is true if a handler is found, and `second` is the name of the handler/driver, or null.
+     * Returns the model with the given [scaleId], without any scan data. Null for an id no handler
+     * declares (e.g. its handler was removed); callers treat that like an unknown source.
      */
-    fun getSupportingHandlerInfo(deviceInfo : ScannedDeviceInfo): Pair<Boolean, String?> {
-        // Check modern handlers first
-        for (handler in modernKotlinHandlers) {
-            val support = handler.supportFor(deviceInfo)
-            if (support != null) return true to support.displayName
-        }
-
-        return false to null
-    }
+    fun model(scaleId: String): DeviceSupport? =
+        handlers.firstNotNullOfOrNull { handler -> handler.models.firstOrNull { it.id == scaleId } }
 }

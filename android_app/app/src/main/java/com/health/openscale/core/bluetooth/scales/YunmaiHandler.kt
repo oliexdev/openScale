@@ -37,9 +37,40 @@ import com.health.openscale.core.data.Percent
  * Yunmai (SE/Mini) – minimal, event-driven implementation.
  * The base class handles sequencing/IO; this class only knows packets & parsing.
  */
-class YunmaiHandler(
-    private val isMini: Boolean = true // Mini sends fat sometimes inline; SE usually needs calc
-) : ScaleDeviceHandler() {
+class YunmaiHandler : ScaleDeviceHandler() {
+
+    companion object {
+        // Known from reverse engineering:
+        private val CAPABILITIES = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.UNIT_CONFIG
+        )
+
+        // TIME_SYNC / USER_SYNC / HISTORY_READ can be added as we implement them
+        private val IMPLEMENTED = setOf(DeviceCapability.BODY_COMPOSITION)
+
+        private val YUNMAI_MINI = DeviceSupport(
+            id = "yunmai.mini",
+            displayName = "Yunmai Mini",
+            capabilities = CAPABILITIES,
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val YUNMAI_SE = DeviceSupport(
+            id = "yunmai.se",
+            displayName = "Yunmai SE",
+            capabilities = CAPABILITIES,
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    // Mini sends fat sometimes inline; SE usually needs calc
+    private val isMini get() = model == YUNMAI_MINI
 
     // all write packet format must be;
     // 0D [packet_size] [packet_command] ... [xor]
@@ -66,35 +97,15 @@ class YunmaiHandler(
 
     private var lastMeasurement : ScaleMeasurement? = null
 
+    override val models = listOf(YUNMAI_SE, YUNMAI_MINI)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name
-        val matches = when {
-            isMini  -> name.startsWith("YUNMAI-SIGNAL") || name.startsWith("YUNMAI-ISM") || name.startsWith("YUNMAI-ISC2P") || name == "YUNMAI-Scale-3"
-            else    -> name.startsWith("YUNMAI-ISSE")
+        return when {
+            name.startsWith("YUNMAI-ISSE") -> YUNMAI_SE
+            name.startsWith("YUNMAI-SIGNAL") || name.startsWith("YUNMAI-ISM") || name.startsWith("YUNMAI-ISC2P") || name == "YUNMAI-Scale-3" -> YUNMAI_MINI
+            else -> null
         }
-        if (!matches) return null
-
-        // Known from reverse engineering:
-        val caps = buildSet {
-            add(DeviceCapability.BODY_COMPOSITION)
-            add(DeviceCapability.TIME_SYNC)
-            add(DeviceCapability.USER_SYNC)
-            add(DeviceCapability.HISTORY_READ)
-            add(DeviceCapability.UNIT_CONFIG)
-        }
-
-        // What we currently implement in our handler (start klein und ehrlich):
-        val impl = buildSet {
-            add(DeviceCapability.BODY_COMPOSITION)
-            // TIME_SYNC / USER_SYNC / HISTORY_READ can be added as we implement them
-        }
-
-        return DeviceSupport(
-            displayName = if (isMini) "Yunmai Mini" else "Yunmai SE",
-            capabilities = caps,
-            implemented = impl,
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     // GATT layout used by Yunmai SE/Mini

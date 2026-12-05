@@ -671,9 +671,10 @@ interface ScreenshotBluetoothModule {
 class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFactory) : BluetoothFacade {
     private fun device(name: String, address: String, rssi: Int) =
         ScannedDeviceInfo(name, address, rssi, emptyList(), null).apply {
-            val (supported, handler) = scaleFactory.getSupportingHandlerInfo(this)
-            isSupported = supported
-            determinedHandlerDisplayName = handler
+            scaleFactory.identify(this)?.let { model ->
+                determinedHandlerDisplayName = model.displayName
+                scaleId = model.id
+            }
         }
 
     private val scale = device("BF700", "C8:B2:1E:CA:31:29", -60)
@@ -687,7 +688,7 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override val connectionError = MutableStateFlow<String?>(null)
     override val pendingUserInteractionEvent = MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
     override val savedDevice = MutableStateFlow<ScannedDeviceInfo?>(scale)
-    override val savedDeviceSupport = MutableStateFlow<DeviceSupport?>(scaleFactory.getDeviceSupportFor(scale))
+    override val savedDeviceSupport = MutableStateFlow<DeviceSupport?>(scaleFactory.identify(scale))
 
     override fun startScan(durationMs: Long) {
         scannedDevices.value = listOf(
@@ -712,4 +713,6 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
 
     @Composable
     override fun DeviceConfigurationUi() {}
+
+    override fun scaleModelName(scaleId: String): String? = scaleFactory.model(scaleId)?.displayName
 }

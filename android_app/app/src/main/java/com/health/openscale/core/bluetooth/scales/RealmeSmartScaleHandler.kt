@@ -53,10 +53,26 @@ class RealmeSmartScaleHandler : ScaleDeviceHandler() {
         private val CHR_A625 = UUID.fromString("0000a625-0000-1000-8000-00805f9b34fb")
 
         private val KEEP_ALIVE_CMD = byteArrayOf(0x00, 0x01, 0xD9.toByte())
+
+        private val CAPABILITIES = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.HISTORY_READ
+        )
+        private val DEVICE = DeviceSupport(
+            id = "realme.smart_scale",
+            displayName = "Realme Smart Scale",
+            capabilities = CAPABILITIES,
+            implemented = CAPABILITIES,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
 
+    override val models = listOf(DEVICE)
+
     private var keepAliveTimer: Timer? = null
-    private var scaleMacBytes = ByteArray(6)
+    // Key of the XOR cipher.
+    private val scaleMacBytes by lazy { macStringToBytes(address) }
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
@@ -64,21 +80,7 @@ class RealmeSmartScaleHandler : ScaleDeviceHandler() {
 
         if (!name.contains("realme") && !hasSvc) return null
 
-        // Cache the MAC address for the XOR cipher
-        scaleMacBytes = macStringToBytes(device.address)
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.HISTORY_READ
-        )
-
-        return DeviceSupport(
-            displayName = "Realme Smart Scale",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return DEVICE
     }
 
     override fun onConnected(user: ScaleUser) {

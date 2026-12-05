@@ -25,6 +25,7 @@ import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.utils.LogManager
@@ -145,13 +146,6 @@ class BleConnector(
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
 
-            if (!deviceInfo.isSupported) {
-                LogManager.e(TAG, "Device $deviceDisplayName is NOT supported according to ScannedInfo. Connection ABORTED.")
-                _connectionError.value = "$deviceDisplayName is not supported."
-                _connectionStatus.value = ConnectionStatus.FAILED
-                return@launch
-            }
-
             // Release any existing communicator and its observation job if present.
             releaseActiveCommunicator(logPrefix = "Switching to new device: ")
 
@@ -160,11 +154,17 @@ class BleConnector(
             _connectedDeviceName.value = deviceInfo.name
             _connectionError.value = null // Clear previous errors.
 
-            activeCommunicator = scaleFactory.createCommunicator(deviceInfo)
+            activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
-                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName. Connection ABORTED.")
+                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName (scale id '${deviceInfo.scaleId}'). Connection ABORTED.")
                 _connectionError.value = "Driver for $deviceDisplayName not found or internal error."
+                _snackbarEvents.tryEmit(
+                    SnackbarEvent(
+                        messageResId = R.string.bluetooth_connector_scale_not_recognized,
+                        messageFormatArgs = listOf(deviceDisplayName.ifEmpty { deviceInfo.address })
+                    )
+                )
                 _connectionStatus.value = ConnectionStatus.FAILED
                 _connectedDeviceAddress.value = null
                 _connectedDeviceName.value = null
@@ -336,7 +336,7 @@ class BleConnector(
 
             is BluetoothEvent.MeasurementReceived -> {
                 LogManager.i(TAG, "Event: Measurement received from $deviceDisplayName: Weight ${event.measurement[MeasurementType.WEIGHT]}")
-                saveMeasurementFromEvent(event.measurement, deviceDisplayName)
+                saveMeasurementFromEvent(event.measurement, deviceDisplayName, deviceInfo.scaleId)
             }
 
             is BluetoothEvent.DeviceMessage -> {
@@ -413,10 +413,12 @@ class BleConnector(
      *
      * @param measurementData Raw measurement from the scale (weight etc.)
      * @param deviceName      Human-friendly device name (for snackbar/logging).
+     * @param scaleId         The scale model it came from, recorded as the measurement's source.
      */
     private fun saveMeasurementFromEvent(
         measurementData: ScaleMeasurement,
-        deviceName: String
+        deviceName: String,
+        scaleId: String?,
     ) {
         val currentAppUserId = getCurrentUserId()
         if (currentAppUserId == 0) {
@@ -435,7 +437,8 @@ class BleConnector(
         scope.launch(Dispatchers.IO) {
             val newDbMeasurement = Measurement(
                 userId = currentAppUserId ?: 0,
-                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis()
+                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis(),
+                source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )
 
             // Load all measurement types once: predefined ones are resolved from this

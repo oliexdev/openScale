@@ -32,6 +32,22 @@ import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 
 class InlifeHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.USER_SYNC
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "inlife.fatscale",
+            displayName = "Inlife",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     // ---- GATT UUIDs (Bluetooth base UUID with 16-bit short codes) ----
     private val SVC: UUID     = uuid16(0xFFF0)
@@ -59,19 +75,7 @@ class InlifeHandler : ScaleDeviceHandler() {
         val byName = name in setOf("000fatscale01", "000fatscale02", "042fatscale01")
 
         if (!byName) return null
-
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.USER_SYNC
-        )
-
-        return DeviceSupport(
-            displayName = "Inlife",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     // ---- Session lifecycle ----

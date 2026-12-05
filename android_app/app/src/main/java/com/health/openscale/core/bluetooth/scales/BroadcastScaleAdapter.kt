@@ -19,7 +19,6 @@ package com.health.openscale.core.bluetooth.scales
 
 import android.bluetooth.le.ScanResult
 import android.os.SystemClock
-import androidx.compose.runtime.Composable
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -106,6 +105,7 @@ class BroadcastScaleAdapter(
 
             val user = selectedUserSnapshot ?: return
             LogManager.d(TAG,"Forwarding advertisement to handler: ${peripheral.address} RSSI=$rssi ${bytes?.toHexPreview(24)}")
+            handler.advertised(scanResult)
             val action = handler.onAdvertisement(scanResult, user)
             LogManager.d(TAG, "Handler returned $action for ${peripheral.address}")
 
@@ -133,12 +133,6 @@ class BroadcastScaleAdapter(
                 }
             }
         }
-    }
-
-    @Composable
-    override fun DeviceConfigurationUi() {
-        // Delegate to the actual protocol handler
-        handler.DeviceConfigurationUi()
     }
 
     private fun ensureCentral() {

@@ -60,19 +60,12 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
     private var published = false
     private var fallbackJob: Job? = null
 
+    override val models = listOf(VT701)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.startsWith("Vitafit", ignoreCase = true)) return null
 
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION
-        )
-        return DeviceSupport(
-            displayName = "Vitafit VT701",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return VT701
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -161,6 +154,18 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val VT701_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION
+        )
+        private val VT701 = DeviceSupport(
+            id = "vitafit.vt701",
+            displayName = "Vitafit VT701",
+            capabilities = VT701_CAPS,
+            implemented = VT701_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private const val HEADER_SCALE = 0x5A
         private const val HEADER_PHONE = 0xA5
         private const val PRODUCT_ID = 0x26

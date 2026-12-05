@@ -66,7 +66,24 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
+
+        private val HONOR_CH100S_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ
+        )
+        private val HONOR_CH100S = DeviceSupport(
+            id = "honor.smart_scale_ch100s",
+            displayName = "Honor Smart Scale (CH100S)",
+            capabilities = HONOR_CH100S_CAPS,
+            implemented = HONOR_CH100S_CAPS,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
     }
+
+    override val models = listOf(HONOR_CH100S)
 
     // --- BLE identifiers ------------------------------------------------------
 
@@ -74,31 +91,11 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
     private val CHAR_TX = uuid16(0xFAA1)
     private val CHAR_RX = uuid16(0xFAA2)
 
-    private var sessionMac: String? = null
-
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.US)
         if (name != "CH100S") return null
 
-        sessionMac = device.address
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ
-        )
-        return DeviceSupport(
-            displayName = "Honor Smart Scale (CH100S)",
-            capabilities = caps,
-            implemented = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.HISTORY_READ
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return HONOR_CH100S
     }
 
     // --- Crypto constants -----------------------------------------------------
@@ -372,7 +369,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
     // --- Crypto ---------------------------------------------------------------
 
     private fun macXor(raw: ByteArray): ByteArray {
-        val mac = macStringToBytes(sessionMac ?: "00:00:00:00:00:00")
+        val mac = macStringToBytes(address)
         if (mac.isEmpty()) return raw
         val out = raw.copyOf()
         for (i in out.indices) out[i] = (out[i].toInt() xor (mac[i % mac.size].toInt() and 0xFF)).toByte()

@@ -83,6 +83,24 @@ import com.health.openscale.core.data.Percent
  * The other values (2000-3000Ω range) are segmental/high-frequency readings.
  */
 class CultSmartScaleProHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "cult.smart_scale_pro",
+            displayName = "Cult Smart Scale Pro",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     // ── GATT UUIDs ────────────────────────────────────────────────────────────
     private val SERVICE_UUID    get() = uuid16(0xFFF0)
@@ -105,20 +123,7 @@ class CultSmartScaleProHandler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase()
         if (!name.startsWith("CULT")) return null
-
-        return DeviceSupport(
-            displayName = "Cult Smart Scale Pro",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.BATTERY_LEVEL
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     // ── Connection lifecycle ──────────────────────────────────────────────────
