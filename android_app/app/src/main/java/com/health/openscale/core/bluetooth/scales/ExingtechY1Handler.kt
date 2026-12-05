@@ -44,6 +44,21 @@ import com.health.openscale.core.data.Percent
  *     Publish when body composition (fat) is present (data[6] != 0xFF).
  */
 class ExingtechY1Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.USER_SYNC
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "exingtech.y1",
+            displayName = "Exingtech Y1 (VScale)",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE: UUID =
         UUID.fromString("f433bd80-75b8-11e2-97d9-0002a5d5c51b")
@@ -61,18 +76,7 @@ class ExingtechY1Handler : ScaleDeviceHandler() {
         }
 
         if (!byName && !byService) return null
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.USER_SYNC
-        )
-
-        return DeviceSupport(
-            displayName = "Exingtech Y1 (VScale)",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

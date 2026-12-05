@@ -59,6 +59,8 @@ class RobiS9Handler : ScaleDeviceHandler() {
     private val CHAR_LIVE: UUID = uuid16(0xFFB2)    // notify (live A2 frames)
     private val CHAR_RESULT: UUID = uuid16(0xFFB3)  // indicate (final A3 result)
 
+    override val models = listOf(ROBI_S9)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         // Swan/Icomon/YG are the MGB protocol; never claim them here.
@@ -67,13 +69,7 @@ class RobiS9Handler : ScaleDeviceHandler() {
         // connecting, so — unlike the upstream adapter — we claim strictly by name.
         if (!name.contains("robi")) return null
 
-        val caps = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
-        return DeviceSupport(
-            displayName = "Robi S9",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return ROBI_S9
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -104,6 +100,15 @@ class RobiS9Handler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val ROBI_S9_CAPS = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val ROBI_S9 = DeviceSupport(
+            id = "robi.s9",
+            displayName = "Robi S9",
+            capabilities = ROBI_S9_CAPS,
+            implemented = ROBI_S9_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /**
          * Captured handshake (#228 HCI snoop, Fitdays app). Replayed verbatim to 0xFFB1 in
          * order (seq 00..0a).

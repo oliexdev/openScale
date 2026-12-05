@@ -71,7 +71,7 @@ class ScaleFactoryDeveloperModeTest {
     }
 
     private fun ScaleFactory.adapterFor(name: String): String? =
-        createCommunicator(ScaleCatalog.device(name))?.javaClass?.simpleName
+        createCommunicator(identify(ScaleCatalog.device(name))?.id, "C0:FF:EE:12:34:56")?.javaClass?.simpleName
 
     @Test
     fun `developer mode off keeps the registry in charge`() {
@@ -95,12 +95,12 @@ class ScaleFactoryDeveloperModeTest {
     @Test
     fun `developer mode leaves the reported driver of the saved scale untouched`() = runTest {
         val (factory, settings) = factoryWithSettings()
-        val before = factory.getDeviceSupportFor(ScaleCatalog.device(GATT_SCALE))
+        val before = factory.identify(ScaleCatalog.device(GATT_SCALE))
 
         settings.setDeveloperModeEnabled(true)
 
         assertThat(before?.displayName).isEqualTo("Sanitas SBF70 / SilverCrest SBF75 / Crane")
-        assertThat(factory.getDeviceSupportFor(ScaleCatalog.device(GATT_SCALE))?.displayName)
+        assertThat(factory.identify(ScaleCatalog.device(GATT_SCALE))?.displayName)
             .isEqualTo(before?.displayName)
     }
 

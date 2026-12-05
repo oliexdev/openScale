@@ -79,46 +79,32 @@ class OneByoneHandler : ScaleDeviceHandler() {
      * units, so they are applied to that model alone. The Eufy C1/P1/A1 keep the long-standing rule
      * -- `b9 != 1` plus impedance required -- because nobody here has one of those to test against,
      * and a narrowed whitelist would make every live weigh-in vanish silently if their firmware
-     * used a third status value. Resolved in [onConnected] from the peripheral name rather than in
-     * [supportFor], which the scanner also calls for devices we do not end up connecting to.
+     * used a third status value.
      */
-    private var isOneByoneClassic = false
+    private val isOneByoneClassic: Boolean
+        get() = model == ONEBYONE_CLASSIC
 
     // --- Capability declaration -----------------------------------------------
+
+    override val models = listOf(EUFY_C1, EUFY_P1, EUFY_A1, ONEBYONE_CLASSIC)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
 
-        val model = when {
-            "t9146" in name -> "Eufy C1"
-            "t9147" in name -> "Eufy P1"
-            "t9120" in name -> "Eufy A1"
-            isOneByoneClassicName(name) -> MODEL_1BYONE_DISPLAY
-            else -> return null
+        return when {
+            "t9146" in name -> EUFY_C1
+            "t9147" in name -> EUFY_P1
+            "t9120" in name -> EUFY_A1
+            isOneByoneClassicName(name) -> ONEBYONE_CLASSIC
+            else -> null
         }
-
-        val caps = buildSet {
-            add(DeviceCapability.BODY_COMPOSITION)
-            add(DeviceCapability.TIME_SYNC)
-            add(DeviceCapability.HISTORY_READ)
-            add(DeviceCapability.UNIT_CONFIG)
-            add(DeviceCapability.LIVE_WEIGHT_STREAM)
-        }
-
-        return DeviceSupport(
-            displayName = model,
-            capabilities = caps,
-            implemented  = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
     }
 
     // --- Link lifecycle --------------------------------------------------------
 
     override fun onConnected(user: ScaleUser) {
-        // Handler instances are reused for the lifetime of the app (ScaleFactory keeps a single
-        // list of them), so start every connection from a known state rather than relying on
-        // onDisconnected() having run.
+        // The instance is reused across connections to the same scale, so start every connection
+        // from a known state rather than relying on onDisconnected() having run.
         clockAckFallbackJob?.cancel()
         clockAckFallbackJob = null
         historicMode = false
@@ -126,7 +112,6 @@ class OneByoneHandler : ScaleDeviceHandler() {
         promptedForMeasurement = false
         publishedLive = false
 
-        isOneByoneClassic = isOneByoneClassicName(getPeripheral()?.name.orEmpty())
         logD("Connected to ${if (isOneByoneClassic) MODEL_1BYONE_DISPLAY else "an Eufy model"}")
 
         // 1) Subscribe to notifications on 0xFFF4
@@ -425,11 +410,45 @@ class OneByoneHandler : ScaleDeviceHandler() {
         /** Display name for that model. */
         const val MODEL_1BYONE_DISPLAY = "1byone (classic)"
 
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.LIVE_WEIGHT_STREAM
+        )
+        private val EUFY_C1 = DeviceSupport(
+            id = "eufy.c1_t9146",
+            displayName = "Eufy C1",
+            capabilities = CAPS,
+            implemented  = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val EUFY_P1 = DeviceSupport(
+            id = "eufy.p1_t9147",
+            displayName = "Eufy P1",
+            capabilities = CAPS,
+            implemented  = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val EUFY_A1 = DeviceSupport(
+            id = "eufy.a1_t9120",
+            displayName = "Eufy A1",
+            capabilities = CAPS,
+            implemented  = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val ONEBYONE_CLASSIC = DeviceSupport(
+            id = "1byone.classic",
+            displayName = MODEL_1BYONE_DISPLAY,
+            capabilities = CAPS,
+            implemented  = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         /**
          * True when [name] is the 1byone "Health Scale" rather than one of the Eufy models.
          *
-         * Shared by [supportFor] and [onConnected] so the acceptance rules can never end up keyed
-         * off a different match than the display name.
          */
         fun isOneByoneClassicName(name: String): Boolean =
             MODEL_1BYONE_NAME in name.lowercase()

@@ -145,13 +145,6 @@ class BleConnector(
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
 
-            if (!deviceInfo.isSupported) {
-                LogManager.e(TAG, "Device $deviceDisplayName is NOT supported according to ScannedInfo. Connection ABORTED.")
-                _connectionError.value = "$deviceDisplayName is not supported."
-                _connectionStatus.value = ConnectionStatus.FAILED
-                return@launch
-            }
-
             // Release any existing communicator and its observation job if present.
             releaseActiveCommunicator(logPrefix = "Switching to new device: ")
 
@@ -160,7 +153,7 @@ class BleConnector(
             _connectedDeviceName.value = deviceInfo.name
             _connectionError.value = null // Clear previous errors.
 
-            activeCommunicator = scaleFactory.createCommunicator(deviceInfo)
+            activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
                 LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName. Connection ABORTED.")

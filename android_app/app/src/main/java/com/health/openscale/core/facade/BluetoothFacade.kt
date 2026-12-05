@@ -140,6 +140,7 @@ class BluetoothFacadeImpl @Inject constructor(
 
     override val savedDevice: StateFlow<ScannedDeviceInfo?> =
         settingsFacade.observeSavedDevice()
+            .map { dev -> dev?.copy(determinedHandlerDisplayName = dev.scaleId?.let(scaleFactory::model)?.displayName) }
             .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
     // internal only (used by savedDeviceSupport); not part of the public interface
@@ -153,7 +154,7 @@ class BluetoothFacadeImpl @Inject constructor(
     override val savedDeviceSupport: StateFlow<DeviceSupport?> =
         combine(savedDevice, savedTuningProfile) { dev, tuning ->
             if (dev == null) return@combine null
-            val base = scaleFactory.getDeviceSupportFor(dev) ?: return@combine null
+            val base = dev.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(dev) ?: return@combine null
             base.copy(tuningProfile = tuning)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -168,11 +169,8 @@ class BluetoothFacadeImpl @Inject constructor(
         val device by savedDevice.collectAsState()
 
         device?.let { dev ->
-            // Create or remember the communicator for the current saved device
-            val communicator = remember(dev) { scaleFactory.createCommunicator(dev) }
-
-            // Render the device-specific UI directly from the communicator
-            communicator?.DeviceConfigurationUi()
+            val handler = remember(dev.scaleId, dev.address) { scaleFactory.handlerFor(dev.scaleId, dev.address) }
+            handler?.DeviceConfigurationUi()
         }
     }
 
@@ -216,7 +214,10 @@ class BluetoothFacadeImpl @Inject constructor(
 
             // Developer mode has to reach unsupported scales too – that is its whole point.
             val developerMode = settingsFacade.developerModeEnabled.first()
-            val (supported, handlerName) = scaleFactory.getSupportingHandlerInfo(dev)
+            // Saved before scale ids existed: identify once from the stored advertisement and keep the id.
+            val model = dev.scaleId?.let(scaleFactory::model)
+                ?: scaleFactory.identify(dev)?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
+            val supported = model != null
             if (!supported && !developerMode) {
                 LogManager.w(TAG, "Saved device '${dev.name}' is not recognized as supported anymore.")
             }
@@ -226,8 +227,8 @@ class BluetoothFacadeImpl @Inject constructor(
             // An unsupported device is handed over as such so the connector reports it to the user
             // instead of the tap silently doing nothing.
             val target = dev.copy(
-                isSupported = supported || developerMode,
-                determinedHandlerDisplayName = handlerName ?: dev.determinedHandlerDisplayName
+                determinedHandlerDisplayName = model?.displayName ?: dev.determinedHandlerDisplayName,
+                scaleId = model?.id ?: dev.scaleId
             )
 
             connection.connectToDevice(target)

@@ -50,9 +50,10 @@ import com.health.openscale.core.data.Kg
  * AAAxHandler needs to be registered ahead of [MGBHandler].
  */
 class AAAxHandler : ScaleDeviceHandler() {
-
     // We only publish one measurement per session to avoid duplicates
     private var publishedOnce = false
+
+    override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.trim()
@@ -66,13 +67,7 @@ class AAAxHandler : ScaleDeviceHandler() {
 
         if (!isKnownName && !hasAaaxFrame) return null
 
-        val caps = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
-        return DeviceSupport(
-            displayName = "AAA-series Broadcast Scale (${name.ifEmpty { "AAAx" }})",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
+        return SUPPORT
     }
 
     override fun onAdvertisement(result: ScanResult, user: com.health.openscale.core.bluetooth.data.ScaleUser): BroadcastAction {
@@ -137,6 +132,15 @@ class AAAxHandler : ScaleDeviceHandler() {
 
     companion object {
         private val KNOWN_NAMES = setOf("AAA002", "AAA007", "AAA013", "AAA07A")
+
+        private val SUPPORT_CAPS = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val SUPPORT = DeviceSupport(
+            id = "aaa.broadcast_scale",
+            displayName = "AAA-series Broadcast Scale",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
 
         /**
          * Deobfuscates bytes 6..11 of a manufacturer record with the XOR key taken from the high

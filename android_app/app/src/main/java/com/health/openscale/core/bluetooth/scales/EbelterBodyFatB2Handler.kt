@@ -28,6 +28,23 @@ import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Percent
 
 class EbelterBodyFatB2Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT = DeviceSupport(
+            id = "ebelter.body_fat-b2",
+            displayName = "Belter / Ebelter Body Fat-B2 (EF-916B4)",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     // 16-bit UUIDs -> base UUID BLE
     private val SERVICE_FAA0 = uuid16(0xFAA0)
@@ -51,18 +68,7 @@ class EbelterBodyFatB2Handler : ScaleDeviceHandler() {
 
         // En tus capturas sale como "Body Fat-B2"
         if (name.startsWith("BODY FAT-B2")) {
-            return DeviceSupport(
-                displayName = "Belter / Ebelter Body Fat-B2 (EF-916B4)",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
+            return SUPPORT
         }
         return null
     }

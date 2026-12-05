@@ -20,22 +20,10 @@ import java.util.UUID
 
 class RedmondSkybalanceHandler : ScaleDeviceHandler() {
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val model = MODEL_NAMES[device.name.trim().uppercase(Locale.US)] ?: return null
-        return DeviceSupport(
-            displayName = "REDMOND " + model,
-            // TIME_SYNC and HISTORY_READ are potential capabilities, not implemented features.
-            // TIME_SYNC was experimentally verified; HISTORY_READ remains a reverse-engineering lead.
-            // The models have no body-composition sensors, so BODY_COMPOSITION is not applicable.
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.HISTORY_READ
-            ),
-            implemented = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
-            linkMode = LinkMode.CONNECT_GATT
-        )
-    }
+    override val models = DEVICES.values.toList()
+
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
+        MODEL_NAMES[device.name.trim().uppercase(Locale.US)]?.let { DEVICES.getValue(it) }
 
     override fun onConnected(user: ScaleUser) {
         finalPublishedForSession = false
@@ -195,6 +183,23 @@ class RedmondSkybalanceHandler : ScaleDeviceHandler() {
             "RS-762S" to "RS-762S",
             "RS-773S" to "RS-773S"
         )
+
+        // TIME_SYNC and HISTORY_READ are potential capabilities, not implemented features.
+        // TIME_SYNC was experimentally verified; HISTORY_READ remains a reverse-engineering lead.
+        // The models have no body-composition sensors, so BODY_COMPOSITION is not applicable.
+        private val DEVICES: Map<String, DeviceSupport> = MODEL_NAMES.values.associateWith { model ->
+            DeviceSupport(
+                id = "redmond." + model.lowercase(Locale.US),
+                displayName = "REDMOND " + model,
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.HISTORY_READ
+                ),
+                implemented = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+                linkMode = LinkMode.CONNECT_GATT
+            )
+        }
 
         private const val LB_TO_KG = 0.45359237f
         private const val LIVE_PREVIEW_STEP_KG = 0.05f

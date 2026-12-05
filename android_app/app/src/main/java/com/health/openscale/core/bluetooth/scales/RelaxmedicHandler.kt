@@ -79,26 +79,15 @@ class RelaxmedicHandler : ScaleDeviceHandler() {
     private var stream = ByteArray(0)
     private var expectedLength = 0
 
+    override val models = listOf(RELAXMEDIC)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         // Other 0xFFB0 families claim by their own names; never take theirs.
         if (name.startsWith("swan") || name == "icomon" || name == "yg") return null
         if (!name.startsWith("relaxmedic")) return null
 
-        return DeviceSupport(
-            displayName = "Relaxmedic",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.USER_SYNC
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.USER_SYNC
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return RELAXMEDIC
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -364,6 +353,23 @@ class RelaxmedicHandler : ScaleDeviceHandler() {
         val METABOLIC_AGE = MeasurementType.deviceInt(
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
+        )
+
+        private val RELAXMEDIC = DeviceSupport(
+            id = "relaxmedic.scale",
+            displayName = "Relaxmedic",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.USER_SYNC
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.USER_SYNC
+            ),
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
         )
 
         private const val FRAME_SIZE = 20
