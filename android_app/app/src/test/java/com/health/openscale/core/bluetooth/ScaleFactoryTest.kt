@@ -548,6 +548,7 @@ class ScaleFactoryTest {
             "senssun.fat",
             "sinocare.weight_scale",
             "soehnle.shape",
+            "swan.deci_kg",
             "swan.mgb",
             "taylor.5331891",
             "trisa.body_analyze_4.0",
