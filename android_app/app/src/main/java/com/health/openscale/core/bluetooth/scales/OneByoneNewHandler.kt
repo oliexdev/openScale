@@ -73,23 +73,29 @@ class OneByoneNewHandler : ScaleDeviceHandler() {
 
     // ---- Capability declaration ---------------------------------------------
 
+    companion object {
+        private val ONEBYONE_NEW_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.LIVE_WEIGHT_STREAM
+        )
+        private val ONEBYONE_NEW = DeviceSupport(
+            id = "1byone.new",
+            displayName = "1byone (new)",
+            capabilities = ONEBYONE_NEW_CAPS,
+            implemented = ONEBYONE_NEW_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(ONEBYONE_NEW)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
         val supports = name.equals("1byone scale".lowercase())
         if (!supports) return null
-
-        val caps = buildSet {
-            add(DeviceCapability.BODY_COMPOSITION)
-            add(DeviceCapability.HISTORY_READ)
-            add(DeviceCapability.UNIT_CONFIG)
-            add(DeviceCapability.LIVE_WEIGHT_STREAM)
-        }
-        return DeviceSupport(
-            displayName = "1byone (new)",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return ONEBYONE_NEW
     }
 
     // ---- Link lifecycle ------------------------------------------------------

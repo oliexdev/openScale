@@ -24,7 +24,6 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.os.SystemClock
-import androidx.compose.runtime.Composable
 import androidx.core.content.getSystemService
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
@@ -72,17 +71,12 @@ class SppScaleAdapter(
     private val tuning: BtSppTuning = profile.forSpp()
 
     private var sppSocket: BluetoothSocket? = null
+    private var sppConnectJob: Job? = null
     private var sppReaderJob: Job? = null
     private var sppIn: InputStream? = null
     private var sppOut: OutputStream? = null
 
     private val writeMutex = Mutex()
-
-    @Composable
-    override fun DeviceConfigurationUi() {
-        // Delegate to the actual protocol handler
-        handler.DeviceConfigurationUi()
-    }
 
     @SuppressLint("MissingPermission")
     override fun doConnect(address: String, selectedUser: ScaleUser) {
@@ -104,7 +98,8 @@ class SppScaleAdapter(
         _isConnecting.value = true
         _isConnected.value = false
 
-        scope.launch(Dispatchers.IO) {
+        sppConnectJob?.cancel()
+        sppConnectJob = scope.launch(Dispatchers.IO) {
             // Cooldown between attempts
             val since = SystemClock.elapsedRealtime() - lastDisconnectAtMs
             if (since in 1 until tuning.common.reconnectCooldownMs) {
@@ -159,13 +154,7 @@ class SppScaleAdapter(
                     LogManager.i(TAG, "Connected to device $name [$addr]")
                     _events.tryEmit(BluetoothEvent.Connected(name, addr))
 
-                    // Attach handler
-                    val driverSettings = FacadeDriverSettings(
-                        facade = settingsFacade,
-                        scope = scope,
-                        handlerNamespace = handler::class.simpleName ?: "Handler"
-                    )
-                    handler.attach(sppTransport, appCallbacks, driverSettings, dataProvider, scope)
+                    handler.attach(sppTransport, appCallbacks, dataProvider, scope)
                     handler.handleConnected(selectedUser)
 
                     // Reader loop (idle-timeout via available()+delay)
@@ -240,10 +229,7 @@ class SppScaleAdapter(
 
 
     override fun doDisconnect() {
-        sppReaderJob?.cancel(); sppReaderJob = null
-        runCatching { sppIn?.close() };   sppIn = null
-        runCatching { sppOut?.close() };  sppOut = null
-        runCatching { sppSocket?.close() }; sppSocket = null
+        releaseSocket()
         runCatching { handler.handleDisconnected() }
         runCatching { handler.detach() }
         _isConnected.value = false
@@ -252,8 +238,17 @@ class SppScaleAdapter(
     }
 
     override fun close() {
-        doDisconnect()
+        releaseSocket()
         super.close()
+    }
+
+    // Also stops a connect still retrying, which would otherwise reopen the socket.
+    private fun releaseSocket() {
+        sppConnectJob?.cancel(); sppConnectJob = null
+        sppReaderJob?.cancel(); sppReaderJob = null
+        runCatching { sppIn?.close() };   sppIn = null
+        runCatching { sppOut?.close() };  sppOut = null
+        runCatching { sppSocket?.close() }; sppSocket = null
     }
 
     // --- Transport exposed to the handler --------------------------------------------------------

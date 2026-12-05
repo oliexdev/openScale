@@ -94,22 +94,21 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
      * Chipsea CST34M97 hardware, so one handler serves both.
      */
     private val supportedAdverts = mapOf(
-        "AH100" to "Huawei AH100",
-        "CH100" to "Huawei CH100",
+        "AH100" to HUAWEI_AH100,
+        "CH100" to HUAWEI_CH100,
     )
 
-    // We need the scale MAC for the XOR obfuscation. Cache it from
-    // ScannedDeviceInfo.address as soon as supportFor() approves.
-    private var sessionMac: String? = null
+    override val models = listOf(HUAWEI_AH100, HUAWEI_CH100)
 
+    // The scale MAC keys the XOR obfuscation.
     private fun macBytes(): ByteArray {
-        val s = sessionMac
-        if (s.isNullOrBlank()) {
-            logW("sessionMac is null/blank; XOR-obfuscation will be a no-op and frames will not parse")
+        val s = address
+        if (s.isBlank()) {
+            logW("address is blank; XOR-obfuscation will be a no-op and frames will not parse")
             return ByteArray(6)
         }
         return runCatching { macStringToBytes(s) }
-            .onFailure { logW("Failed to parse sessionMac '$s': ${it.message}") }
+            .onFailure { logW("Failed to parse address '$s': ${it.message}") }
             .getOrElse { ByteArray(6) }
     }
 
@@ -136,36 +135,7 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
             logD("supportFor: matched advert '$raw' -> '$cleaned' as '$matchedAdvert'")
         }
 
-        sessionMac = device.address
-
-        // The hardware *can* upload history records (see NTFY_HISTORY_RECORD
-        // in onNotification + sendGetHistoryNext), but we don't actively
-        // pull the full history yet — `sendGetHistoryFirst()` is wired but
-        // not invoked from the lifecycle. Advertise it as a capability so
-        // the UI knows the device supports it; mark only what's actually
-        // hooked up as implemented.
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ
-        )
-        val implemented = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC
-        )
-        return DeviceSupport(
-            displayName = supportedAdverts.getValue(matchedAdvert),
-            capabilities = caps,
-            implemented = implemented,
-            // Use the default Balanced tuning. The handler decodes the
-            // measurement from the first half as soon as it arrives (see
-            // tryDecodeFirstHalfImmediately), so it works whether the scale
-            // sends paired 16-byte halves at MTU 23 or a single fat frame
-            // at the negotiated MTU 185 — no need to force the legacy MTU.
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return supportedAdverts.getValue(matchedAdvert)
     }
 
     // --- Session state ------------------------------------------------------
@@ -565,6 +535,44 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
      * - The decrypted layout is documented on [parseMeasurement].
      */
     internal companion object {
+
+        // The hardware *can* upload history records (see NTFY_HISTORY_RECORD
+        // in onNotification + sendGetHistoryNext), but we don't actively
+        // pull the full history yet — `sendGetHistoryFirst()` is wired but
+        // not invoked from the lifecycle. Advertise it as a capability so
+        // the UI knows the device supports it; mark only what's actually
+        // hooked up as implemented.
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ
+        )
+        private val IMPLEMENTED = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC
+        )
+
+        // Use the default Balanced tuning. The handler decodes the
+        // measurement from the first half as soon as it arrives (see
+        // tryDecodeFirstHalfImmediately), so it works whether the scale
+        // sends paired 16-byte halves at MTU 23 or a single fat frame
+        // at the negotiated MTU 185 — no need to force the legacy MTU.
+        private val HUAWEI_AH100 = DeviceSupport(
+            id = "huawei.ah100",
+            displayName = "Huawei AH100",
+            capabilities = CAPS,
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val HUAWEI_CH100 = DeviceSupport(
+            id = "huawei.ch100",
+            displayName = "Huawei CH100",
+            capabilities = CAPS,
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.CONNECT_GATT
+        )
 
         // ---------- Hard-coded keys / IV (v2.5.4) ------------------------------
         //

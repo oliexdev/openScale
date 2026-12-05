@@ -62,18 +62,13 @@ import com.health.openscale.core.data.Percent
  * @see TrisaBodyAnalyzeHandler similar challenge-response protocol
  */
 class BodyConnectHandler : ScaleDeviceHandler() {
+    override val models = listOf(SUPPORT_BODY_CONNECT, SUPPORT_X_LINE)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name
         val prefixes = listOf("1BODY CONNECT", "0BODY CONNECT", "0X-LINE", "1X-LINE")
         if (!prefixes.any { name.startsWith(it) }) return null
-        val displayName = if (name.contains("BODY CONNECT")) "1BODY CONNECT" else "1X-LINE"
-        return DeviceSupport(
-            displayName = displayName,
-            capabilities = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC, DeviceCapability.USER_SYNC, DeviceCapability.HISTORY_READ),
-            implemented = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC, DeviceCapability.USER_SYNC, DeviceCapability.HISTORY_READ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return if (name.contains("BODY CONNECT")) SUPPORT_BODY_CONNECT else SUPPORT_X_LINE
     }
 
     // --- UUIDs (Bluetooth Base UUID, 16-bit short codes) -----------------------
@@ -516,5 +511,23 @@ class BodyConnectHandler : ScaleDeviceHandler() {
 
     internal fun deviceTimeToJava(s: Int): Long {
         return 1000L * (TS_OFFSET + s.toLong())
+    }
+
+    companion object {
+        private val CAPS = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC, DeviceCapability.USER_SYNC, DeviceCapability.HISTORY_READ)
+        private val SUPPORT_BODY_CONNECT = DeviceSupport(
+            id = "bodyconnect.1body_connect",
+            displayName = "1BODY CONNECT",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val SUPPORT_X_LINE = DeviceSupport(
+            id = "bodyconnect.1x-line",
+            displayName = "1X-LINE",
+            capabilities = CAPS,
+            implemented = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
 }

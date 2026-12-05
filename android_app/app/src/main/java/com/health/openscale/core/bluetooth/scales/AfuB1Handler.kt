@@ -40,7 +40,6 @@ import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 
 class AfuB1Handler : ScaleDeviceHandler() {
-
     companion object {
         // Service advertised by the scale (and the GATT service carrying the vendor data channel).
         val SERVICE_UUID = UUID.fromString("0000fc50-0000-1000-8000-00805f9b34fb")
@@ -65,7 +64,24 @@ class AfuB1Handler : ScaleDeviceHandler() {
         // Match tolerances of a "fresh committed" record — full rule on isFreshCommitted().
         private const val FRESH_RECORD_WINDOW_S = 600L
         private const val FRESH_WEIGHT_TOLERANCE_G = 1_000
+
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "afu.bh-tz-b1",
+            displayName = "AFU-BH-TZ-B1",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     // ---- User profile cached from the app ---------------------------------------
 
@@ -114,20 +130,7 @@ class AfuB1Handler : ScaleDeviceHandler() {
         val hasService = device.serviceUuids.contains(SERVICE_UUID)
         val nameMatches = name.contains("AFU")
         if (!hasService || !nameMatches) return null
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC
-        )
-        return DeviceSupport(
-            displayName = "AFU-BH-TZ-B1",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     // --- Connection --------------------------------------------------------

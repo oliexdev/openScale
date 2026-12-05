@@ -110,25 +110,98 @@ class OmronWlcHandler : ScaleDeviceHandler() {
          */
         private const val LOCAL_NAME_PREFIX = "blesmart_"
 
+        private val CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.HISTORY_READ
+        )
+        private val HBF_702T = DeviceSupport(
+            id = "omron.hbf-702t",
+            displayName = "Omron HBF-702T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val KRD_703T = DeviceSupport(
+            id = "omron.krd-703t",
+            displayName = "Omron KRD-703T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val HBF_227T = DeviceSupport(
+            id = "omron.hbf-227t",
+            displayName = "Omron HBF-227T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val HBF_228T = DeviceSupport(
+            id = "omron.hbf-228t",
+            displayName = "Omron HBF-228T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val HBF_230T = DeviceSupport(
+            id = "omron.hbf-230t",
+            displayName = "Omron HBF-230T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val HBF_222T = DeviceSupport(
+            id = "omron.hbf-222t",
+            displayName = "Omron HBF-222T",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+        private val BCM_500 = DeviceSupport(
+            id = "omron.bcm-500",
+            displayName = "Omron BCM-500",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val VIVA = DeviceSupport(
+            id = "omron.viva",
+            displayName = "Omron VIVA",
+            capabilities = CAPS,
+            implemented = CAPS,
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val MODELS = listOf(HBF_702T, KRD_703T, HBF_227T, HBF_228T, HBF_230T, HBF_222T, BCM_500, VIVA)
+
         private data class KnownModel(
-            val displayName: String,
+            val device: DeviceSupport,
             val profile: OmronBodyCompositionLib.Profile
         )
 
         private val MODELS_BY_ADVERTISED_ID: Map<Int, KnownModel> = mapOf(
-            0x0001_000C to KnownModel("Omron HBF-702T", OmronBodyCompositionLib.PROFILE_HBF_702T),
-            0x0001_0011 to KnownModel("Omron KRD-703T", OmronBodyCompositionLib.PROFILE_HBF_702T),
-            0x0001_040C to KnownModel("Omron HBF-702T", OmronBodyCompositionLib.PROFILE_HBF_702T),
-            0x0001_0009 to KnownModel("Omron HBF-227T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            0x0001_000B to KnownModel("Omron HBF-228T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            0x0001_000D to KnownModel("Omron HBF-230T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            0x0001_0408 to KnownModel("Omron HBF-222T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            0x0001_0110 to KnownModel(
-                "Omron BCM-500", OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE
-            ),
-            0x0001_0208 to KnownModel(
-                "Omron VIVA", OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE
-            )
+            0x0001_000C to KnownModel(HBF_702T, OmronBodyCompositionLib.PROFILE_HBF_702T),
+            0x0001_0011 to KnownModel(KRD_703T, OmronBodyCompositionLib.PROFILE_HBF_702T),
+            0x0001_040C to KnownModel(HBF_702T, OmronBodyCompositionLib.PROFILE_HBF_702T),
+            0x0001_0009 to KnownModel(HBF_227T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            0x0001_000B to KnownModel(HBF_228T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            0x0001_000D to KnownModel(HBF_230T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            0x0001_0408 to KnownModel(HBF_222T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            0x0001_0110 to KnownModel(BCM_500, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE),
+            0x0001_0208 to KnownModel(VIVA, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE)
         )
 
         /**
@@ -136,38 +209,40 @@ class OmronWlcHandler : ScaleDeviceHandler() {
          * so the model has to be recognisable from that too.
          */
         private val MODELS_BY_DEVICE_NAME: Map<String, KnownModel> = mapOf(
-            "hbf-702t" to KnownModel("Omron HBF-702T", OmronBodyCompositionLib.PROFILE_HBF_702T),
-            "krd-703t" to KnownModel("Omron KRD-703T", OmronBodyCompositionLib.PROFILE_HBF_702T),
-            "hbf-227t" to KnownModel("Omron HBF-227T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            "hbf-228t" to KnownModel("Omron HBF-228T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            "hbf-230t" to KnownModel("Omron HBF-230T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            "hbf-222t" to KnownModel("Omron HBF-222T", OmronBodyCompositionLib.PROFILE_HBF_32),
-            "bcm-500" to KnownModel(
-                "Omron BCM-500", OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE
-            ),
-            "viva" to KnownModel(
-                "Omron VIVA", OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE
-            )
+            "hbf-702t" to KnownModel(HBF_702T, OmronBodyCompositionLib.PROFILE_HBF_702T),
+            "krd-703t" to KnownModel(KRD_703T, OmronBodyCompositionLib.PROFILE_HBF_702T),
+            "hbf-227t" to KnownModel(HBF_227T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            "hbf-228t" to KnownModel(HBF_228T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            "hbf-230t" to KnownModel(HBF_230T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            "hbf-222t" to KnownModel(HBF_222T, OmronBodyCompositionLib.PROFILE_HBF_32),
+            "bcm-500" to KnownModel(BCM_500, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE),
+            "viva" to KnownModel(VIVA, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE)
         )
 
-        /**
-         * Resolves a scanned name to a supported model, or `null` if it is not one of ours.
-         * Exposed for tests.
-         */
-        internal fun modelFor(deviceName: String): Pair<String, OmronBodyCompositionLib.Profile>? {
+        private val PROFILES: Map<DeviceSupport, OmronBodyCompositionLib.Profile> =
+            (MODELS_BY_ADVERTISED_ID.values + MODELS_BY_DEVICE_NAME.values).associate { it.device to it.profile }
+
+        private fun knownModelFor(deviceName: String): KnownModel? {
             val name = deviceName.trim().lowercase(Locale.US)
 
             if (name.startsWith(LOCAL_NAME_PREFIX)) {
                 val ids = name.removePrefix(LOCAL_NAME_PREFIX)
                 if (ids.length >= 8) {
                     val advertisedId = ids.substring(0, 8).toIntOrNull(16)
-                    MODELS_BY_ADVERTISED_ID[advertisedId]?.let { return it.displayName to it.profile }
+                    MODELS_BY_ADVERTISED_ID[advertisedId]?.let { return it }
                 }
                 return null
             }
 
-            return MODELS_BY_DEVICE_NAME[name]?.let { it.displayName to it.profile }
+            return MODELS_BY_DEVICE_NAME[name]
         }
+
+        /**
+         * Resolves a scanned name to a supported model, or `null` if it is not one of ours.
+         * Exposed for tests.
+         */
+        internal fun modelFor(deviceName: String): Pair<String, OmronBodyCompositionLib.Profile>? =
+            knownModelFor(deviceName)?.let { it.device.displayName to it.profile }
     }
 
     /** Where the read-out has got to. Every step is driven by the device's previous answer. */
@@ -207,37 +282,15 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private var pairingKey: ByteArray? = null
     private var watchdog: Job? = null
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val (displayName, _) = modelFor(device.name) ?: return null
+    override val models = MODELS
 
-        val capabilities = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.HISTORY_READ
-        )
-
-        return DeviceSupport(
-            displayName = displayName,
-            capabilities = capabilities,
-            implemented = capabilities,
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.CONNECT_GATT
-        )
-    }
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
+        knownModelFor(device.name)?.device
 
     override fun onConnected(user: ScaleUser) {
         resetSession()
 
-        // The record layout differs per model, and guessing it would silently produce nonsense
-        // measurements, so an unrecognisable name aborts the session instead.
-        val peripheralName = getPeripheral()?.name.orEmpty()
-        val resolved = modelFor(peripheralName)
-        if (resolved == null) {
-            logE("cannot resolve an Omron record layout for '$peripheralName'")
-            userError(R.string.bt_error_omron_unknown_model, peripheralName)
-            requestDisconnect()
-            return
-        }
-        profile = resolved.second
+        profile = PROFILES.getValue(model)
 
         if (!hasCharacteristic(SVC_OMRON_WLP, CHR_UNLOCK)) {
             userError(R.string.bt_error_omron_service_missing)

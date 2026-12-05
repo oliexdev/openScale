@@ -61,29 +61,13 @@ import com.health.openscale.core.data.Percent
  */
 class WeightGurusA3Handler : ScaleDeviceHandler() {
 
+    override val models = listOf(WEIGHT_GURUS_0376)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // The scale renames itself between sessions: "10376B" while it is waiting to be
         // paired, "00376B<serial>" once it is. Both carry the Transtek model code 0376B.
         if (!NAME_PATTERN.matches(device.name)) return null
-        return DeviceSupport(
-            displayName = "Weight Gurus Smart Scale 0376",
-            capabilities = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.HISTORY_READ,
-                DeviceCapability.BATTERY_LEVEL
-            ),
-            implemented = setOf(
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                // The scale queues weigh-ins taken while disconnected and hands the whole
-                // backlog over on the next connection; those are stored like live readings.
-                DeviceCapability.HISTORY_READ
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return WEIGHT_GURUS_0376
     }
 
     // --- UUIDs ----------------------------------------------------------------
@@ -591,6 +575,27 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
     // --- Encoding helpers ------------------------------------------------------
 
     companion object {
+        private val WEIGHT_GURUS_0376 = DeviceSupport(
+            id = "weightgurus.smart_scale_0376",
+            displayName = "Weight Gurus Smart Scale 0376",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                // The scale queues weigh-ins taken while disconnected and hands the whole
+                // backlog over on the next connection; those are stored like live readings.
+                DeviceCapability.HISTORY_READ
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private val NAME_PATTERN = Regex("^[01]0376B.*")
         private const val KEY_PASSWORD = "weightgurus/password"
         private const val KEY_SLOT = "weightgurus/slot"

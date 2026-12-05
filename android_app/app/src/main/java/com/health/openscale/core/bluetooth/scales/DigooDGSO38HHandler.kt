@@ -45,32 +45,32 @@ import com.health.openscale.core.data.Percent
  * to trigger a full BIA result in subsequent notifications.
  */
 class DigooDGSO38HHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.UNIT_CONFIG
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "digoo.dg-so38h",
+            displayName = "Digoo DG-SO38H (Mengii)",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SVC get() = uuid16(0xFFF0)
     private val CHR_MEAS get() = uuid16(0xFFF1) // notify
     private val CHR_EXTRA get() = uuid16(0xFFF2) // write
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val name = device.name
-        // Historically these scales often advertise as "Mengii". Keep both labels.
-        val supported = name.equals("Mengii", true)
-        if (!supported) return null
-
-        val capabilities = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.UNIT_CONFIG
-        )
-        // Implemented fully here:
-        val implemented = capabilities
-
-        return DeviceSupport(
-            displayName = if (name.equals("Mengii", true)) "Digoo DG-SO38H (Mengii)" else "Digoo DG-SO38H",
-            capabilities = capabilities,
-            implemented = implemented,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        // These scales advertise as "Mengii".
+        if (!device.name.equals("Mengii", true)) return null
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

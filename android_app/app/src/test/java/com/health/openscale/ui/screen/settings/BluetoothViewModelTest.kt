@@ -163,11 +163,12 @@ class BluetoothViewModelTest {
     }
 
     @Test
-    fun onCleared_stopsScanWithoutClosingSingletonFacade() {
+    fun onCleared_stopsScanAndDisconnectsWithoutClosingSingletonFacade() {
         val onCleared = vm.javaClass.getDeclaredMethod("onCleared").apply { isAccessible = true }
         onCleared.invoke(vm)
 
         assertThat(fake.stopScanCalled).isTrue()
+        assertThat(fake.disconnectCalled).isTrue()
         assertThat(fake.closeCalled).isFalse()
     }
 }

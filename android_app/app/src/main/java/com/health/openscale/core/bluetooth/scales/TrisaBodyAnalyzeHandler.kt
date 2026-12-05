@@ -53,18 +53,23 @@ import com.health.openscale.core.data.Percent
  */
 class TrisaBodyAnalyzeHandler : ScaleDeviceHandler() {
 
+    companion object {
+        private val TRISA_BODY_ANALYZE = DeviceSupport(
+            id = "trisa.body_analyze_4.0",
+            displayName = "Trisa Body Analyze 4.0",
+            capabilities = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC),
+            implemented  = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(TRISA_BODY_ANALYZE)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // Legacy detection used device names "01257B" / "11257B" prefixes
         val n = device.name
         val supported = n.startsWith("01257B") || n.startsWith("11257B")
-        return if (supported) {
-            DeviceSupport(
-                displayName = "Trisa Body Analyze 4.0",
-                capabilities = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC),
-                implemented  = setOf(DeviceCapability.BODY_COMPOSITION, DeviceCapability.TIME_SYNC),
-                linkMode = LinkMode.CONNECT_GATT
-            )
-        } else null
+        return if (supported) TRISA_BODY_ANALYZE else null
     }
 
     // --- UUIDs (Bluetooth Base UUID, 16-bit short codes) ---------------------

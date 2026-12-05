@@ -377,6 +377,8 @@ internal class KeepS3InitStateMachine {
  * by the SDK-compatible routine bundled in Keep 9.0.80; Keep's cloud report differs slightly.
  */
 class KeepS3Handler : ScaleDeviceHandler() {
+    override val models = listOf(DEVICE_SUPPORT)
+
     private val service: UUID = uuid16(0x00FF)
     private val notifyCharacteristic: UUID = uuid16(0xFF01)
     private val writeCharacteristic: UUID = uuid16(0xFF02)
@@ -811,6 +813,7 @@ class KeepS3Handler : ScaleDeviceHandler() {
         private const val DISCONNECT_DELAY_MS = 6_000L
 
         private val DEVICE_SUPPORT = DeviceSupport(
+            id = "keep.s3",
             displayName = "Keep S3",
             capabilities = setOf(
                 DeviceCapability.LIVE_WEIGHT_STREAM,
@@ -829,6 +832,7 @@ class KeepS3Handler : ScaleDeviceHandler() {
             ),
             tuningProfile = TuningProfile.Balanced,
             linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE, TOTAL_MUSCLE)
         )
     }
 }
