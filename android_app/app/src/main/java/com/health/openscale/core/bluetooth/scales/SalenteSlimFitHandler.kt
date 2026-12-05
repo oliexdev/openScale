@@ -4,11 +4,15 @@ import android.bluetooth.le.ScanResult
 import androidx.core.util.size
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.bluetooth.libs.StandardImpedanceLib
+import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Kg
+import com.health.openscale.core.data.Percent
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.ConverterUtils
+import java.util.Date
 
 class SalenteSlimFitHandler : ScaleDeviceHandler() {
 
@@ -75,9 +79,26 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
         val division = payload[9].toUByte().toInt()
         val weight = (ConverterUtils.fromUnsignedInt16Be(payload, 10)) / 100.0f
 
-        val measurement = ScaleMeasurement()
-        measurement[MeasurementType.WEIGHT] = Kg(weight)
+        val measurement = ScaleMeasurement().apply {
+            userId = user.id
+            dateTime = Date()
+            this[MeasurementType.WEIGHT] = Kg(weight)
+        }
         measurement[MeasurementType.IMPEDANCE] = Ohm(impedance.toFloat())
+        val lib = StandardImpedanceLib(
+            gender = user.gender,
+            age = user.age,
+            weightKg = weight.toDouble(),
+            heightM = user.bodyHeight / 100.0,
+            impedance = impedance.toDouble(),
+        )
+
+        measurement[MeasurementType.BODY_FAT] = Percent(lib.totalFatPercentage.toFloat())
+        measurement[MeasurementType.WATER] = Percent(lib.totalBodyWaterPercentage.toFloat())
+        measurement[MeasurementType.MUSCLE] = Percent(lib.skeletalMusclePercentage.toFloat())
+        measurement[MeasurementType.BONE] = Kg(lib.boneMassKg.toFloat())
+        measurement[MeasurementType.BMR] = Kcal(lib.basalMetabolicRate.toFloat())
+        measurement[MeasurementType.LBM] = Kg(lib.fatFreeMassKg.toFloat())
         publish(measurement)
         return BroadcastAction.CONSUMED_STOP
     }
