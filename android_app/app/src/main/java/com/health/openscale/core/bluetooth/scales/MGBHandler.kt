@@ -82,6 +82,8 @@ class MGBHandler : ScaleDeviceHandler() {
     private var streamingImpedanceOhm: Int? = null
     private var streamingPublished = false
 
+    override val models = listOf(MGB)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
         val nameMatch = name.startsWith("swan") || (name == "icomon") || (name == "yg")
@@ -90,20 +92,7 @@ class MGBHandler : ScaleDeviceHandler() {
 
         if (!nameMatch && !serviceMatch) return null
 
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM, // we get final (and sometimes intermediate) frames
-            DeviceCapability.BODY_COMPOSITION,   // fat, water, muscle, bone
-            DeviceCapability.TIME_SYNC,          // we set clock
-            DeviceCapability.USER_SYNC,          // sex/age/height
-            DeviceCapability.UNIT_CONFIG         // kg/lb/st
-        )
-        // We implement all of the above for this device
-        return DeviceSupport(
-            displayName = "SWAN / Icomon (MGB)",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return MGB
     }
 
     // -- Session bootstrap --
@@ -332,6 +321,21 @@ class MGBHandler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val MGB_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM, // we get final (and sometimes intermediate) frames
+            DeviceCapability.BODY_COMPOSITION,   // fat, water, muscle, bone
+            DeviceCapability.TIME_SYNC,          // we set clock
+            DeviceCapability.USER_SYNC,          // sex/age/height
+            DeviceCapability.UNIT_CONFIG         // kg/lb/st
+        )
+        private val MGB = DeviceSupport(
+            id = "swan.mgb",
+            displayName = "SWAN / Icomon (MGB)",
+            capabilities = MGB_CAPS,
+            implemented = MGB_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private const val FLAG_LIVE_WEIGHT = 0xCE
         private const val FLAG_FINAL_WEIGHT = 0xCA
         private const val FLAG_IMPEDANCE = 0xCB

@@ -61,6 +61,22 @@ class SinocareHandler : ScaleDeviceHandler() {
         private const val MANUFACTURER_DATA_ID_ALT = 0x0000
         /** Advertised name of the Lefu-made IFIT, which speaks the same frame under id 0x0000. */
         private const val IFIT_NAME = "IFIT"
+
+        private val SINOCARE = DeviceSupport(
+            id = "sinocare.weight_scale",
+            displayName = "Sinocare",
+            capabilities = emptySet(),              // broadcast weight only
+            implemented = emptySet(),
+            linkMode = LinkMode.BROADCAST_ONLY      // critical: broadcast flow
+        )
+        private val IFIT = DeviceSupport(
+            id = "ifit.scale",
+            displayName = IFIT_NAME,
+            capabilities = emptySet(),
+            implemented = emptySet(),
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+
         private const val WEIGHT_MSB = 10
         private const val WEIGHT_LSB = 9
         private const val CHECKSUM_INDEX = 16
@@ -73,20 +89,15 @@ class SinocareHandler : ScaleDeviceHandler() {
     private var lastSeenWeight: Int = 0
     private var repeatCount: Int = 0
 
+    override val models = listOf(SINOCARE, IFIT)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // Name only: other scales (e.g. Eufy P2 Pro) also advertise manufacturer id 0xFF64.
-        val displayName = when {
-            device.name.equals("Weight Scale", ignoreCase = true) -> "Sinocare"
-            device.name.equals(IFIT_NAME, ignoreCase = true) -> IFIT_NAME
-            else -> return null
+        return when {
+            device.name.equals("Weight Scale", ignoreCase = true) -> SINOCARE
+            device.name.equals(IFIT_NAME, ignoreCase = true) -> IFIT
+            else -> null
         }
-
-        return DeviceSupport(
-            displayName = displayName,
-            capabilities = emptySet(),              // broadcast weight only
-            implemented = emptySet(),
-            linkMode = LinkMode.BROADCAST_ONLY      // critical: broadcast flow
-        )
     }
 
     /**

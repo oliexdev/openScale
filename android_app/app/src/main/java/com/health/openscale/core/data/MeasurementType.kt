@@ -297,6 +297,15 @@ data class MeasurementType(
                 false, true, false, false, false
             )
         )
+        /** Where the measurement came from ([Measurement.source]) — carries no value. */
+        val SOURCE: Key<Unit> = reg(
+            Key(
+                BUILTIN_PREFIX + "source", R.string.measurement_type_source,
+                InputFieldType.SOURCE, UnitType.NONE, NONE_UNIT, listOf(InputFieldType.SOURCE),
+                UnitType.NONE, 0xFF546E7A.toInt(), MeasurementTypeIcon.IC_M_INPUT,
+                false, true, false, false, false
+            )
+        )
 
         /** All predefined keys, in canonical display order. */
         val allKeys: List<Key<*>> = ordered.toList()

@@ -489,7 +489,9 @@ class BeurerSanitasHandlerTest {
 
         val callbacks = CapturingCallbacks()
         val handler = BeurerSanitasHandler()
-        assertWithMessage(w.deviceName).that(handler.supportFor(device(w.deviceName))).isNotNull()
+        val model = handler.supportFor(device(w.deviceName))
+        assertWithMessage(w.deviceName).that(model).isNotNull()
+        handler.select(model!!)
         handler.attach(NoopTransport(), callbacks, InMemorySettings(), FixedDataProvider(user), CoroutineScope(Dispatchers.Unconfined))
         handler.handleConnected(user)
 

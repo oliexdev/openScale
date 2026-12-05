@@ -56,6 +56,42 @@ class OkOkHandler : ScaleDeviceHandler() {
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
+
+        // What the device can in theory (capabilities) vs what we actually implement now (implemented)
+        private val IMPLEMENTED = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val OKOK_V20 = DeviceSupport(
+            id = "okok.v20",
+            displayName = "OKOK V20",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION
+            ),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_V11 = DeviceSupport(
+            id = "okok.v11",
+            displayName = "OKOK V11",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_VF0 = DeviceSupport(
+            id = "okok.vf0",
+            displayName = "OKOK VF0",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
+        private val OKOK_C0 = DeviceSupport(
+            id = "okok.c0",
+            displayName = "OKOK C0",
+            capabilities = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            implemented = IMPLEMENTED,
+            linkMode = LinkMode.BROADCAST_ONLY,
+            measurementTypes = listOf(METABOLIC_AGE)
+        )
+
     }
 
     // Known manufacturer ids
@@ -96,16 +132,16 @@ class OkOkHandler : ScaleDeviceHandler() {
 
     private val NamelessAlias = "OKOK Nameless"
 
+    override val models = listOf(OKOK_V20, OKOK_V11, OKOK_VF0, OKOK_C0)
+
     /**
-     * Decide support + build a *dynamic* displayName based on manufacturer data present
+     * Decide support + pick the variant based on manufacturer data present
      * in the advertisement that matched this device.
      */
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val m = device.manufacturerData ?: return null
 
-        if (device.name.isEmpty() && containsLowByteC0(m))
-            device.name = NamelessAlias
-        val name = device.name
+        val name = if (device.name.isEmpty() && containsLowByteC0(m)) NamelessAlias else device.name
 
         val supports = name.equals(NamelessAlias)
                     || name.equals("ADV")
@@ -115,33 +151,13 @@ class OkOkHandler : ScaleDeviceHandler() {
                     || embedsOwnMac(m, device.address)
         if (!supports) return null
 
-        val variantName = when {
-            hasKey(m, MANUF_V20) -> "OKOK V20"
-            hasKey(m, MANUF_V11) -> "OKOK V11"
-            hasKey(m, MANUF_VF0) -> "OKOK VF0"
-            containsLowByteC0(m) -> "OKOK C0"
+        return when {
+            hasKey(m, MANUF_V20) -> OKOK_V20
+            hasKey(m, MANUF_V11) -> OKOK_V11
+            hasKey(m, MANUF_VF0) -> OKOK_VF0
+            containsLowByteC0(m) -> OKOK_C0
             else -> null
-        } ?: return null
-
-        // What the device can in theory (capabilities) vs what we actually implement now (implemented)
-        val capabilities: Set<DeviceCapability> = when {
-            hasKey(m, MANUF_V20) -> setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            )
-            else -> setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
         }
-
-        val implemented: Set<DeviceCapability> = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM
-        )
-
-        return DeviceSupport(
-            displayName = variantName,
-            capabilities = capabilities,
-            implemented = implemented,
-            linkMode = LinkMode.BROADCAST_ONLY
-        )
     }
 
     /**

@@ -46,6 +46,23 @@ import java.util.UUID
 class WyzeScaleXHandler : ScaleDeviceHandler() {
 
     companion object {
+        private val WYZE_SCALE_X_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.USER_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.BATTERY_LEVEL,
+        )
+        private val WYZE_SCALE_X = DeviceSupport(
+            id = "wyze.scale_x",
+            displayName = "Wyze Scale X",
+            capabilities = WYZE_SCALE_X_CAPS,
+            implemented = WYZE_SCALE_X_CAPS - DeviceCapability.BATTERY_LEVEL,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private const val DISCONNECT_DELAY_MS = 1_000L
 
         /**
@@ -79,25 +96,13 @@ class WyzeScaleXHandler : ScaleDeviceHandler() {
     private var scaleUserId = ByteArray(0)
     private var published = false
 
+    override val models = listOf(WYZE_SCALE_X)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val claimed = device.serviceUuids.contains(WyzeScaleXLib.SERVICE) ||
             device.name.equals(WyzeScaleXLib.ADVERTISED_NAME, ignoreCase = true)
         if (!claimed) return null
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.USER_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.UNIT_CONFIG,
-            DeviceCapability.BATTERY_LEVEL,
-        )
-        return DeviceSupport(
-            displayName = "Wyze Scale X",
-            capabilities = caps,
-            implemented = caps - DeviceCapability.BATTERY_LEVEL,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return WYZE_SCALE_X
     }
 
     // --- Lifecycle -------------------------------------------------------------------------

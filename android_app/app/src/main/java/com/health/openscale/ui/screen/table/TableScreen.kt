@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -112,6 +113,7 @@ import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.screen.components.SHOW_TYPE_FILTER_ROW_SUFFIX
+import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.screen.settings.ExportPhotosDialog
 import com.health.openscale.ui.components.MeasurementImageThumbnail
@@ -144,6 +146,8 @@ data class TableCellData(
     val imageFile: File? = null,
     val imageType: MeasurementType? = null,
     val imageTypeName: String? = null,
+    /** Carried over from the previous measurement, so shown without trend. */
+    val inherited: Boolean = false,
 )
 
 data class TableRowDataInternal(
@@ -493,7 +497,11 @@ fun TableScreen(
                     val typeId         = colType.id
                     val valueWithTrend = valuesByTypeId[typeId]
 
-                    if (valueWithTrend != null) {
+                    if (colType.inputType == InputFieldType.SOURCE) {
+                        val label = if (isAggregated) null
+                            else sharedViewModel.sourceLabel(enrichedItem.measurementWithValues.measurement.source)
+                        typeId to TableCellData(typeId = typeId, displayValue = label ?: "-", unitType = colType.unit)
+                    } else if (valueWithTrend != null) {
                         val originalMeasurementValue = valueWithTrend.currentValue.value
                         val actualType               = valueWithTrend.currentValue.type
 
@@ -541,11 +549,12 @@ fun TableScreen(
                             )
                         }
 
+                        val inherited = !isAggregated && originalMeasurementValue.inherited
                         typeId to TableCellData(
                             typeId       = typeId,
                             displayValue = displayValueStr,
-                            diffDisplay  = diffDisplayStr,
-                            trend        = valueWithTrend.trend,
+                            diffDisplay  = diffDisplayStr.takeUnless { inherited },
+                            trend        = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend,
                             evalState    = evalResult?.state,
                             flagged      = noAgeBand || outOfPlausibleRange,
                             unitType     = actualType.unit,
@@ -556,6 +565,7 @@ fun TableScreen(
                             imageTypeName = actualType.getDisplayName(context).takeIf {
                                 actualType.inputType == InputFieldType.IMAGE && originalMeasurementValue.textValue != null
                             },
+                            inherited    = inherited,
                         )
                     } else {
                         typeId to TableCellData(
@@ -1085,10 +1095,15 @@ fun TableDataCellInternal(
                             )
                         }
                     } else {
+                        if (cellData.inherited) {
+                            InheritedValueIcon()
+                            Spacer(Modifier.width(2.dp))
+                        }
                         Text(
                             text       = cellData.displayValue,
                             style      = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isAggregated) FontWeight.SemiBold else FontWeight.Normal,
+                            color      = if (cellData.inherited) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                             textAlign  = alignment,
                             maxLines   = 2,
                             overflow   = TextOverflow.Ellipsis,

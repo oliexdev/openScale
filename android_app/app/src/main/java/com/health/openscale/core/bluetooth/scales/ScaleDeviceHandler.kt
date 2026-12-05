@@ -40,6 +40,7 @@ import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent.UserInteractionType
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothPeripheral
@@ -48,20 +49,26 @@ import java.util.UUID
 import kotlin.math.min
 
 /**
- * What a handler declares about a device it supports.
+ * One scale model a handler supports, declared in [ScaleDeviceHandler.models].
  *
+ * @property id          Stable, globally unique model id (`vendor.model`, e.g. `beurer.bf1000`).
+ *                       Saved scales and measurements store it, so it must never be renamed or reused.
  * @property displayName Human-friendly name shown in the UI (e.g., "Yunmai Mini").
  * @property capabilities Features the device *can* support in theory.
  * @property implemented  Features this handler actually implements today (may be a subset).
  * @property tuningProfile Optional link timing/retry preferences (see [TuningProfile]).
  * @property linkMode     Whether the device uses GATT or broadcast-only advertisements.
+ * @property measurementTypes The model's own `ble.*` types (see [MeasurementType.devicePercent]),
+ *                    so they are known without the scale.
  */
 data class DeviceSupport(
+    val id: String,
     val displayName: String,
     val capabilities: Set<DeviceCapability>,
     val implemented: Set<DeviceCapability>,
     val tuningProfile: TuningProfile = TuningProfile.Balanced,
-    val linkMode: LinkMode = LinkMode.CONNECT_GATT
+    val linkMode: LinkMode = LinkMode.CONNECT_GATT,
+    val measurementTypes: List<MeasurementType.Key<*>> = emptyList(),
 )
 
 /** High-level capabilities a scale might offer. */
@@ -114,11 +121,45 @@ abstract class ScaleDeviceHandler {
         val CLASSIC_DATA_UUID: UUID =
             UUID.fromString("00000000-0000-0000-0000-00000000C1A5")
     }
+    /** Every model this handler supports. */
+    abstract val models: List<DeviceSupport>
+
     /**
-     * Identify whether this handler supports the given scanned device.
-     * Return a [DeviceSupport] description if yes, or `null` if not.
+     * Returns the entry of [models] the scanned [device] is, or `null` if this handler does not
+     * support it. Must not store anything: it runs for every scan result on a shared instance. The
+     * instance that talks to a paired scale learns the device only through [model], [address] and
+     * [advertisement].
      */
     abstract fun supportFor(device: ScannedDeviceInfo): DeviceSupport?
+
+    /** The model this session talks to. */
+    protected val model: DeviceSupport
+        get() = _model ?: error("ScaleDeviceHandler.model accessed before select()")
+
+    /** MAC address of the scale this session talks to. */
+    protected val address: String
+        get() = _address ?: error("ScaleDeviceHandler.address accessed before connect")
+
+    /**
+     * Latest advertisement of the target scale in this session: the one the connection scan found
+     * (GATT) or the current frame (broadcast). `null` for classic SPP, and it may lack scan-response
+     * fields, so anything read from it needs a fallback.
+     */
+    protected val advertisement: ScanResult?
+        get() = _advertisement
+
+    internal fun select(model: DeviceSupport) {
+        require(model in models) { "${model.id} is not a model of ${this::class.simpleName}" }
+        _model = model
+    }
+
+    internal fun target(address: String) {
+        _address = address
+    }
+
+    internal fun advertised(result: ScanResult) {
+        _advertisement = result
+    }
 
     /**
      * Optional UI component for device-specific settings.
@@ -323,6 +364,9 @@ abstract class ScaleDeviceHandler {
     private lateinit var settings: DriverSettings
     private lateinit var data: DataProvider
     private var _scope: CoroutineScope? = null
+    private var _model: DeviceSupport? = null
+    private var _address: String? = null
+    private var _advertisement: ScanResult? = null
 
     /**
      * Lifecycle-bound coroutine scope provided by the adapter (cancelled when the communicator

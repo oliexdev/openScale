@@ -44,6 +44,7 @@ import java.util.UUID
  * the adapter stays minimal and unopinionated.
  */
 class DebugGattHandler : ScaleDeviceHandler() {
+
     companion object {
         /**
          * The support descriptor this handler runs with. Exposed because the handler is no longer
@@ -51,6 +52,7 @@ class DebugGattHandler : ScaleDeviceHandler() {
          * directly when developer mode is on and needs the descriptor to pick the adapter.
          */
         val SUPPORT = DeviceSupport(
+            id = "debug.gatt",
             displayName = "Debug",
             capabilities = emptySet(),   // no functional features
             implemented = emptySet(),
@@ -58,6 +60,8 @@ class DebugGattHandler : ScaleDeviceHandler() {
             linkMode = LinkMode.CONNECT_GATT
         )
     }
+
+    override val models = listOf(SUPPORT)
 
     /**
      * Never claims a device by itself. Developer mode is a separate setting

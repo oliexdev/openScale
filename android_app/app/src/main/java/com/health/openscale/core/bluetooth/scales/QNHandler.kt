@@ -54,6 +54,26 @@ class QNHandler : ScaleDeviceHandler() {
             "total_muscle", R.string.measurement_type_total_muscle,
             icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
         )
+        private val CAPABILITIES = setOf(
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION
+        )
+        private val QN_SCALE = DeviceSupport(
+            id = "qn.scale",
+            displayName = "QN Scale",
+            capabilities = CAPABILITIES,
+            implemented = CAPABILITIES,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val RENPHO_QN_SCALE = DeviceSupport(
+            id = "qn.renpho_scale",
+            displayName = "RENPHO Scale (QN)",
+            capabilities = CAPABILITIES,
+            implemented = CAPABILITIES,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(TOTAL_MUSCLE)
+        )
         // Vendor “epoch”: seconds since 2000-01-01 00:00:00 UTC
         private const val SCALE_UNIX_TIMESTAMP_OFFSET = 946_702_800L
         private const val MAX_STORED_DATA_QUERY_ATTEMPTS = 10
@@ -77,9 +97,6 @@ class QNHandler : ScaleDeviceHandler() {
 
     // ---- State ----------------------------------------------------------------
 
-    /** Heuristic: prefer Type 2 if we saw 0xFFF0 in advertisements; else fall back to Type 1. */
-    private var likelyUseType1: Boolean = true
-
     /** Prevents double-publish for the same stable frame. */
     private var hasPublishedForThisSession = false
 
@@ -98,9 +115,8 @@ class QNHandler : ScaleDeviceHandler() {
         get() = seenProtocolType == 0xFF.toByte()
 
     private var usesEncryptedResistance = false
-    private var isRenphoDevice = false
     private val isRenphoVa: Boolean
-        get() = isRenphoDevice && isCapturedUniversalVariant
+        get() = model == RENPHO_QN_SCALE && isCapturedUniversalVariant
 
     /** Flag to track if we've received the protocol type from 0x12 frame. */
     private var hasReceivedProtocolType = false
@@ -115,6 +131,8 @@ class QNHandler : ScaleDeviceHandler() {
     private var sessionStartedScaleSeconds = 0L
 
     // ---- Capability discovery --------------------------------------------------
+
+    override val models = listOf(QN_SCALE, RENPHO_QN_SCALE)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val nameLc = device.name.lowercase()
@@ -144,25 +162,24 @@ class QNHandler : ScaleDeviceHandler() {
         // gate; it does not let us claim a device we cannot talk to.
         if (!(hasQN && (nameIsQnFamily || hasAe00))) return null
 
-        isRenphoDevice = nameLc == "renpho-scale"
-        // Saved scan metadata retains this static per-device resistance encoding flag.
-        val manufacturer = device.manufacturerData
-        val payload = if (manufacturer != null && manufacturer.size() > 0) manufacturer.valueAt(0) else null
-        usesEncryptedResistance = payload != null && payload.size > 15 &&
-            (payload[15].toInt() and 0x04) != 0
-        likelyUseType1 = uuids.contains(uuid16(0xFFE0)) && !uuids.contains(uuid16(0xFFF0))
+        return if (nameLc == "renpho-scale") RENPHO_QN_SCALE else QN_SCALE
+    }
 
-        val caps = setOf(
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION
-        )
-        return DeviceSupport(
-            displayName = "QN Scale",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+    // Manufacturer data byte 15, bit 0x04; cached per MAC because the connect scan may lack it.
+    private fun resolveEncryptedResistance(): Pair<Boolean, String> {
+        val encryptedResistanceKey = "encrypted_resistance/$address"
+        val manufacturer = advertisement?.scanRecord?.manufacturerSpecificData
+        val payload = if (manufacturer != null && manufacturer.size() > 0) manufacturer.valueAt(0) else null
+        if (payload != null && payload.size > 15) {
+            val encrypted = (payload[15].toInt() and 0x04) != 0
+            settingsPutInt(encryptedResistanceKey, if (encrypted) 1 else 0)
+            return encrypted to "advertisement"
+        }
+        return when (settingsGetInt(encryptedResistanceKey, -1)) {
+            1 -> true to "cached"
+            0 -> false to "cached"
+            else -> false to "default"
+        }
     }
 
     // ---- Connection sequencing -------------------------------------------------
@@ -177,7 +194,9 @@ class QNHandler : ScaleDeviceHandler() {
         sessionStartedScaleSeconds = (System.currentTimeMillis() / 1000L) - SCALE_UNIX_TIMESTAMP_OFFSET
         historyRetryHandler.removeCallbacksAndMessages(null)
         currentUser = user
-        logD("QN: VA advertisement resistance encryption=$usesEncryptedResistance")
+        val (encrypted, source) = resolveEncryptedResistance()
+        usesEncryptedResistance = encrypted
+        logD("QN: VA advertisement resistance encryption=$usesEncryptedResistance (source=$source)")
 
         // Generic Access: Device Name
         readFrom(uuid16(0x1800), uuid16(0x2A00))
@@ -510,7 +529,6 @@ class QNHandler : ScaleDeviceHandler() {
     override fun onDisconnected() {
         isConnected = false
         currentUser = null
-        usesEncryptedResistance = false
         historyRetryHandler.removeCallbacksAndMessages(null)
     }
 
