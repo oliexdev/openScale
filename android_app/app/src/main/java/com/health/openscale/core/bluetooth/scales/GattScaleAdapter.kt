@@ -21,7 +21,6 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.os.SystemClock
-import androidx.compose.runtime.Composable
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -102,12 +101,6 @@ class GattScaleAdapter(
         }
     }
 
-    @Composable
-    override fun DeviceConfigurationUi() {
-        // Delegate to the actual protocol handler
-        handler.DeviceConfigurationUi()
-    }
-
     private suspend fun ioGap(ms: Long) {
         if (ms > 0) delay(ms.milliseconds)
     }
@@ -120,6 +113,7 @@ class GattScaleAdapter(
             if (peripheral.address != targetAddress) return
             LogManager.i(TAG, "Found $targetAddress → stop scan + connect")
             central.stopScan()
+            handler.advertised(scanResult)
             scope.launch {
                 if (tuning.connectAfterScanDelayMs > 0) delay(tuning.connectAfterScanDelayMs.milliseconds)
                 central.connect(peripheral, peripheralCallback)

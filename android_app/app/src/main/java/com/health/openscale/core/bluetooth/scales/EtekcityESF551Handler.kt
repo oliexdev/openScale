@@ -46,27 +46,29 @@ class EtekcityESF551Handler : ScaleDeviceHandler() {
         private val DEVICE_INFORMATION_SERVICE = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
         private val HW_REVISION_STRING_CHARACTERISTIC = UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb")
         private val SW_REVISION_STRING_CHARACTERISTIC = UUID.fromString("00002a28-0000-1000-8000-00805f9b34fb")
+
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.UNIT_CONFIG
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "etekcity.esf-551",
+            displayName = "Etekcity Smart Fitness Scale",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
     }
+
+    override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         if (!device.name.startsWith("Etekcity Smart Fitness Scale", ignoreCase = true)) {
             return null
         }
 
-        return DeviceSupport(
-            displayName = device.name,
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

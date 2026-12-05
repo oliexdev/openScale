@@ -66,6 +66,22 @@ import com.health.openscale.core.data.Percent
  *   Checksum   = sum(bytes[3..18]) % 32
  */
 class DrTrustSSW532Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.USER_SYNC,
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "dr_trust.ssw532",
+            displayName = "Dr. Trust SSW532",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     private val SERVICE: UUID = uuid16(0xFFB0)
     private val CHAR_CMD: UUID = uuid16(0xFFB1)
@@ -95,18 +111,7 @@ class DrTrustSSW532Handler : ScaleDeviceHandler() {
         val nameMatch = name == "ssw532" || name.startsWith("ssw") || name.contains("fg2211")
         val serviceMatch = device.serviceUuids.any { it == SERVICE }
         if (!nameMatch || !serviceMatch) return null
-
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM,
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.USER_SYNC,
-        )
-        return DeviceSupport(
-            displayName = "Dr. Trust SSW532",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

@@ -31,6 +31,7 @@ import com.health.openscale.core.bluetooth.scales.CultSmartScaleProHandler
 import com.health.openscale.core.bluetooth.scales.ChipseaBleHandler
 import com.health.openscale.core.bluetooth.scales.CustomOpenScaleHandler
 import com.health.openscale.core.bluetooth.scales.DeviceCapability
+import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
@@ -254,6 +255,7 @@ object ScaleCatalog {
         device("SENSSUN FAT") claimedBy SenssunHandler::class.java,
         device("RENPHO-SCALE-1234") claimedBy RenphoHandler::class.java,
         device("QN-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
+        device("Renpho-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
         device("Health Scale") claimedBy OneByoneHandler::class.java,
         device("eufy T9146") claimedBy OneByoneHandler::class.java,
         device("eufy T9147") claimedBy OneByoneHandler::class.java,
@@ -297,6 +299,7 @@ object ScaleCatalog {
         ) claimedBy MGBHandler::class.java,
         device("0203B1234") claimedBy MedisanaBs44xHandler::class.java,
         device("0131971234") claimedBy MedisanaBs44xHandler::class.java,
+        device("BS44x", uuid16(0x78B2)) claimedBy MedisanaBs44xHandler::class.java,
         device("000fatscale01") claimedBy InlifeHandler::class.java,
         device("IHEALTH HS3") claimedBy IHealthHS3Handler::class.java,
         device("WHSCL1") claimedBy IHealthHs2sHandler::class.java,
@@ -312,6 +315,8 @@ object ScaleCatalog {
         device("HUAWEI Scale 2 Pro") claimedBy HuaweiHagridWspHandler::class.java,
         device("Hagrid-B29") claimedBy HuaweiHagridWspHandler::class.java,
         device("HUAWEI Scale 3") claimedBy HuaweiHagridWspHandler::class.java,
+        device("LUP-B19") claimedBy HuaweiHagridWspHandler::class.java,
+        device("DOBBY-B19") claimedBy HuaweiHagridWspHandler::class.java,
         device("Hoffen BS-8107") claimedBy HoffenBbs8107Handler::class.java,
         device("PC-PW 3008 BT") claimedBy HoffenBbs8107Handler::class.java,
         device("yunchen") claimedBy HesleyHandler::class.java,
@@ -386,13 +391,7 @@ object ScaleCatalog {
 
     // --- Registry queries -------------------------------------------------------------------
 
-    /**
-     * The handler [ScaleFactory.createCommunicator] would pick for [device], or null.
-     *
-     * A fresh registry per call: several handlers stash state in `supportFor` (e.g.
-     * StandardBeurerSanitasHandler remembers the matched model), so a shared instance would let one
-     * fixture bleed into the next.
-     */
+    /** The handler whose model [ScaleFactory.identify] would return for [device], or null. */
     fun winner(device: ScannedDeviceInfo): ScaleDeviceHandler? =
         ScaleFactory.createHandlers().firstOrNull { it.supportFor(device) != null }
 
@@ -402,8 +401,9 @@ object ScaleCatalog {
 
     // --- Catalog ----------------------------------------------------------------------------
 
-    /** One published row: what the winning handler reports for one fixture. */
+    /** One published row: one model of one handler. */
     data class Row(
+        val id: String,
         val displayName: String,
         val handler: String,
         val linkMode: LinkMode,
@@ -411,23 +411,26 @@ object ScaleCatalog {
         val implemented: Set<DeviceCapability>,
     )
 
-    /** Runs every fixture through the registry and collects what the winning handler reports. */
+    /** Every model of every registered handler. */
     fun rows(): List<Row> =
-        fixtures.mapNotNull { fixture ->
-            ScaleFactory.createHandlers().firstNotNullOfOrNull { handler ->
-                handler.supportFor(fixture.device)?.let { support ->
+        ScaleFactory.createHandlers()
+            .flatMap { handler ->
+                handler.models.map { model ->
                     Row(
-                        displayName = support.displayName,
+                        id = model.id,
+                        displayName = model.displayName,
                         handler = handler.javaClass.simpleName,
-                        linkMode = support.linkMode,
-                        capabilities = support.capabilities,
-                        implemented = support.implemented,
+                        linkMode = model.linkMode,
+                        capabilities = model.capabilities,
+                        implemented = model.implemented,
                     )
                 }
             }
-        }
-            .distinctBy { it.displayName }
             .sortedBy { it.displayName.lowercase() }
+
+    /** The model [ScaleFactory.identify] returns for [device], or null. */
+    fun model(device: ScannedDeviceInfo): DeviceSupport? =
+        ScaleFactory.createHandlers().firstNotNullOfOrNull { it.supportFor(device) }
 
     // --- Rendering --------------------------------------------------------------------------
 

@@ -280,13 +280,6 @@ abstract class ModernScaleAdapter(
     @Volatile protected var lastSnapshot: Map<Int, ScaleMeasurement> = emptyMap()
 
     init {
-        val driverSettings = FacadeDriverSettings(
-            facade = settingsFacade,
-            scope = scope,
-            handlerNamespace = handler.javaClass.simpleName
-        )
-        handler.attachSettings(driverSettings)
-
         // Keep a *live* non-blocking snapshot of the current user.
         scope.launch {
             userFacade.observeSelectedUser().collect { u ->
@@ -323,6 +316,7 @@ abstract class ModernScaleAdapter(
      */
     final override fun connect(address: String) {
         targetAddress = address
+        handler.target(address)
         _isConnecting.value = true
 
         scope.launch {

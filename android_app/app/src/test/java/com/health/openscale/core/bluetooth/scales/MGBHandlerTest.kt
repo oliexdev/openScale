@@ -115,7 +115,7 @@ class MGBHandlerTest {
     /** Claims [device] first, the way the factory does before building the communicator. */
     private fun attach(device: ScannedDeviceInfo): Pair<MGBHandler, Publisher> {
         val handler = MGBHandler()
-        assertThat(handler.supportFor(device)).isNotNull()
+        handler.select(handler.supportFor(device)!!)
 
         val user = ScaleUser(
             id = 1,

@@ -56,31 +56,36 @@ import com.health.openscale.core.data.Percent
  */
 class SoehnleHandler : ScaleDeviceHandler() {
 
+    companion object {
+        private val SOEHNLE = DeviceSupport(
+            id = "soehnle.shape",
+            displayName = "Soehnle Scale",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SOEHNLE)
+
     override fun supportFor(device: com.health.openscale.core.service.ScannedDeviceInfo): DeviceSupport? {
         val name = device.name
         val supported = name.startsWith("Shape200") || name.startsWith("Shape100") ||
                 name.startsWith("Shape50") || name.startsWith("Style100")
-        return if (supported) {
-            DeviceSupport(
-                displayName = "Soehnle Scale",
-                capabilities = setOf(
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.BATTERY_LEVEL
-                ),
-                implemented = setOf(
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.BATTERY_LEVEL
-                ),
-                tuningProfile = TuningProfile.Balanced,
-                linkMode = LinkMode.CONNECT_GATT
-            )
-        } else null
+        return if (supported) SOEHNLE else null
     }
 
     // --- UUIDs ---------------------------------------------------------------

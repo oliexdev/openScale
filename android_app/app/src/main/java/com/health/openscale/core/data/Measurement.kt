@@ -36,5 +36,7 @@ import androidx.room.*
 data class Measurement(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val userId: Int,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    /** Where the measurement came from; kept when it is edited. */
+    val source: MeasurementSource = MeasurementSource.Unknown,
 )

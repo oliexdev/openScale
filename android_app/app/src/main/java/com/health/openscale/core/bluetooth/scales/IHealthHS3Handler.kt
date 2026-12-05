@@ -38,19 +38,24 @@ import com.health.openscale.core.data.Kg
  * We keep a small state machine to find headers in the raw SPP byte stream.
  */
 class IHealthHS3Handler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
+        private val SUPPORT = DeviceSupport(
+            id = "ihealth.hs3",
+            displayName = "iHealth HS3",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            linkMode = LinkMode.CLASSIC_SPP
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         // iHealth advertises as "iHealth HS3..." in most cases
         val n = device.name.uppercase()
         if (!n.startsWith("IHEALTH HS3")) return null
-
-        val caps = setOf(DeviceCapability.LIVE_WEIGHT_STREAM)
-        return DeviceSupport(
-            displayName = "iHealth HS3",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CLASSIC_SPP
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

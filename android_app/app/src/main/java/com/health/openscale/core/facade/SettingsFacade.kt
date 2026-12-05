@@ -86,7 +86,7 @@ object SettingsPreferenceKeys {
     val SAVED_BLUETOOTH_DEVICE_NAME           = stringPreferencesKey("saved_bluetooth_device_name")
     val SAVED_BLUETOOTH_DEVICE_RSSI           = intPreferencesKey("saved_bluetooth_device_rssi")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS  = stringSetPreferencesKey("saved_bluetooth_device_service_uuids")
-    val SAVED_BLUETOOTH_DEVICE_HANDLER_HINT   = stringPreferencesKey("saved_bluetooth_device_handler_hint")
+    val SAVED_BLUETOOTH_DEVICE_SCALE_ID       = stringPreferencesKey("saved_bluetooth_device_scale_id")
     val SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA   = stringPreferencesKey("saved_bluetooth_device_manufacturer_data")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_DATA   = stringPreferencesKey("saved_bluetooth_device_service_data")
     val SAVED_BLUETOOTH_TUNE_PROFILE = stringPreferencesKey("saved_bluetooth_tune_profile")
@@ -503,18 +503,18 @@ class SettingsFacadeImpl @Inject constructor(
         val nameF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME.name,     null as String?)
         val rssiF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI.name,     0)
         val uuidsF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS.name, emptySet<String>())
-        val hintF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_HANDLER_HINT.name,  null as String?)
         val manDataF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA.name, null as String?)
         val serviceDataF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA.name, null as String?)
+        val scaleIdF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID.name, null as String?)
 
-        return combine(addrF, nameF, rssiF, uuidsF, hintF, manDataF, serviceDataF) { array ->
+        return combine(addrF, nameF, rssiF, uuidsF, manDataF, serviceDataF, scaleIdF) { array ->
             val addr        = array[0] as String?
             val name        = array[1] as String?
             val rssi        = array[2] as Int
             val uuidStrSet = (array[3] as? Set<*>)?.filterIsInstance<String>() ?: emptySet()
-            val hint        = array[4] as String?
-            val manDataJson = array[5] as String?
-            val serviceDataJson = array[6] as String?
+            val manDataJson = array[4] as String?
+            val serviceDataJson = array[5] as String?
+            val scaleId     = array[6] as String?
 
             if (addr.isNullOrBlank()) {
                 null
@@ -555,8 +555,7 @@ class SettingsFacadeImpl @Inject constructor(
                     serviceUuids = uuids,
                     manufacturerData = if (manData.isNotEmpty()) manData else null,
                     serviceData = serviceData.toMap(),
-                    isSupported = false,
-                    determinedHandlerDisplayName = hint
+                    scaleId = scaleId
                 )
             }
         }
@@ -568,15 +567,15 @@ class SettingsFacadeImpl @Inject constructor(
     }
 
     override suspend fun saveSavedDevice(device: ScannedDeviceInfo) {
-        LogManager.i(TAG, "Saving device snapshot: addr=${device.address}, name=${device.name}, uuids=${device.serviceUuids.size}, hint=${device.determinedHandlerDisplayName}")
+        LogManager.i(TAG, "Saving device snapshot: addr=${device.address}, name=${device.name}, uuids=${device.serviceUuids.size}, scaleId=${device.scaleId}")
         dataStore.edit { prefs ->
             prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS]       = device.address
             prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME]          = device.name
             prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI]          = device.rssi
             prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS] = device.serviceUuids.map(UUID::toString).toSet()
-            device.determinedHandlerDisplayName?.let {
-                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_HANDLER_HINT] = it
-            } ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_HANDLER_HINT)
+            device.scaleId?.let {
+                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] = it
+            } ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
 
             val manData = JSONObject()
             device.manufacturerData?.let { sparse ->
@@ -603,7 +602,7 @@ class SettingsFacadeImpl @Inject constructor(
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS)
-            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_HANDLER_HINT)
+            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT)

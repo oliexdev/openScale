@@ -594,7 +594,9 @@ class StandardWeightProfileHandlerTest {
         deviceName: String,
         callbacks: CapturingCallbacks,
     ): ScaleDeviceHandler {
-        assertWithMessage(deviceName).that(handler.supportFor(device(deviceName, uuid16(0x181D)))).isNotNull()
+        val model = handler.supportFor(device(deviceName, uuid16(0x181D)))
+        assertWithMessage(deviceName).that(model).isNotNull()
+        handler.select(model!!)
         handler.attach(
             NoopTransport(), callbacks, InMemorySettings(), FixedDataProvider(),
             CoroutineScope(Dispatchers.Unconfined),

@@ -69,7 +69,7 @@ import com.health.openscale.core.data.Percent
  *
  * Some "SWAN" scales stream this same framing with the weight field in **0.1 kg** units: they can
  * be told apart by the advertised manufacturer company id 0x02AC. [supportFor] recognizes the
- * combination and latches [weightDivisor].
+ * combination and returns the separate model [SWAN_DECI_KG].
  */
 class MGBHandler : ScaleDeviceHandler() {
 
@@ -86,9 +86,11 @@ class MGBHandler : ScaleDeviceHandler() {
     private var streamingImpedanceOhm: Int? = null
     private var streamingPublished = false
 
-    // Weight step of the streaming variant, latched by supportFor(): most scales send 0.01 kg
-    // units, "SWAN" units advertising company id 0x02AC send 0.1 kg ones.
-    private var weightDivisor = 100f
+    override val models = listOf(MGB, SWAN_DECI_KG)
+
+    // Most scales send weights in 0.01 kg units, "SWAN" units advertising company id 0x02AC in 0.1 kg.
+    private val weightDivisor: Float
+        get() = if (model == SWAN_DECI_KG) 10f else 100f
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
@@ -104,22 +106,7 @@ class MGBHandler : ScaleDeviceHandler() {
 
         if (!nameMatch && !serviceMatch) return null
 
-        weightDivisor = if (mgbDeciKg) 10f else 100f
-
-        val caps = setOf(
-            DeviceCapability.LIVE_WEIGHT_STREAM, // we get final (and sometimes intermediate) frames
-            DeviceCapability.BODY_COMPOSITION,   // fat, water, muscle, bone
-            DeviceCapability.TIME_SYNC,          // we set clock
-            DeviceCapability.USER_SYNC,          // sex/age/height
-            DeviceCapability.UNIT_CONFIG         // kg/lb/st
-        )
-        // We implement all of the above for this device
-        return DeviceSupport(
-            displayName = if (mgbDeciKg) "SWAN" else "SWAN / Icomon (MGB)",
-            capabilities = caps,
-            implemented = caps,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return if (mgbDeciKg) SWAN_DECI_KG else MGB
     }
 
     // -- Session bootstrap --
@@ -348,6 +335,29 @@ class MGBHandler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val MGB_CAPS = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM, // we get final (and sometimes intermediate) frames
+            DeviceCapability.BODY_COMPOSITION,   // fat, water, muscle, bone
+            DeviceCapability.TIME_SYNC,          // we set clock
+            DeviceCapability.USER_SYNC,          // sex/age/height
+            DeviceCapability.UNIT_CONFIG         // kg/lb/st
+        )
+        private val MGB = DeviceSupport(
+            id = "swan.mgb",
+            displayName = "SWAN / Icomon (MGB)",
+            capabilities = MGB_CAPS,
+            implemented = MGB_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val SWAN_DECI_KG = DeviceSupport(
+            id = "swan.deci_kg",
+            displayName = "SWAN",
+            capabilities = MGB_CAPS,
+            implemented = MGB_CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         private const val FLAG_LIVE_WEIGHT = 0xCE
         private const val FLAG_FINAL_WEIGHT = 0xCA
         private const val FLAG_IMPEDANCE = 0xCB

@@ -394,7 +394,7 @@ fun BluetoothScreen(
                 onConfirm = {
                     // The device is stored with its real identity; only the setting marks the
                     // developer session, so turning it off later restores normal operation.
-                    bluetoothViewModel.saveDeviceAsPreferred(device.copy(isSupported = true))
+                    bluetoothViewModel.saveDeviceAsPreferred(device)
                     bluetoothViewModel.setDeveloperMode(true)
                     scope.launch {
                         sharedViewModel.showSnackbar(
@@ -665,7 +665,9 @@ fun DeviceCardItem(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = deviceInfo.name.ifEmpty { stringResource(R.string.unknown_device) },
+                        text = deviceInfo.name.ifEmpty {
+                            deviceInfo.determinedHandlerDisplayName ?: stringResource(R.string.unknown_device)
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium
                     )
