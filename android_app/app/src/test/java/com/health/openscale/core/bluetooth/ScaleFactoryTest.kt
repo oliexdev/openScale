@@ -203,6 +203,18 @@ class ScaleFactoryTest {
     }
 
     /**
+     * The SSW532 driver's name match ("ssw*") also fits the SSW526, which speaks the FitDays `AC 27`
+     * protocol of TaylorBIAHandler instead (issue #1257). TaylorBIAHandler must therefore claim it
+     * first.
+     */
+    @Test
+    fun `Dr Trust SSW526 goes to TaylorBIAHandler, not the SSW532 driver`() {
+        assertThat(DrTrustSSW532Handler().supportFor(device("SSW526", SERVICE_FFB0))).isNotNull()
+        assertClaimedBy(device("SSW526", SERVICE_FFB0), TaylorBIAHandler::class.java)
+        assertClaimedBy(device("SSW532", SERVICE_FFB0), DrTrustSSW532Handler::class.java)
+    }
+
+    /**
      * "Dara 2.0" (Hume Health, OEM "LeFu Scale", 0xFFF0/0xCF framing) and "FitTrack Dara" (an
      * unrelated FitTrack product, 0xFFB0/0xAC02 framing) are two different scales that happen
      * to share a model name. FitTrackDaraHandler only matches names starting with "FITTRACK",
@@ -464,6 +476,7 @@ class ScaleFactoryTest {
             "chipsea.ble",
             "cult.smart_scale_pro",
             "digoo.dg-so38h",
+            "dr_trust.ssw526",
             "dr_trust.ssw532",
             "ebelter.body_fat-b2",
             "eebbl.p1",

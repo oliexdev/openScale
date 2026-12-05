@@ -84,6 +84,12 @@ class TaylorBIAHandlerTest {
     // --- Meditive UIP-50 frames (nRF Connect capture) ---
     private val meditiveLocked = hex("AC 27 80 6D 8F A6 00 00 00 00 00 00 00 00 00 00 00 03 D5 1A")
     private val meditiveResult = hex("AC 27 01 00 02 14 00 00 00 00 00 00 00 00 00 00 00 03 D6 10")
+    // --- Dr. Trust SSW526 frames (issue #1257), verbatim from a weigh-in driven by openScale's own
+    // handshake replayed from a laptop; the display read 100.9 kg. The live frame is from an earlier
+    // weigh-in (display 100.1 kg).
+    private val ssw526Live = hex("AC 27 00 6D 86 F0 00 00 00 00 00 00 00 00 00 00 00 03 D5 1B")
+    private val ssw526Locked = hex("AC 27 80 6D 8A 10 00 00 00 00 00 00 00 00 00 00 00 03 D5 1F")
+    private val ssw526Result = hex("AC 27 01 00 02 12 00 00 00 00 00 00 00 00 00 00 00 03 D6 0E")
 
     private val aeroStored = hex("AC 27 00 6A D6 CC C3 80 8D 3C CC 00 00 00 01 02 30 07 D8 16")
 
@@ -756,6 +762,67 @@ class TaylorBIAHandlerTest {
             .isEqualTo(hex("AC 27 04 D6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 DF B9"))
     }
 
+    @Test
+    fun `claims the Dr Trust SSW526 only together with service FFB0`() {
+        val handler = TaylorBIAHandler()
+
+        val support = handler.supportFor(device("SSW526", serviceFfb0))!!
+        assertThat(support.id).isEqualTo("dr_trust.ssw526")
+        assertThat(support.implemented).contains(DeviceCapability.BODY_COMPOSITION)
+        assertThat(handler.supportFor(device("SSW526"))).isNull()
+        assertThat(handler.supportFor(device("SSW532", serviceFfb0))).isNull()
+    }
+
+    @Test
+    fun `the SSW526 frames decode like the Meditive's, its result carrying no weight`() {
+        assertThat(TaylorBIAHandler.parse(ssw526Live))
+            .isEqualTo(ScaleFrame.LiveWeight(weightGrams = 100_080, locked = false))
+        assertThat(TaylorBIAHandler.parse(ssw526Locked))
+            .isEqualTo(ScaleFrame.LiveWeight(weightGrams = 100_880, locked = true))
+        assertThat(TaylorBIAHandler.parse(ssw526Result))
+            .isEqualTo(ScaleFrame.FinalResult(weightGrams = 0, impedanceOhms = 530, locked = false))
+    }
+
+    @Test
+    fun `the SSW526 gets the single profile frame the Dr Trust app writes`() {
+        val user = user(heightCm = 181f, ageYears = 25).apply { gender = GenderType.MALE }
+        val setup = attached(Model.DR_TRUST_SSW526, user)
+
+        setup.handler.handleConnected(user)
+
+        val write = setup.transport.writes.single()
+        assertThat(write.characteristic).isEqualTo(charCfg)
+        val frame = write.payload
+        assertThat(frame[18].toInt() and 0xFF).isEqualTo(TaylorBIAHandler.WIRE_PROFILE)
+        assertThat(frame[8].toInt()).isEqualTo(1)                                    // user index
+        assertThat(frame[9].toInt() and 0xFF).isEqualTo(181)
+        assertThat(frame[12].toInt()).isEqualTo(25)
+        assertThat(frame[13].toInt()).isEqualTo(TaylorBIAHandler.SEX_MALE)
+        assertThat(frame[16].toInt()).isEqualTo(0x01)                                // impedance on
+        assertThat(frame[19].toInt() and 0xFF).isEqualTo(TaylorBIAHandler.phoneChecksum(frame))
+    }
+
+    @Test
+    fun `the SSW526 combines its locked weight with the result's impedance and ACKs like the app`() {
+        val user = user(heightCm = 181f, ageYears = 25).apply { gender = GenderType.MALE }
+        val setup = attached(Model.DR_TRUST_SSW526, user, TestScope())
+        setup.handler.handleConnected(user)
+        setup.transport.writes.clear()
+
+        setup.handler.handleNotification(charData, ssw526Live)
+        setup.handler.handleNotification(charData, ssw526Locked)
+        assertThat(setup.callbacks.published).isEmpty()
+        setup.handler.handleNotification(charData, ssw526Result)
+
+        val measurement = setup.callbacks.published.single()
+        assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-4f).of(100.88f)
+        assertThat(measurement[MeasurementType.IMPEDANCE]?.value).isWithin(1e-4f).of(530f)
+        assertThat(measurement[MeasurementType.BODY_FAT]?.value).isGreaterThan(0f)
+        // Byte-identical to the ACK the Dr Trust 360 app wrote in the HCI capture.
+        assertThat(setup.transport.writes.single().payload)
+            .isEqualTo(hex("AC 27 04 D6 00 00 00 00 00 00 00 00 00 00 00 00 00 00 DF B9"))
+    }
+
     /** A 0xD8 record: Unix time at 3..6, the weight word at 8..10, a valid 5-bit checksum. */
     private fun storedRecord(epochSeconds: Long, grams: Int): ByteArray {
         val f = ByteArray(20)
@@ -887,6 +954,7 @@ class TaylorBIAHandlerTest {
             Model.ALPHA_PRO3 -> "MY_SCALE"
             Model.AERO_I -> "Aero I"
             Model.MEDITIVE_UIP50 -> "meditive"
+            Model.DR_TRUST_SSW526 -> "SSW526"
             Model.TAYLOR_BIA -> "BIA SCALE"
         }
         handler.select(handler.supportFor(device(name, serviceFfb0))!!)

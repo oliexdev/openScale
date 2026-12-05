@@ -47,6 +47,10 @@ import java.util.UUID
  *    unit (kg, lb or st) that follows the weight unit chosen in openScale.
  *  - **Meditive Smart Scale UIP-50** — advertises as "meditive"; the ALPHA handshake, and a result
  *    without weight like the Aero I's (PR #1541).
+ *  - **Dr. Trust SSW526** (Smart Body Fat Scale 526, sold in India) — advertises as "SSW526"; the
+ *    Dr Trust 360 app writes the Aero I's `0xD0` profile and ACKs the `0xD6` result, which carries
+ *    the impedance but no weight (issue #1257). The SSW532 driver's "ssw*" name match also fits this
+ *    name, so this handler must stay ahead of it.
  *
  * Both share the GATT layout with the MGB family, which is why [MGBHandler] used to mis-claim
  * them; this handler must stay ahead of it in ScaleFactory.
@@ -120,7 +124,7 @@ import java.util.UUID
  */
 class TaylorBIAHandler : ScaleDeviceHandler() {
     /** The products this driver serves. */
-    internal enum class Model { TAYLOR_BIA, ALPHA_PRO3, AERO_I, MEDITIVE_UIP50 }
+    internal enum class Model { TAYLOR_BIA, ALPHA_PRO3, AERO_I, MEDITIVE_UIP50, DR_TRUST_SSW526 }
 
     /** Decoded NOTIFY frame. */
     internal sealed class ScaleFrame {
@@ -156,19 +160,20 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     /** Guards against publishing more than one final measurement per session (Aero I: per weigh-in). */
     private var published = false
 
-    /** Aero I / Meditive: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
+    /** Aero I / Meditive / SSW526: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
     private var lockedWeightGrams = 0
 
     /** Scales whose `0xD6` result carries no weight, so it is taken from the locked `0xD5` packet. */
     private val resultWithoutWeight: Boolean
-        get() = taylorModel == Model.AERO_I || taylorModel == Model.MEDITIVE_UIP50
+        get() = taylorModel == Model.AERO_I || taylorModel == Model.MEDITIVE_UIP50 ||
+            taylorModel == Model.DR_TRUST_SSW526
 
     /** Last-resort timer (see [FALLBACK_DELAY_MS]) for the case where the weight never settles. */
     private var fallbackJob: Job? = null
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val matched = modelFor(device.name) ?: return null
-        // "MY_SCALE", "Aero I" and "meditive" are generic enough names to demand the service as well; the Taylor's is not.
+        // "MY_SCALE", "Aero I", "meditive" and "SSW526" must come with the service as well; the Taylor's name need not.
         if (matched != Model.TAYLOR_BIA && device.serviceUuids.none { it == SERVICE }) return null
         // The Fitdays FG2202WB also advertises as "MY_SCALE" on 0xFFB0, but speaks the Runstar R6
         // protocol (RunstarR6Handler). It adds 0x1530, which the ALPHA does not (#1534).
@@ -193,7 +198,8 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         when (taylorModel) {
             Model.TAYLOR_BIA -> writeTaylorHandshake(user)
             Model.ALPHA_PRO3, Model.MEDITIVE_UIP50 -> writeAlphaHandshake(user)
-            Model.AERO_I -> writeAeroHandshake(user)
+            // The Dr Trust 360 app writes the same single profile frame as the Aero I's.
+            Model.AERO_I, Model.DR_TRUST_SSW526 -> writeAeroHandshake(user)
         }
 
         // Prompt the user to step on; the result arrives asynchronously via onNotification().
@@ -478,7 +484,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         writeTo(SERVICE, CHAR_CFG, frame)
     }
 
-    /** The ALPHA, Aero I and Meditive expect their results to be acknowledged; the Taylor has never seen a 0xDF. */
+    /** The ALPHA, Aero I, Meditive and SSW526 expect their results to be acknowledged; the Taylor has never seen a 0xDF. */
     private fun acknowledge(wireType: Int) {
         if (taylorModel == Model.TAYLOR_BIA) return
         writeTo(SERVICE, CHAR_CFG, buildAck(wireType))
@@ -561,6 +567,23 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
                     DeviceCapability.TIME_SYNC,
                     DeviceCapability.USER_SYNC,
                     DeviceCapability.UNIT_CONFIG,
+                ),
+                linkMode = LinkMode.CONNECT_GATT
+            ),
+            Model.DR_TRUST_SSW526 to DeviceSupport(
+                id = "dr_trust.ssw526",
+                displayName = "Dr. Trust SSW526",
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                ),
+                implemented = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
                 ),
                 linkMode = LinkMode.CONNECT_GATT
             ),
@@ -660,6 +683,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
                 name == "MY_SCALE" -> Model.ALPHA_PRO3
                 name == "AERO I" || name.startsWith("AERO I ") -> Model.AERO_I
                 name == "MEDITIVE" -> Model.MEDITIVE_UIP50
+                name == "SSW526" -> Model.DR_TRUST_SSW526
                 name.startsWith("5331891") || name.contains("BIA SCALE") -> Model.TAYLOR_BIA
                 else -> null
             }
