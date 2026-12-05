@@ -19,7 +19,6 @@ package com.health.openscale.core.bluetooth.scales
 
 import android.bluetooth.le.ScanResult
 import android.os.SystemClock
-import androidx.compose.runtime.Composable
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -106,6 +105,7 @@ class BroadcastScaleAdapter(
 
             val user = selectedUserSnapshot ?: return
             LogManager.d(TAG,"Forwarding advertisement to handler: ${peripheral.address} RSSI=$rssi ${bytes?.toHexPreview(24)}")
+            handler.advertised(scanResult)
             val action = handler.onAdvertisement(scanResult, user)
             LogManager.d(TAG, "Handler returned $action for ${peripheral.address}")
 
@@ -135,12 +135,6 @@ class BroadcastScaleAdapter(
         }
     }
 
-    @Composable
-    override fun DeviceConfigurationUi() {
-        // Delegate to the actual protocol handler
-        handler.DeviceConfigurationUi()
-    }
-
     private fun ensureCentral() {
         if (!::central.isInitialized) {
             central = BluetoothCentralManager(context, centralCallback, mainHandler)
@@ -149,12 +143,7 @@ class BroadcastScaleAdapter(
 
     private fun ensureAttached(address: String) {
         if (broadcastAttached) return
-        val driverSettings = FacadeDriverSettings(
-            facade = settingsFacade,
-            scope = scope,
-            handlerNamespace = handler::class.simpleName ?: "Handler"
-        )
-        handler.attach(noopTransport, appCallbacks, driverSettings, dataProvider, scope)
+        handler.attach(noopTransport, appCallbacks, dataProvider, scope)
         broadcastAttached = true
         _events.tryEmit(BluetoothEvent.Listening(address))
     }
@@ -245,6 +234,12 @@ class BroadcastScaleAdapter(
 
         attempt = 0
         startScanAttempt(address)
+    }
+
+    override fun close() {
+        stopScanInternal()
+        runCatching { if (::central.isInitialized) central.close() }
+        super.close()
     }
 
     override fun doDisconnect() {

@@ -393,7 +393,7 @@ class RunstarR6HandlerTest {
             bodyHeight = heightCm,
             gender = GenderType.FEMALE,
         )
-        val handler = RunstarR6Handler()
+        val handler = RunstarR6Handler().apply { select(models.first()) }
         val callbacks = CapturingCallbacks()
         handler.attach(
             transport = NullTransport(),

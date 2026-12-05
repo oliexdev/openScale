@@ -513,6 +513,22 @@ class StandardWeightProfileHandlerTest {
         assertBf1000Segmentals(callbacks.published[2], emptyList<Float>(), thirdMuscle)
     }
 
+    @Test
+    fun `BF1000 subscribes to its private characteristics before anything is written`() {
+        val transport = RecordingTransport()
+        val handler = attachedHandler(StandardBeurerSanitasHandler(), "Beurer BF1000", CapturingCallbacks(), transport)
+
+        handler.handleConnected(FixedDataProvider().currentUser())
+
+        // Stored readings start right after consent; a 2A9C sent before the private
+        // subscriptions are in place carries wrong values.
+        val firstWrite = transport.calls.indexOfFirst { it.startsWith("write:") }
+        assertThat(firstWrite).isAtLeast(0)
+        listOf(chrSegmentalFat, chrSegmentalMuscle).forEach { chr ->
+            assertThat(transport.calls.indexOf("notify:$chr")).isIn(0 until firstWrite)
+        }
+    }
+
     private fun feedBf1000Record(
         handler: ScaleDeviceHandler,
         capture: Capture,
@@ -776,21 +792,32 @@ class StandardWeightProfileHandlerTest {
         handler: ScaleDeviceHandler,
         deviceName: String,
         callbacks: CapturingCallbacks,
+        transport: ScaleDeviceHandler.Transport = NoopTransport(),
     ): ScaleDeviceHandler {
-        assertWithMessage(deviceName).that(handler.supportFor(device(deviceName, uuid16(0x181D)))).isNotNull()
+        val model = handler.supportFor(device(deviceName, uuid16(0x181D)))
+        assertWithMessage(deviceName).that(model).isNotNull()
+        handler.select(model!!)
         handler.attach(
-            NoopTransport(), callbacks, InMemorySettings(), FixedDataProvider(),
+            transport, callbacks, InMemorySettings(), FixedDataProvider(),
             CoroutineScope(Dispatchers.Unconfined),
         )
         return handler
     }
 
-    private class NoopTransport : ScaleDeviceHandler.Transport {
+    private open class NoopTransport : ScaleDeviceHandler.Transport {
         override fun setNotifyOn(service: UUID, characteristic: UUID) = Unit
         override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) = Unit
         override fun read(service: UUID, characteristic: UUID) = Unit
         override fun disconnect() = Unit
         override fun hasCharacteristic(service: UUID, characteristic: UUID) = true
+    }
+
+    private class RecordingTransport : NoopTransport() {
+        val calls = mutableListOf<String>()
+        override fun setNotifyOn(service: UUID, characteristic: UUID) { calls += "notify:$characteristic" }
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) {
+            calls += "write:$characteristic"
+        }
     }
 
     private class CapturingCallbacks : ScaleDeviceHandler.Callbacks {

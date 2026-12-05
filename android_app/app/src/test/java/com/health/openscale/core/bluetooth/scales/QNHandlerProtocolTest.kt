@@ -17,6 +17,8 @@
  */
 package com.health.openscale.core.bluetooth.scales
 
+import android.bluetooth.le.ScanRecord
+import android.bluetooth.le.ScanResult
 import android.util.SparseArray
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
@@ -33,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBluetoothDevice
 import java.util.Date
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
@@ -74,15 +77,20 @@ class QNHandlerProtocolTest {
         user: ScaleUser,
         available: Set<Pair<UUID, UUID>> = setOf(SVC_T2 to CHR_T2_NOTIFY, SVC_T2 to CHR_T2_WRITE),
         device: ScannedDeviceInfo? = null,
+        settings: InMemorySettings = InMemorySettings(),
     ): Triple<QNHandler, CapturingTransport, CapturingCallbacks> {
         val transport = CapturingTransport(available)
         val callbacks = CapturingCallbacks()
         val handler = QNHandler()
-        device?.let { assertThat(handler.supportFor(it)).isNotNull() }
+        val model = if (device != null) handler.supportFor(device) else handler.models.first()
+        assertThat(model).isNotNull()
+        handler.select(model!!)
+        handler.target(device?.address ?: "00:11:22:33:44:55")
+        device?.manufacturerData?.let { handler.advertised(scanResult(device.address, it.keyAt(0), it.valueAt(0))) }
         handler.attach(
             transport = transport,
             callbacks = callbacks,
-            settings = InMemorySettings(),
+            settings = settings,
             data = FixedDataProvider(user),
             scope = CoroutineScope(EmptyCoroutineContext),
         )
@@ -108,6 +116,17 @@ class QNHandlerProtocolTest {
             serviceUuids = listOf(SVC_T2),
             manufacturerData = payload?.let { SparseArray<ByteArray>().apply { put(0xFFFF, it) } },
         )
+
+    /** Wraps [payload] as the connect scan's ScanResult, parsed with Android's hidden parser. */
+    @Suppress("DEPRECATION")
+    private fun scanResult(address: String, companyId: Int, payload: ByteArray): ScanResult {
+        val block = byteArrayOf(companyId.toByte(), (companyId shr 8).toByte()) + payload
+        val bytes = byteArrayOf((block.size + 1).toByte(), 0xFF.toByte()) + block
+        val parse = ScanRecord::class.java.getDeclaredMethod("parseFromBytes", ByteArray::class.java)
+        parse.isAccessible = true
+        val record = parse.invoke(null, bytes) as ScanRecord
+        return ScanResult(ShadowBluetoothDevice.newInstance(address), record, -50, 0L)
+    }
 
     private fun completedVaFrame(r1High: Byte, r1Low: Byte, protocolType: Byte = 0xFF.toByte()): ByteArray {
         // ES-CS20M layout with synthetic 70 kg weight and resistance, no personal data.
@@ -250,6 +269,16 @@ class QNHandlerProtocolTest {
             device = advertisement(ByteArray(16).also { it[15] = 0x04 }))
         handler.handleNotification(CHR_T2_NOTIFY, classicScaleInfoFrame(0xFF.toByte(), 0))
         // 0x10FE on the wire decodes to 0x01EF = 495 ohms, rather than 435 ohms.
+        handler.handleNotification(CHR_T2_NOTIFY, completedVaFrame(0x10, 0xFE.toByte()))
+        assertThat(callbacks.published.single()[MeasurementType.IMPEDANCE]?.value).isEqualTo(495f)
+    }
+
+    @Test
+    fun `Renpho VA reuses the cached encryption flag when the connect scan lacks manufacturer data`() {
+        val settings = InMemorySettings()
+        newHandler(testUser(), device = advertisement(ByteArray(16).also { it[15] = 0x04 }), settings = settings)
+        val (handler, _, callbacks) = newHandler(testUser(), device = advertisement(null), settings = settings)
+        handler.handleNotification(CHR_T2_NOTIFY, classicScaleInfoFrame(0xFF.toByte(), 0))
         handler.handleNotification(CHR_T2_NOTIFY, completedVaFrame(0x10, 0xFE.toByte()))
         assertThat(callbacks.published.single()[MeasurementType.IMPEDANCE]?.value).isEqualTo(495f)
     }

@@ -86,11 +86,13 @@ import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.utils.LocaleUtils
+import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.components.MeasurementImageThumbnail
 import com.health.openscale.ui.components.RoundMeasurementIcon
@@ -143,6 +145,8 @@ fun MeasurementDetailScreen(
 
     // Holds the string representation of measurement values, keyed by MeasurementType ID.
     val valuesState = remember { mutableStateMapOf<Int, String>() }
+    // Form text of each inherited value as loaded; a value stays inherited while its text is unchanged.
+    val inheritedTexts = remember { mutableStateMapOf<Int, String>() }
     var isPendingNavigation by rememberSaveable { mutableStateOf(false) }
     var measurementTimestampState by remember { mutableStateOf(System.currentTimeMillis()) }
     var currentMeasurementDbId by remember { mutableStateOf(0) } // DB ID of the current measurement being edited (0 for new)
@@ -237,17 +241,14 @@ fun MeasurementDetailScreen(
                 measurementTimestampState = data.measurement.timestamp
                 pendingUserId = null
                 valuesState.clear()
+                inheritedTexts.clear()
                 data.values.forEach { mvWithType ->
                     // Populate valuesState for non-date/time, enabled types.
                     if (mvWithType.type.isEnabled && mvWithType.type.inputType != InputFieldType.DATE && mvWithType.type.inputType != InputFieldType.TIME) {
-                        val valueString = when (mvWithType.type.inputType) {
-                            InputFieldType.FLOAT -> mvWithType.value.floatValue?.let { String.format(Locale.US, "%.2f", it) } ?: ""
-                            InputFieldType.INT -> mvWithType.value.intValue?.toString() ?: ""
-                            InputFieldType.TEXT, InputFieldType.IMAGE -> mvWithType.value.textValue ?: ""
-                            else -> "" // Should not happen for these types
-                        }
+                        val valueString = inputTextOf(mvWithType.type.inputType, mvWithType.value)
                         if (valueString.isNotEmpty()) {
                             valuesState[mvWithType.type.id] = valueString
+                            if (mvWithType.value.inherited) inheritedTexts[mvWithType.type.id] = valueString
                         }
                     }
                 }
@@ -263,16 +264,14 @@ fun MeasurementDetailScreen(
             // decided in one place for the whole app (MeasurementTransformationUseCase's
             // applyValueInheritance), so a manual entry starts out exactly where a Bluetooth
             // sync would — the form only formats what it gets back.
+            inheritedTexts.clear()
             if (allMeasurementTypes.isNotEmpty()) {
                 sharedViewModel.prefillValuesForNewMeasurement(userId, measurementTimestampState)
                     .forEach { inherited ->
                         val correspondingType = allMeasurementTypes.find { it.id == inherited.typeId }
                             ?: return@forEach
-                        val valueString = when (correspondingType.inputType) {
-                            InputFieldType.FLOAT -> inherited.floatValue?.let { String.format(Locale.US, "%.2f", it) }
-                            InputFieldType.INT -> inherited.intValue?.toString()
-                            else -> null
-                        } ?: return@forEach
+                        val valueString = inputTextOf(correspondingType.inputType, inherited)
+                            .takeIf { it.isNotEmpty() } ?: return@forEach
 
                         valuesState[correspondingType.id] = valueString
                     }
@@ -337,7 +336,9 @@ fun MeasurementDetailScreen(
                     val measurementToSave = Measurement(
                         id = currentMeasurementDbId,
                         userId = effectiveUserIdForSave,
-                        timestamp = measurementTimestampState
+                        timestamp = measurementTimestampState,
+                        source = if (currentMeasurementDbId == 0) MeasurementSource.Manual
+                            else loadedData?.measurement?.source ?: MeasurementSource.Unknown
                     )
 
                     val valueList = mutableListOf<MeasurementValue>()
@@ -412,7 +413,8 @@ fun MeasurementDetailScreen(
                                     floatValue = floatVal,
                                     intValue = intVal,
                                     textValue = textVal,
-                                    dateValue = null // Date/Time values are not stored this way.
+                                    dateValue = null, // Date/Time values are not stored this way.
+                                    inherited = inheritedTexts[type.id] == inputString
                                 )
                             )
                         }
@@ -488,6 +490,12 @@ fun MeasurementDetailScreen(
                             displayValue = selectedUserName
                             currentValueForIncrementDecrement = null
                         }
+                        InputFieldType.SOURCE -> {
+                            val source = if (currentMeasurementDbId == 0) MeasurementSource.Manual
+                                else loadedData?.measurement?.source ?: MeasurementSource.Unknown
+                            displayValue = sharedViewModel.sourceLabel(source) ?: ""
+                            currentValueForIncrementDecrement = null
+                        }
                         else -> { // For FLOAT, INT, TEXT
                             displayValue = valuesState[type.id] ?: ""
                             currentValueForIncrementDecrement = valuesState[type.id]
@@ -496,6 +504,7 @@ fun MeasurementDetailScreen(
 
                     MeasurementValueEditRow(
                         type = type,
+                        inherited = inheritedTexts[type.id]?.let { it == valuesState[type.id] } == true,
                         value = if (displayValue.isBlank() && type.inputType != InputFieldType.DATE && type.inputType != InputFieldType.TIME) {
                             stringResource(R.string.placeholder_empty_value) // Default placeholder for empty non-date/time values
                         } else displayValue,
@@ -506,6 +515,7 @@ fun MeasurementDetailScreen(
                                     InputFieldType.TIME -> showTimePickerForMainTimestamp = true
                                     InputFieldType.USER -> showUserPicker = true
                                     InputFieldType.IMAGE -> imageSheetType = type
+                                    InputFieldType.SOURCE -> Unit // Read-only
                                     else -> dialogTargetType = type // Show generic dialog
                                 }
                             }
@@ -797,6 +807,7 @@ fun MeasurementDetailScreen(
 fun MeasurementValueEditRow(
     type: MeasurementType,
     value: String,
+    inherited: Boolean = false,
     onEditClick: () -> Unit,
     showIncrementDecrement: Boolean,
     onIncrement: (() -> Unit)? = null,
@@ -807,12 +818,13 @@ fun MeasurementValueEditRow(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val editable = !type.isDerived && type.inputType != InputFieldType.SOURCE
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .clickable(onClick = onEditClick, enabled = !type.isDerived) // Clicking row triggers edit, disabled for derived
+            .clickable(onClick = onEditClick, enabled = editable)
     ) {
         RoundMeasurementIcon(
             icon = type.icon.resource,
@@ -823,15 +835,21 @@ fun MeasurementValueEditRow(
             Text(text = type.getDisplayName(context), style = MaterialTheme.typography.bodyLarge)
             val displayText = when (type.inputType) {
                 InputFieldType.FLOAT, InputFieldType.INT -> LocaleUtils.formatValueForDisplay(value, type.unit)
-                InputFieldType.TEXT, InputFieldType.USER, InputFieldType.DATE, InputFieldType.TIME -> value
+                InputFieldType.TEXT, InputFieldType.USER, InputFieldType.DATE, InputFieldType.TIME, InputFieldType.SOURCE -> value
                 InputFieldType.IMAGE -> if (imageFile == null) value else null
             }
             if (displayText != null) {
-                Text(
-                    text = displayText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = displayText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (inherited) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        InheritedValueIcon()
+                    }
+                }
             }
         }
         if (imageLoading) {
@@ -858,8 +876,7 @@ fun MeasurementValueEditRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Show edit button only if the type is not derived.
-        if (!type.isDerived) {
+        if (editable) {
             IconButton(onClick = onEditClick, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.content_desc_edit_value, type.getDisplayName(context)))
             }
@@ -938,4 +955,12 @@ fun decrementValue(value: String, type: MeasurementType): String {
         }
         else -> value
     }
+}
+
+/** How a stored value is shown in the edit form. */
+private fun inputTextOf(inputType: InputFieldType, value: MeasurementValue): String = when (inputType) {
+    InputFieldType.FLOAT -> value.floatValue?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+    InputFieldType.INT -> value.intValue?.toString() ?: ""
+    InputFieldType.TEXT, InputFieldType.IMAGE -> value.textValue ?: ""
+    else -> "" // Should not happen for these types
 }

@@ -21,6 +21,22 @@ import com.health.openscale.core.data.Percent
 class RyFitHandler : ScaleDeviceHandler() {
 
     companion object {
+        private val RYFIT = DeviceSupport(
+            id = "ryfit.smart_scale",
+            displayName = "RyFit (云悦) Smart Scale",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
         val SERVICE_UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         val CHAR_UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
         private const val GUEST_SLOT = 9
@@ -42,25 +58,14 @@ class RyFitHandler : ScaleDeviceHandler() {
     // 超时任务
     private var d2TimeoutJob: Job? = null
 
+    override val models = listOf(RYFIT)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase()
         if (name.contains("CHRONOCLOUD") || name.contains("RYFIT") ||
             device.address.uppercase().startsWith("D0:39:72")
         ) {
-            return DeviceSupport(
-                displayName = "RyFit (云悦) Smart Scale",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.TIME_SYNC
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
+            return RYFIT
         }
         return null
     }

@@ -225,6 +225,13 @@
     <string name="measurement_type_photo">Photo</string>
     <string name="measurement_type_date">Date</string>
     <string name="measurement_type_time">Time</string>
+    <string name="measurement_type_source">Source</string>
+    <string name="inherited_value_hint">Carried over from the previous measurement</string>
+    <string name="measurement_source_scale">Scale</string>
+    <string name="measurement_source_manual">Manual entry</string>
+    <string name="measurement_source_csv">CSV import</string>
+    <string name="measurement_source_demo">Demo data</string>
+    <string name="measurement_source_provider_service">%1$s (%2$s)</string>
     <string name="measurement_type_user">User</string>
     <string name="measurement_type_custom_default_name">Custom Type</string>
     <!-- Measurement Type Settings -->
@@ -454,6 +461,7 @@
     <string name="bluetooth_connector_device_error">Error with %1$s: %2$s</string>
     <string name="bluetooth_connector_device_not_supported">%1$s is not supported.</string>
     <string name="bluetooth_connector_driver_not_found">Driver for %1$s not found or internal error.</string>
+    <string name="bluetooth_connector_scale_not_recognized">%1$s is no longer recognized after an update. Please search for the scale again in the Bluetooth settings.</string>
     <string name="bluetooth_connector_measurement_user_missing">Measurement from %1$s cannot be assigned to a user.</string>
     <string name="bluetooth_connector_measurement_types_not_loaded">Error: Measurement types not loaded.</string>
     <string name="bluetooth_connector_measurement_no_values">No valid measurement values received from %1$s.</string>
@@ -890,7 +898,6 @@
     <string name="bt_info_omron_no_new_measurements">No new measurements stored on the scale.</string>
     <string name="bt_omron_slot_with_measurement">Scale user %1$d — %2$.1f kg on %3$s</string>
     <string name="bt_omron_slot_empty">Scale user %1$d — no measurements</string>
-    <string name="bt_error_omron_unknown_model">Unsupported Omron model \"%1$s\"; cannot decode its measurement records.</string>
     <string name="bt_error_omron_service_missing">This device does not expose the Omron transfer service.</string>
     <string name="bt_error_omron_pairing_mode_required">The scale is not in pairing mode. Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_omron_pairing_failed">Could not store the pairing key on the scale.</string>
