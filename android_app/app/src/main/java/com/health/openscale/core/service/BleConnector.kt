@@ -18,6 +18,7 @@
 package com.health.openscale.core.service
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.ScaleCommunicator
@@ -72,6 +73,7 @@ class BleConnector(
     private companion object {
         const val TAG = "BleConnector"
         const val DISCONNECT_TIMEOUT_MS = 3000L // Timeout for forceful disconnect if no event received.
+        const val REPEAT_WINDOW_MS = 30_000L // Same reading again within this window is the same weigh-in.
     }
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(replay = 0, extraBufferCapacity = 1)
@@ -94,6 +96,9 @@ class BleConnector(
     private val _userInteractionRequiredEvent =
         MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
     val userInteractionRequiredEvent: StateFlow<BluetoothEvent.UserInteractionRequired?> = _userInteractionRequiredEvent.asStateFlow()
+
+    /** Fingerprints of recently saved readings -> elapsedRealtime of the save. */
+    private val recentSaves = HashMap<String, Long>()
 
     private var activeCommunicator: ScaleCommunicator? = null
     private var communicatorJob: Job? = null // Job for observing events from the activeCommunicator.
@@ -376,6 +381,16 @@ class BleConnector(
     }
 
 
+    private fun isRepeatOfRecentSave(fingerprint: String): Boolean = synchronized(recentSaves) {
+        val now = SystemClock.elapsedRealtime()
+        recentSaves.entries.removeAll { now - it.value > REPEAT_WINDOW_MS }
+        recentSaves.containsKey(fingerprint)
+    }
+
+    private fun rememberSave(fingerprint: String) = synchronized(recentSaves) {
+        recentSaves[fingerprint] = SystemClock.elapsedRealtime()
+    }
+
     /**
      * Forwards the user's feedback from an interaction to the active [ScaleCommunicator].
      *
@@ -429,6 +444,16 @@ class BleConnector(
                     messageFormatArgs = listOf(deviceName)
                 )
             )
+            return
+        }
+        // Broadcast scales keep advertising their final reading for a while after the user steps
+        // off. A session started in that window (e.g. reopening the app with auto-connect on, or
+        // tapping connect again) receives the same reading and would store the weigh-in twice.
+        // They carry no timestamp, so the (user, timestamp) uniqueness check does not catch it.
+        val weight = measurementData[MeasurementType.WEIGHT]
+        val fingerprint = "$currentAppUserId|$scaleId|$weight|${measurementData.dateTime?.time}"
+        if (weight != null && isRepeatOfRecentSave(fingerprint)) {
+            LogManager.i(TAG, "($deviceName): Ignoring repeated reading ($weight), already saved moments ago.")
             return
         }
         LogManager.i(TAG, "($deviceName): Saving measurement for App User ID $currentAppUserId.")
@@ -485,6 +510,7 @@ class BleConnector(
             try {
                 if (measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)) {
                     LogManager.i(TAG, "Measurement from $deviceName for User $currentAppUserId saved. Values: ${values.size}")
+                    if (weight != null) rememberSave(fingerprint)
                     pendingSavedCount.incrementAndGet()
                     lastSavedArgs = listOf(measurementData[MeasurementType.WEIGHT]?.value ?: 0f, deviceName)
                     savedBurstSignal.tryEmit(Unit)
