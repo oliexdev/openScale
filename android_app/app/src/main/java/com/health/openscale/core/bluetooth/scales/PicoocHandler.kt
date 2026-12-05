@@ -85,6 +85,8 @@ class PicoocHandler : ScaleDeviceHandler() {
     /** Latched in [onConnected] so [onDisconnected] can still publish after the link is gone. */
     private var sessionUser: ScaleUser? = null
 
+    override val models = listOf(PICOOC)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase(Locale.ROOT)
 
@@ -97,35 +99,9 @@ class PicoocHandler : ScaleDeviceHandler() {
         // and the S3 Lite V2.0 which shows up as PICOOC-CQ) or, for the Latin series, a bare
         // "Latin-…" with no vendor prefix at all. No other handler in this package claims
         // either prefix.
-        val isPicooc = name.startsWith("picooc")
-        val isLatin = name.startsWith("latin-")
-        if (!isPicooc && !isLatin) return null
+        if (!name.startsWith("picooc") && !name.startsWith("latin-")) return null
 
-        return DeviceSupport(
-            // Show the advertised model: the line spans a lot of hardware and the name is the
-            // only thing that tells two of them apart in the device list.
-            displayName = if (isPicooc) device.name else "Picooc ${device.name}",
-            capabilities = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG,
-                DeviceCapability.HISTORY_READ,
-                DeviceCapability.BATTERY_LEVEL
-            ),
-            // History frames are logged but not decoded yet, and the scale only reports that the
-            // battery is low, never a level.
-            implemented = setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.USER_SYNC,
-                DeviceCapability.UNIT_CONFIG
-            ),
-            tuningProfile = TuningProfile.Conservative,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return PICOOC
     }
 
     override fun onConnected(user: ScaleUser) {
@@ -448,6 +424,32 @@ class PicoocHandler : ScaleDeviceHandler() {
         val METABOLIC_AGE = MeasurementType.deviceInt(
             "metabolic_age", R.string.measurement_type_metabolic_age,
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
+        )
+
+        private val PICOOC = DeviceSupport(
+            id = "picooc.scale",
+            displayName = "PICOOC",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG,
+                DeviceCapability.HISTORY_READ,
+                DeviceCapability.BATTERY_LEVEL
+            ),
+            // History frames are logged but not decoded yet, and the scale only reports that the
+            // battery is low, never a level.
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.USER_SYNC,
+                DeviceCapability.UNIT_CONFIG
+            ),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(METABOLIC_AGE)
         )
 
         // App→scale frame prefixes.

@@ -45,6 +45,8 @@ import java.util.UUID
  *    weight, impedance and the weigh-ins it stored while the phone was away (issue #1358).
  *  - **Urikar Aero I / Aero I Pro** — advertises as "Aero I"; the same frames, plus the display
  *    unit (kg, lb or st) that follows the weight unit chosen in openScale.
+ *  - **Meditive Smart Scale UIP-50** — advertises as "meditive"; the ALPHA handshake, and a result
+ *    without weight like the Aero I's (PR #1541).
  *
  * Both share the GATT layout with the MGB family, which is why [MGBHandler] used to mis-claim
  * them; this handler must stay ahead of it in ScaleFactory.
@@ -88,7 +90,7 @@ import java.util.UUID
  *
  * ## Per-model differences
  *
- * Only two things differ, both selected by [model]:
+ * Only two things differ, both selected by [taylorModel]:
  *
  *  - **Handshake.** The Taylor gets the old 8-byte `AC 02 … CC` MGB config frames it was verified
  *    with; the ALPHA gets the `0xD0`/`0xDF` frames FitDays writes. The ALPHA's `0xD0` keeps the
@@ -117,9 +119,8 @@ import java.util.UUID
  * [StandardImpedanceLib] instead — the same science-based path a dozen other handlers take.
  */
 class TaylorBIAHandler : ScaleDeviceHandler() {
-
     /** The products this driver serves. */
-    internal enum class Model { TAYLOR_BIA, ALPHA_PRO3, AERO_I }
+    internal enum class Model { TAYLOR_BIA, ALPHA_PRO3, AERO_I, MEDITIVE_UIP50 }
 
     /** Decoded NOTIFY frame. */
     internal sealed class ScaleFrame {
@@ -141,8 +142,10 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     private val CHAR_DATA: UUID = uuid16(0xFFB2)  // FFB2: measurement notifications (Scale → App)
     private val SERVICE_FG2202WB: UUID = uuid16(0x1530) // not ours, see supportFor
 
-    /** Latched by [supportFor] when the device is matched, re-checked against the peripheral name. */
-    private var model: Model = Model.TAYLOR_BIA
+    override val models = SUPPORTS.values.toList()
+
+    private val taylorModel: Model
+        get() = SUPPORTS.entries.first { it.value == model }.key
 
     /** Most recent live (non-zero) weight seen this session; the value we publish once it settles. */
     private var pendingWeightGrams = 0
@@ -153,100 +156,43 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     /** Guards against publishing more than one final measurement per session (Aero I: per weigh-in). */
     private var published = false
 
-    /** Aero I: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
+    /** Aero I / Meditive: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
     private var lockedWeightGrams = 0
+
+    /** Scales whose `0xD6` result carries no weight, so it is taken from the locked `0xD5` packet. */
+    private val resultWithoutWeight: Boolean
+        get() = taylorModel == Model.AERO_I || taylorModel == Model.MEDITIVE_UIP50
 
     /** Last-resort timer (see [FALLBACK_DELAY_MS]) for the case where the weight never settles. */
     private var fallbackJob: Job? = null
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val matched = modelFor(device.name) ?: return null
-        // "MY_SCALE" and "Aero I" are generic enough names to demand the service as well; the Taylor's is not.
+        // "MY_SCALE", "Aero I" and "meditive" are generic enough names to demand the service as well; the Taylor's is not.
         if (matched != Model.TAYLOR_BIA && device.serviceUuids.none { it == SERVICE }) return null
         // The Fitdays FG2202WB also advertises as "MY_SCALE" on 0xFFB0, but speaks the Runstar R6
         // protocol (RunstarR6Handler). It adds 0x1530, which the ALPHA does not (#1534).
         if (matched == Model.ALPHA_PRO3 && SERVICE_FG2202WB in device.serviceUuids) return null
 
-        model = matched
-        return when (matched) {
-            Model.TAYLOR_BIA -> DeviceSupport(
-                displayName = "Taylor 5331891 BIA Scale",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.UNIT_CONFIG,
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
-
-            Model.ALPHA_PRO3 -> DeviceSupport(
-                displayName = "ALPHA Smart Scale PRO 3",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
-
-            Model.AERO_I -> DeviceSupport(
-                displayName = "Urikar Aero I",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.UNIT_CONFIG,
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION,
-                    DeviceCapability.HISTORY_READ,
-                    DeviceCapability.TIME_SYNC,
-                    DeviceCapability.USER_SYNC,
-                    DeviceCapability.UNIT_CONFIG,
-                ),
-                linkMode = LinkMode.CONNECT_GATT
-            )
-        }
+        return SUPPORTS.getValue(matched)
     }
 
     override fun onConnected(user: ScaleUser) {
-        // Handlers are long-lived singletons reused across connections (see ScaleFactory), so reset
-        // all per-session state at the start of every connection.
+        // Reset all per-session state at the start of every connection.
         pendingWeightGrams = 0
         stableCount = 0
         published = false
         lockedWeightGrams = 0
         fallbackJob?.cancel()
         fallbackJob = null
-        // supportFor() latched the model when the device was matched; once connected the peripheral
-        // itself is the better source, in case another device was scanned in between.
-        getPeripheral()?.name?.let { modelFor(it) }?.let { model = it }
 
         // 1) Subscribe to measurement notifications on FFB2.
         setNotifyOn(SERVICE, CHAR_DATA)
 
         // 2) The handshake the respective vendor app performs.
-        when (model) {
+        when (taylorModel) {
             Model.TAYLOR_BIA -> writeTaylorHandshake(user)
-            Model.ALPHA_PRO3 -> writeAlphaHandshake(user)
+            Model.ALPHA_PRO3, Model.MEDITIVE_UIP50 -> writeAlphaHandshake(user)
             Model.AERO_I -> writeAeroHandshake(user)
         }
 
@@ -259,7 +205,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         fallbackJob = null
         // Last-chance weight-only publish if a live weight was seen but never finalized. Only the
         // Taylor needs it: the ALPHA publishes on its final-result frame.
-        if (model == Model.TAYLOR_BIA && !published && pendingWeightGrams > 0) {
+        if (taylorModel == Model.TAYLOR_BIA && !published && pendingWeightGrams > 0) {
             publishFinal(currentAppUser(), pendingWeightGrams, impedanceOhms = 0)
         }
     }
@@ -285,11 +231,11 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     // --- Frame handling -------------------------------------------------------
 
     private fun onLiveWeight(frame: ScaleFrame.LiveWeight, user: ScaleUser) {
-        if (model == Model.AERO_I) {
+        if (resultWithoutWeight) {
             onAeroLiveWeight(frame, user)
             return
         }
-        if (model == Model.ALPHA_PRO3) {
+        if (taylorModel == Model.ALPHA_PRO3) {
             // The ALPHA always follows up with a final result, so live frames are only logged.
             if (frame.weightGrams != pendingWeightGrams) {
                 pendingWeightGrams = frame.weightGrams
@@ -343,7 +289,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         logI("final result ${frame.weightGrams} g, impedance=${frame.impedanceOhms} Ω, locked=${frame.locked}")
         acknowledge(WIRE_FINAL_RESULT)
 
-        if (model == Model.AERO_I) {
+        if (resultWithoutWeight) {
             // The result carries the impedance but no weight; that came with the locked packet.
             if (published || lockedWeightGrams <= 0) {
                 logD("result without a pending locked weight, ignoring")
@@ -353,7 +299,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
             return
         }
 
-        if (model == Model.TAYLOR_BIA) {
+        if (taylorModel == Model.TAYLOR_BIA) {
             publishAndDisconnect(user, frame.weightGrams, frame.impedanceOhms)
             return
         }
@@ -532,9 +478,9 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         writeTo(SERVICE, CHAR_CFG, frame)
     }
 
-    /** The ALPHA and Aero I expect their results to be acknowledged; the Taylor has never seen a 0xDF. */
+    /** The ALPHA, Aero I and Meditive expect their results to be acknowledged; the Taylor has never seen a 0xDF. */
     private fun acknowledge(wireType: Int) {
-        if (model == Model.TAYLOR_BIA) return
+        if (taylorModel == Model.TAYLOR_BIA) return
         writeTo(SERVICE, CHAR_CFG, buildAck(wireType))
     }
 
@@ -561,6 +507,84 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     }
 
     companion object {
+        private val SUPPORTS = mapOf(
+            Model.TAYLOR_BIA to DeviceSupport(
+                id = "taylor.5331891",
+                displayName = "Taylor 5331891 BIA Scale",
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.USER_SYNC,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.UNIT_CONFIG,
+                ),
+                implemented = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                ),
+                linkMode = LinkMode.CONNECT_GATT
+            ),
+            Model.ALPHA_PRO3 to DeviceSupport(
+                id = "alpha.smart_scale_pro_3",
+                displayName = "ALPHA Smart Scale PRO 3",
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                ),
+                implemented = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                ),
+                linkMode = LinkMode.CONNECT_GATT
+            ),
+            Model.AERO_I to DeviceSupport(
+                id = "urikar.aero_i",
+                displayName = "Urikar Aero I",
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                    DeviceCapability.UNIT_CONFIG,
+                ),
+                implemented = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                    DeviceCapability.UNIT_CONFIG,
+                ),
+                linkMode = LinkMode.CONNECT_GATT
+            ),
+            Model.MEDITIVE_UIP50 to DeviceSupport(
+                id = "meditive.uip50",
+                displayName = "Meditive Smart Scale UIP-50",
+                capabilities = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                ),
+                implemented = setOf(
+                    DeviceCapability.LIVE_WEIGHT_STREAM,
+                    DeviceCapability.BODY_COMPOSITION,
+                    DeviceCapability.HISTORY_READ,
+                    DeviceCapability.TIME_SYNC,
+                    DeviceCapability.USER_SYNC,
+                ),
+                linkMode = LinkMode.CONNECT_GATT
+            ),
+        )
+
         /**
          * Number of consecutive identical weight readings that marks the measurement as final.
          * The scale's settled value repeats verbatim once the user is steady, whereas the step-on
@@ -635,6 +659,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
             return when {
                 name == "MY_SCALE" -> Model.ALPHA_PRO3
                 name == "AERO I" || name.startsWith("AERO I ") -> Model.AERO_I
+                name == "MEDITIVE" -> Model.MEDITIVE_UIP50
                 name.startsWith("5331891") || name.contains("BIA SCALE") -> Model.TAYLOR_BIA
                 else -> null
             }

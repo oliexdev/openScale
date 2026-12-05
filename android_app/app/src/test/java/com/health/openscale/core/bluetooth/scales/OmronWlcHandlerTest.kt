@@ -19,6 +19,16 @@ package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.libs.OmronBodyCompositionLib
+import com.health.openscale.R
+import com.health.openscale.core.bluetooth.ScaleCatalog.hex
+import com.health.openscale.core.bluetooth.data.ScaleMeasurement
+import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.bluetooth.libs.OmronWlpFrame
+import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.service.ScannedDeviceInfo
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import java.util.UUID
 import org.junit.Test
 
 /**
@@ -98,5 +108,97 @@ class OmronWlcHandlerTest {
         assertThat(OmronWlcHandler.modelFor("BLEsmart_")).isNull()
         assertThat(OmronWlcHandler.modelFor("BLEsmart_00010")).isNull()
         assertThat(OmronWlcHandler.modelFor("BLEsmart_zzzzzzzz0080E1A2")).isNull()
+    }
+
+    // --- HN-300T2 --------------------------------------------------------------------------
+
+    @Test
+    fun `recognises the HN-300T2 from its advertised id`() {
+        val model = OmronWlcHandler().supportFor(scanned("BLEsmart_000104120080E1A2B3C4"))
+        assertThat(model?.id).isEqualTo("omron.hn-300t2")
+    }
+
+    @Test
+    fun `HN-300T2 session reads the untransferred records of slot 0`() {
+        val handler = OmronWlcHandler()
+        handler.select(handler.supportFor(scanned("BLEsmart_000104120080E1A2B3C4"))!!)
+        handler.target("DE:AD:BE:EF:00:01")
+        val wire = Wire()
+        val calls = Calls()
+        handler.attach(wire, calls, NoSettings(), Users(), TestScope(StandardTestDispatcher()))
+
+        handler.handleConnected(ScaleUser(id = 3))
+        val token = wire.writes.single { it.first == OmronWlcHandler.CHR_UNLOCK }.second.copyOfRange(1, 5)
+        handler.handleNotification(OmronWlcHandler.CHR_UNLOCK, hex("91 00") + token + ByteArray(58))
+        assertThat(wire.writes.last().second).isEqualTo(OmronWlpFrame.startTransmission())
+
+        // Frames from a weigh-in capture, one channel each.
+        handler.handleNotification(rx, hex("08 80 00 00 00 10 00 98"))
+        assertThat(wire.writes.last().second).isEqualTo(OmronWlpFrame.readEeprom(0x01A0, 8))
+        // Write pointer 0x13 (newest record 18), one record untransferred.
+        handler.handleNotification(rx, hex("14 81 00 01 a0 0c 13 00 00 00 01 00 00 00 00 13 00 00 00 39"))
+        assertThat(wire.writes.last().second).isEqualTo(OmronWlpFrame.readEeprom(0x02C0 + 18 * 16, 16))
+        handler.handleNotification(rx, hex("18 81 00 03 e0 10 06 40 1a 0b 04 03 11 22 00 00 00 00 00 00 00 00 00 09"))
+        assertThat(wire.writes.last().second).isEqualTo(OmronWlpFrame.endTransmission())
+
+        val m = calls.published.single()
+        assertThat(m.userId).isEqualTo(3)
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(1e-4f).of(80.0f)
+        assertThat(wire.writes.filter { it.first == OmronWlcHandler.CHR_TX[0] }).isNotEmpty()
+        assertThat(wire.writes.none { it.first in OmronWlcHandler.CHR_TX.drop(1) }).isTrue()
+    }
+
+    @Test
+    fun `HN-300T2 session fails on a wrong token echo`() {
+        val handler = OmronWlcHandler()
+        handler.select(handler.supportFor(scanned("BLEsmart_000104120080E1A2B3C4"))!!)
+        handler.target("DE:AD:BE:EF:00:01")
+        val wire = Wire()
+        val calls = Calls()
+        handler.attach(wire, calls, NoSettings(), Users(), TestScope(StandardTestDispatcher()))
+
+        handler.handleConnected(ScaleUser(id = 3))
+        handler.handleNotification(OmronWlcHandler.CHR_UNLOCK, hex("91 00 00 00 00 00"))
+
+        assertThat(calls.errors).containsExactly(R.string.bt_error_omron_session_failed)
+        assertThat(wire.disconnects).isEqualTo(1)
+    }
+
+    private val rx = OmronWlcHandler.CHR_RX[0]
+
+    private fun scanned(name: String) = ScannedDeviceInfo(name, "DE:AD:BE:EF:00:01", 0, emptyList(), null)
+
+    private class Wire : ScaleDeviceHandler.Transport {
+        val writes = mutableListOf<Pair<UUID, ByteArray>>()
+        var disconnects = 0
+        override fun setNotifyOn(service: UUID, characteristic: UUID) = Unit
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) {
+            writes += characteristic to payload
+        }
+        override fun read(service: UUID, characteristic: UUID) = Unit
+        override fun disconnect() { disconnects++ }
+        override fun hasCharacteristic(service: UUID, characteristic: UUID) = true
+    }
+
+    private class Calls : ScaleDeviceHandler.Callbacks {
+        val published = mutableListOf<ScaleMeasurement>()
+        val errors = mutableListOf<Int>()
+        override fun onPublish(measurement: ScaleMeasurement) { published += measurement.snapshot() }
+        override fun onError(resId: Int, t: Throwable?, vararg args: Any) { errors += resId }
+        override fun resolveString(resId: Int, vararg args: Any) = "res:$resId"
+    }
+
+    private class NoSettings : ScaleDeviceHandler.DriverSettings {
+        override fun getInt(key: String, default: Int) = default
+        override fun putInt(key: String, value: Int) = Unit
+        override fun getString(key: String, default: String?) = default
+        override fun putString(key: String, value: String) = Unit
+        override fun remove(key: String) = Unit
+    }
+
+    private class Users : ScaleDeviceHandler.DataProvider {
+        override fun currentUser() = ScaleUser(id = 3)
+        override fun usersForDevice() = listOf(ScaleUser(id = 3))
+        override fun lastMeasurementFor(userId: Int): ScaleMeasurement? = null
     }
 }

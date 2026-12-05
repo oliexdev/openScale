@@ -47,6 +47,7 @@ class MeasurementTypeIdentityTest {
     /** The registry in display order: the historical names plus keys added after schema 16. */
     private val registryNames = historicalEnumNames.toMutableList().apply {
         add(indexOf("COMMENT") + 1, "PHOTO")
+        add("SOURCE")
     }
 
     @Test

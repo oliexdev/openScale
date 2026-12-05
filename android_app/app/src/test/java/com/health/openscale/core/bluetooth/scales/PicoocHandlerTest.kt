@@ -54,7 +54,7 @@ class PicoocHandlerTest {
 
         assertThat(support.linkMode).isEqualTo(LinkMode.CONNECT_GATT)
         assertThat(support.implemented).contains(DeviceCapability.BODY_COMPOSITION)
-        assertThat(support.displayName).isEqualTo("PICOOC-CQ")
+        assertThat(support.displayName).isEqualTo("PICOOC")
     }
 
     /** The whole connection-oriented line, per the protocol write-up and the CQ capture. */
@@ -80,7 +80,7 @@ class PicoocHandlerTest {
         val support = PicoocHandler().supportFor(device("Latin-S"))!!
 
         assertThat(support.linkMode).isEqualTo(LinkMode.CONNECT_GATT)
-        assertThat(support.displayName).isEqualTo("Picooc Latin-S")
+        assertThat(support.displayName).isEqualTo("PICOOC")
     }
 
     @Test

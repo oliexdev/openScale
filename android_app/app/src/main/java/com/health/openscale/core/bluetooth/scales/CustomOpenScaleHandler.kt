@@ -32,6 +32,24 @@ import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Percent
 
 class CustomOpenScaleHandler : ScaleDeviceHandler() {
+    companion object {
+        private val SUPPORT_CAPS = setOf(
+            DeviceCapability.BODY_COMPOSITION,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.LIVE_WEIGHT_STREAM
+        )
+        private val SUPPORT = DeviceSupport(
+            id = "openscale.custom",
+            displayName = "Custom openScale",
+            capabilities = SUPPORT_CAPS,
+            implemented = SUPPORT_CAPS,
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(SUPPORT)
 
     // HM-10 (as used by the DIY openScale sketch)
     private val SVC_HM10: UUID = uuid16(0xFFE0)
@@ -43,21 +61,7 @@ class CustomOpenScaleHandler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.trim()
         if (!name.equals("openScale", ignoreCase = true)) return null
-
-        val caps = setOf(
-            DeviceCapability.BODY_COMPOSITION,
-            DeviceCapability.TIME_SYNC,
-            DeviceCapability.HISTORY_READ,
-            DeviceCapability.LIVE_WEIGHT_STREAM
-        )
-
-        return DeviceSupport(
-            displayName = "Custom openScale",
-            capabilities = caps,
-            implemented = caps,
-            tuningProfile = TuningProfile.Balanced,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return SUPPORT
     }
 
     override fun onConnected(user: ScaleUser) {

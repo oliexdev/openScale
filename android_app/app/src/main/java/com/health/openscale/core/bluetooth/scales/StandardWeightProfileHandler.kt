@@ -48,7 +48,7 @@ import com.health.openscale.core.data.Percent
  *    - If list arrives → show CHOOSE_USER with slots (+ “Create new user…”).
  *    - If not supported/empty → show CHOOSE_USER with only “Create new user…”.
  */
-open class StandardWeightProfileHandler : ScaleDeviceHandler() {
+abstract class StandardWeightProfileHandler : ScaleDeviceHandler() {
 
     // ---- Standard services/characteristics (16-bit UUIDs) --------------------
     private val SVC_DEVICE_INFO                = uuid16(0x180A)
@@ -94,30 +94,6 @@ open class StandardWeightProfileHandler : ScaleDeviceHandler() {
     private var pendingConsentForNewUser: Int? = null
     private var awaitingReferenceAfterRegister = false
     private var newUserRegistrationPending = false
-
-    /**
-     * Identify devices that expose any of the standard scale services.
-     */
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val adv = try { device.serviceUuids } catch (_: Throwable) { emptySet<UUID>() }
-        val looksStandard = adv.any {
-            it == SVC_WEIGHT_SCALE || it == SVC_BODY_COMPOSITION || it == SVC_USER_DATA
-        }
-        if (!looksStandard) return null
-
-        val capabilities = buildSet {
-            add(DeviceCapability.BODY_COMPOSITION)
-            add(DeviceCapability.TIME_SYNC)
-            add(DeviceCapability.USER_SYNC)
-            add(DeviceCapability.BATTERY_LEVEL)
-        }
-        return DeviceSupport(
-            displayName = "Bluetooth Standard Weight Profile",
-            capabilities = capabilities,
-            implemented = capabilities,
-            linkMode = LinkMode.CONNECT_GATT
-        )
-    }
 
     protected open fun onRequestMeasurement() { }
 

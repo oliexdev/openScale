@@ -37,6 +37,7 @@ import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.usecase.SyncUseCases
+import com.health.openscale.testutil.FakeBluetoothFacade
 import com.health.openscale.testutil.MainDispatcherRule
 import com.health.openscale.testutil.RoomTestSupport
 import kotlinx.coroutines.CoroutineScope
@@ -91,7 +92,8 @@ class SharedViewModelTest {
         val facades = RoomTestSupport.facadesFor(app, repo, settings)
         val sync = SyncUseCases(app, MeasurementTypeCrudUseCases(repo, ApplicationProvider.getApplicationContext()))
         vm = SharedViewModel(
-            facades.userFacade, facades.measurementFacade, facades.dataManagementFacade, settings, sync, app,
+            facades.userFacade, facades.measurementFacade, facades.dataManagementFacade, settings, sync,
+            FakeBluetoothFacade(), app,
         )
     }
 

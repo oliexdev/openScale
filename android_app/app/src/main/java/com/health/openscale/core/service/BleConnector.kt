@@ -25,11 +25,8 @@ import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.Measurement
-import com.health.openscale.core.data.Bpm
-import com.health.openscale.core.data.InputFieldType
-import com.health.openscale.core.data.UnitValue
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
-import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SnackbarEvent
@@ -149,13 +146,6 @@ class BleConnector(
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
 
-            if (!deviceInfo.isSupported) {
-                LogManager.e(TAG, "Device $deviceDisplayName is NOT supported according to ScannedInfo. Connection ABORTED.")
-                _connectionError.value = "$deviceDisplayName is not supported."
-                _connectionStatus.value = ConnectionStatus.FAILED
-                return@launch
-            }
-
             // Release any existing communicator and its observation job if present.
             releaseActiveCommunicator(logPrefix = "Switching to new device: ")
 
@@ -164,11 +154,17 @@ class BleConnector(
             _connectedDeviceName.value = deviceInfo.name
             _connectionError.value = null // Clear previous errors.
 
-            activeCommunicator = scaleFactory.createCommunicator(deviceInfo)
+            activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
-                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName. Connection ABORTED.")
+                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName (scale id '${deviceInfo.scaleId}'). Connection ABORTED.")
                 _connectionError.value = "Driver for $deviceDisplayName not found or internal error."
+                _snackbarEvents.tryEmit(
+                    SnackbarEvent(
+                        messageResId = R.string.bluetooth_connector_scale_not_recognized,
+                        messageFormatArgs = listOf(deviceDisplayName.ifEmpty { deviceInfo.address })
+                    )
+                )
                 _connectionStatus.value = ConnectionStatus.FAILED
                 _connectedDeviceAddress.value = null
                 _connectedDeviceName.value = null
@@ -340,7 +336,7 @@ class BleConnector(
 
             is BluetoothEvent.MeasurementReceived -> {
                 LogManager.i(TAG, "Event: Measurement received from $deviceDisplayName: Weight ${event.measurement[MeasurementType.WEIGHT]}")
-                saveMeasurementFromEvent(event.measurement, deviceDisplayName)
+                saveMeasurementFromEvent(event.measurement, deviceDisplayName, deviceInfo.scaleId)
             }
 
             is BluetoothEvent.DeviceMessage -> {
@@ -417,10 +413,12 @@ class BleConnector(
      *
      * @param measurementData Raw measurement from the scale (weight etc.)
      * @param deviceName      Human-friendly device name (for snackbar/logging).
+     * @param scaleId         The scale model it came from, recorded as the measurement's source.
      */
     private fun saveMeasurementFromEvent(
         measurementData: ScaleMeasurement,
-        deviceName: String
+        deviceName: String,
+        scaleId: String?,
     ) {
         val currentAppUserId = getCurrentUserId()
         if (currentAppUserId == 0) {
@@ -439,7 +437,8 @@ class BleConnector(
         scope.launch(Dispatchers.IO) {
             val newDbMeasurement = Measurement(
                 userId = currentAppUserId ?: 0,
-                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis()
+                timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis(),
+                source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )
 
             // Load all measurement types once: predefined ones are resolved from this
@@ -456,53 +455,20 @@ class BleConnector(
                 }
             val typesByIdentity = types.associateBy { it.identity }
 
-            // One loop for everything the handler reported. The key declares which
-            // column its value lands in and which unit it arrived in; the row knows the
-            // unit the user wants. ScaleMeasurement.set already dropped values that never
-            // describe a real measurement, so what is in the map is worth persisting —
-            // which is also why resolving (and thus creating) a device type only happens
-            // for values that survived: a broken packet must not leave an empty type
-            // behind.
-            //
-            // BMR goes in first so its presence guards the per-value recalc that runs
-            // after WEIGHT lands; otherwise DerivedValuesProcess would write its
-            // Mifflin-St Jeor BMR before the device's BIA-based BMR arrives, leaving two
-            // rows for the same typeId.
-            val values = mutableListOf<MeasurementValue>()
-            val reported = measurementData.values.entries
-                .sortedByDescending { it.key == MeasurementType.BMR }
-
-            for ((key, raw) in reported) {
-                val type = typesByIdentity[key.identity]
+            // ScaleMeasurement.set already dropped values that never describe a real
+            // measurement, so what is in the map is worth persisting — which is also why
+            // resolving (and thus creating) a device type only happens for values that
+            // survived: a broken packet must not leave an empty type behind.
+            // Derived values (BMI, BMR, …) are always openScale's own calculation, so what a
+            // scale reports for them is dropped.
+            val values = measurementData.toStored { key ->
+                if (key.isDerived) return@toStored null
+                typesByIdentity[key.identity]
                     ?: measurementFacade.resolveOrCreateMeasurementType(key)
                     ?: run {
                         LogManager.w(TAG, "($deviceName): Skipping ${key.identity}, type unavailable.")
                         null
-                    } ?: continue
-
-                values += when (key.inputType) {
-                    InputFieldType.FLOAT -> MeasurementValue(
-                        measurementId = 0,
-                        typeId = type.id,
-                        // The user may have configured a different unit than the wire one.
-                        floatValue = com.health.openscale.core.utils.ConverterUtils
-                            .convertFloatValueUnit(
-                                if (raw is UnitValue) raw.value else raw as Float,
-                                key.wireUnit, type.unit
-                            )
-                    )
-                    InputFieldType.INT -> MeasurementValue(
-                        measurementId = 0, typeId = type.id,
-                        intValue = if (raw is Bpm) raw.value else raw as Int
-                    )
-                    InputFieldType.TEXT -> MeasurementValue(
-                        measurementId = 0, typeId = type.id, textValue = raw as String
-                    )
-                    InputFieldType.DATE, InputFieldType.TIME -> MeasurementValue(
-                        measurementId = 0, typeId = type.id, dateValue = (raw as java.util.Date).time
-                    )
-                    InputFieldType.USER, InputFieldType.IMAGE -> continue
-                }
+                    }
             }
 
             if (values.isEmpty()) {
@@ -517,14 +483,12 @@ class BleConnector(
             }
 
             try {
-                val measurementId = measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)
-                LogManager.i(
-                    TAG,
-                    "Measurement from $deviceName for User $currentAppUserId saved (ID: $measurementId). Values: ${values.size}"
-                )
-                pendingSavedCount.incrementAndGet()
-                lastSavedArgs = listOf(measurementData[MeasurementType.WEIGHT]?.value ?: 0f, deviceName)
-                savedBurstSignal.tryEmit(Unit)
+                if (measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)) {
+                    LogManager.i(TAG, "Measurement from $deviceName for User $currentAppUserId saved. Values: ${values.size}")
+                    pendingSavedCount.incrementAndGet()
+                    lastSavedArgs = listOf(measurementData[MeasurementType.WEIGHT]?.value ?: 0f, deviceName)
+                    savedBurstSignal.tryEmit(Unit)
+                }
             } catch (e: Exception) {
                 LogManager.e(TAG, "Error saving measurement from $deviceName.", e)
                 _snackbarEvents.tryEmit(

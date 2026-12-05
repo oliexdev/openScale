@@ -82,9 +82,7 @@ class MiScaleHandler : ScaleDeviceHandler() {
 
     /**
      * Protocol variant of the current GATT session. Owned by [onConnected], which derives it
-     * from the discovered GATT table via [detectVariantFromGatt]. Never write it from scan-time
-     * paths: the handler is a shared singleton, and [supportFor] runs concurrently with a live
-     * session whenever the UI re-queries device support.
+     * from the discovered GATT table via [detectVariantFromGatt].
      */
     private var variant: Variant = Variant.V1
 
@@ -193,6 +191,37 @@ class MiScaleHandler : ScaleDeviceHandler() {
 
     // ----- Capability & detection -----
 
+    companion object {
+        private val CAPS_V1 = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.TIME_SYNC
+        )
+        private val CAPS_V2 = setOf(
+            DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.HISTORY_READ,
+            DeviceCapability.TIME_SYNC,
+            DeviceCapability.UNIT_CONFIG,
+            DeviceCapability.BODY_COMPOSITION
+        )
+        private val MI_SCALE_V1 = DeviceSupport(
+            id = "xiaomi.mi_scale_v1",
+            displayName = "Xiaomi Mi Scale v1",
+            capabilities = CAPS_V1,
+            implemented = CAPS_V1,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+        private val MI_SCALE_V2 = DeviceSupport(
+            id = "xiaomi.mi_scale_v2",
+            displayName = "Xiaomi Mi Scale v2",
+            capabilities = CAPS_V2,
+            implemented = CAPS_V2,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+    }
+
+    override val models = listOf(MI_SCALE_V1, MI_SCALE_V2)
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.ROOT)
         val services = device.serviceUuids
@@ -209,31 +238,7 @@ class MiScaleHandler : ScaleDeviceHandler() {
         // Scan-time guess only. The advertised name is ambiguous — the weight-only XMTZC04HM
         // advertises "MI SCALE2" exactly like a real v2 — so this may over-promise v2
         // capabilities until [onConnected] derives the real variant from the GATT table.
-        val scanVariant = if (looksV2) Variant.V2 else Variant.V1
-
-        val display = if (scanVariant == Variant.V2) "Xiaomi Mi Scale v2" else "Xiaomi Mi Scale v1"
-
-        val capabilities = when (scanVariant) {
-            Variant.V1 -> setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.HISTORY_READ,
-                DeviceCapability.TIME_SYNC
-            )
-            Variant.V2 -> setOf(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.HISTORY_READ,
-                DeviceCapability.TIME_SYNC,
-                DeviceCapability.UNIT_CONFIG,
-                DeviceCapability.BODY_COMPOSITION
-            )
-        }
-
-        return DeviceSupport(
-            displayName = display,
-            capabilities = capabilities,
-            implemented = capabilities,
-            linkMode = LinkMode.CONNECT_GATT
-        )
+        return if (looksV2) MI_SCALE_V2 else MI_SCALE_V1
     }
 
     /**
@@ -443,10 +448,15 @@ class MiScaleHandler : ScaleDeviceHandler() {
             return
         }
 
-        // Response to "only last" or "all": 0x01 <count> 0x00 <marker/echo bytes...>
+        // Response to "only last" or "all": 0x01, the record count, then the echo of the request's
+        // bytes 1..4. Current firmware sends a 16-bit count (7 bytes, e.g. 01 43 00 FF FF 00 01 for
+        // the request 01 FF FF 00 01); the original v1 documented a single count byte (6 bytes).
         if (d.size >= 6 && d[0] == 0x01.toByte()) {
-            val count = d[1].toInt() and 0xFF
-            val marker = (d[2].toInt() and 0xFF) shl 8 or (d[3].toInt() and 0xFF)
+            val wideCount = d.size >= 7
+            val count = if (wideCount) (d[1].toInt() and 0xFF) or ((d[2].toInt() and 0xFF) shl 8)
+                        else d[1].toInt() and 0xFF
+            val echo = if (wideCount) 3 else 2
+            val marker = (d[echo].toInt() and 0xFF) shl 8 or (d[echo + 1].toInt() and 0xFF)
             if (marker == 0xFFFF || marker == 0x0000) {
                 pendingHistoryCount = count
                 histBufReset() // Discard any stale bytes (e.g. magic-echo) before history data arrives.
