@@ -40,10 +40,12 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             return BroadcastAction.IGNORED
         // Scale reports 0x0100 as company ID
         val payload = manufacturerSpecifiData.get(0x0100)
+        if(payload == null)
+            return BroadcastAction.IGNORED
         // All observable packets have 17 bytes
         if(payload.size != 17)
             return BroadcastAction.IGNORED
-        if(payload[1] != 0x03.toByte() && payload[2] != 0x17.toByte())
+        if(payload[1] != 0x03.toByte() || payload[2] != 0x17.toByte())
             return BroadcastAction.IGNORED
 
         //Checksum validation
@@ -54,8 +56,13 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
         if (sum != (payload[16].toInt() and 0xFF)) {
             return BroadcastAction.IGNORED
         }
-        if(result.device.address != payload.sliceArray(3..8).toString())
-            logD("Not a correct device")
+        val packetAddress = (3..8).joinToString(":") { "%02X".format(payload[it].toInt() and 0xFF) }
+        if (!result.device.address.equals(packetAddress, ignoreCase = true)) {
+            logI("Device address does not match packets")
+            logD("Device address: ${result.device.address}, packet device address: $packetAddress")
+            return BroadcastAction.IGNORED
+        }
+
         val stable = (payload[14].toInt() ushr 4)  and  0x0F
         if(stable != 0xA)
             return BroadcastAction.CONSUMED_KEEP_SCANNING
