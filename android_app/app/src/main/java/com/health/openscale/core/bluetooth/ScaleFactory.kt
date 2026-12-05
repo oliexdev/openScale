@@ -85,6 +85,7 @@ import com.health.openscale.core.bluetooth.scales.RunstarR6Handler
 import com.health.openscale.core.bluetooth.scales.RyFitHandler
 import com.health.openscale.core.bluetooth.scales.SanitasSbf72Handler
 import com.health.openscale.core.bluetooth.scales.SenssunHandler
+import com.health.openscale.core.bluetooth.scales.SilvergearTuyaHandler
 import com.health.openscale.core.bluetooth.scales.SinocareHandler
 import com.health.openscale.core.bluetooth.scales.SoehnleHandler
 import com.health.openscale.core.bluetooth.scales.SppScaleAdapter
@@ -150,6 +151,7 @@ class ScaleFactory @Inject constructor(
          * MGBHandler matches on its own, so a later position would let MGB wrongly claim them.
          */
         private val HANDLERS: List<() -> ScaleDeviceHandler> = listOf(
+            ::SilvergearTuyaHandler,
             ::PlainSigScaleHandler,
             ::HealthKeep280Handler,
             ::PicoocHandler,
