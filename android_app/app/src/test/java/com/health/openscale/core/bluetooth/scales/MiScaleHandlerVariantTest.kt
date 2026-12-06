@@ -23,6 +23,8 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.util.Calendar
@@ -158,6 +160,43 @@ class MiScaleHandlerVariantTest {
 
         setup.handler.handleDisconnected()
     }
+
+    @Test
+    fun `count response arriving after one second does not trigger the ALL-records fallback`() = runTest {
+        val setup = attachedHandler(gatt = setOf(serviceBodyComp to charMiHistory), scope = this)
+        setup.handler.supportFor(device("MIBFS", serviceMiCfg))
+        setup.handler.handleConnected(syntheticUser())
+
+        // Timing seen on a real MIBFS: the "only last" response lands ~1.6 s after connect.
+        advanceTimeBy(1_600)
+        setup.handler.handleNotification(charMiHistory, hex("01 00 00 FF FF 00 01"))
+        advanceUntilIdle()
+
+        assertThat(setup.transport.allRecordsRequests()).isEmpty()
+
+        setup.handler.handleDisconnected()
+    }
+
+    @Test
+    fun `missing count response still triggers the ALL-records fallback`() = runTest {
+        val setup = attachedHandler(gatt = setOf(serviceBodyComp to charMiHistory), scope = this)
+        setup.handler.supportFor(device("MIBFS", serviceMiCfg))
+        setup.handler.handleConnected(syntheticUser())
+
+        advanceUntilIdle()
+
+        assertThat(setup.transport.allRecordsRequests()).isNotEmpty()
+
+        setup.handler.handleDisconnected()
+    }
+
+    private fun CapturingTransport.allRecordsRequests() = writes.filter {
+        it.characteristic == charMiHistory && it.payload.size == 5 &&
+            it.payload[0] == 0x01.toByte() && it.payload[1] == 0x00.toByte() && it.payload[2] == 0x00.toByte()
+    }
+
+    private fun hex(s: String): ByteArray =
+        s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
 
     // ----- Harness (same pattern as KeepS3HandlerTest) -----
 
