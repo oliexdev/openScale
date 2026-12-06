@@ -42,6 +42,7 @@ import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -314,12 +315,15 @@ abstract class ModernScaleAdapter(
      * Template method: base validates input & selected user, then calls [doConnect].
      * Many handlers expect a selected user from app state;
      */
+    private var connectJob: Job? = null
+
     final override fun connect(address: String) {
         targetAddress = address
         handler.target(address)
         _isConnecting.value = true
 
-        scope.launch {
+        connectJob?.cancel()
+        connectJob = scope.launch {
             val user: ScaleUser? =
                 selectedUserSnapshot
                     ?: withTimeoutOrNull(750.milliseconds) {
@@ -356,6 +360,7 @@ abstract class ModernScaleAdapter(
      * Template method: calls [doDisconnect] and resets shared state.
      */
     final override fun disconnect() {
+        connectJob?.cancel()
         doDisconnect()
         cleanup()
     }

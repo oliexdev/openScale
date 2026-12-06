@@ -187,9 +187,13 @@ abstract class ScaleDeviceHandler {
     }
 
     internal fun attach(transport: Transport, callbacks: Callbacks, settings: DriverSettings, data: DataProvider, scope: CoroutineScope) {
+        this.settings = settings
+        attach(transport, callbacks, data, scope)
+    }
+
+    internal fun attach(transport: Transport, callbacks: Callbacks, data: DataProvider, scope: CoroutineScope) {
         this.transport = transport
         this.callbacks = callbacks
-        this.settings = settings
         this.data = data
         this._scope = scope
         logD("attach()")
