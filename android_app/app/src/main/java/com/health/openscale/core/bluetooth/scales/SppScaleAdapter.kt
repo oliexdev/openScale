@@ -36,6 +36,7 @@ import com.welie.blessed.BluetoothPeripheral
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -116,12 +117,6 @@ class SppScaleAdapter(
 
                     // --- Connect with manual timeout guard ---
                     var connected = false
-                    // Start the blocking connect() in a child job
-                    val connectJob = launch(Dispatchers.IO) {
-                        socket.connect() // blocking call
-                        connected = true
-                        LogManager.i(TAG, "SPP connect() succeeded")
-                    }
                     // Start a guard that closes the socket if connect takes too long
                     val guardJob = launch(Dispatchers.IO) {
                         val to = tuning.connectTimeoutMs
@@ -135,9 +130,13 @@ class SppScaleAdapter(
                         }
                     }
 
-                    // Wait until either connect finishes or guard closes the socket
-                    connectJob.join()
-                    guardJob.cancel()
+                    try {
+                        socket.connect() // blocking call
+                        connected = true
+                        LogManager.i(TAG, "SPP connect() succeeded")
+                    } finally {
+                        guardJob.cancel()
+                    }
 
                     // If connect failed, connect() would have thrown and we’d be in catch{}
                     sppIn = socket.inputStream
@@ -187,7 +186,7 @@ class SppScaleAdapter(
                         } catch (t: Throwable) {
                             LogManager.w(TAG, "SPP read error: ${t.message}", t)
                         } finally {
-                            withContext(Dispatchers.Main) {
+                            withContext(NonCancellable + Dispatchers.Main) {
                                 val da = safeDeviceAddress(device)
                                 LogManager.i(TAG, "Reader loop finished, emitting disconnect")
                                 _events.tryEmit(BluetoothEvent.Disconnected(da, "SPP stream closed"))
@@ -202,6 +201,7 @@ class SppScaleAdapter(
                     break
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
+                    runCatching { sppSocket?.close() }; sppSocket = null
                     attempt++
                     LogManager.e(TAG, "SPP connect failed (attempt $attempt/${tuning.common.maxRetries}): ${t.message}", t)
 
