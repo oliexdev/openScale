@@ -42,6 +42,10 @@ import java.util.UUID
  * passively by a second Bluetooth receiver: live weight (flags 0x01), stable 78.75 kg (0x05),
  * impedance measurement running (0x15), result with 469.1 ohm (0x25, the longer frame), and the
  * idle frame (0x0D, zero weight) the scale sends on wake-up and after the user stepped off.
+ *
+ * Units that also measure heart rate (issue #1355 log) flag the impedance frame 0x65 and send
+ * the heart rate afterwards in a 0xA5 frame (byte 15). Those two frames are built from the 0x25
+ * frame, since the log only kept their first bytes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -56,6 +60,8 @@ class EufyC20HandlerTest {
     private val measuring = adv("02010615ff63bc0fb7030196008a7204621500c31e00000000")
     private val impedance = adv("0201061bff63bc0fb7030196008c7204622500c31e00000053120000000000")
     private val idleAfter = adv("02010615ff63bc0fb7030196009a7204620d40000000000000")
+    private val impedanceWithHr = adv("0201061bff63bc0fb7030196008c7204626500c31e00000053120000000000")
+    private val heartRate = adv("0201061bff63bc0fb7030196008c720462a500c31e004c0000000000000000")
 
     private val user = ScaleUser(
         id = 1,
@@ -71,9 +77,10 @@ class EufyC20HandlerTest {
         for (frame in listOf(idle, live1, live2, stable, measuring)) {
             assertThat(setup.handler.onAdvertisement(frame, user)).isNotEqualTo(BroadcastAction.CONSUMED_STOP)
         }
+        assertThat(setup.handler.onAdvertisement(impedance, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
         assertThat(setup.callbacks.published).isEmpty()
 
-        assertThat(setup.handler.onAdvertisement(impedance, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.handler.onAdvertisement(idleAfter, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = setup.callbacks.published.single()
         assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.75f)
@@ -82,6 +89,24 @@ class EufyC20HandlerTest {
         assertThat(m[MeasurementType.WATER]!!.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.MUSCLE]!!.value).isGreaterThan(0f)
         assertThat(m.dateTime).isNotNull()
+    }
+
+    @Test
+    fun `waits for the heart rate after the impedance on units that measure it`() {
+        val setup = attached()
+
+        for (frame in listOf(live2, stable, measuring, impedanceWithHr)) {
+            assertThat(setup.handler.onAdvertisement(frame, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        }
+        assertThat(setup.callbacks.published).isEmpty()
+
+        assertThat(setup.handler.onAdvertisement(heartRate, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.75f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(469.1f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
+        assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(76)
     }
 
     @Test
