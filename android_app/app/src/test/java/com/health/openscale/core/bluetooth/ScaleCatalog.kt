@@ -347,6 +347,7 @@ object ScaleCatalog {
         device("BCM-500") claimedBy OmronWlcHandler::class.java,
         device("VIVA") claimedBy OmronWlcHandler::class.java,
         device("BLEsmart_0001000C0080E1A2B3C4") claimedBy OmronWlcHandler::class.java,
+        device("BLEsmart_000104120080E1A2B3C4", uuid16(0xFE4A)) claimedBy OmronWlcHandler::class.java,
         advertisement(services = listOf(uuid16(0x1320))) claimedBy YunmaiXHandler::class.java,
         advertisement(
             manufacturerData = listOf(

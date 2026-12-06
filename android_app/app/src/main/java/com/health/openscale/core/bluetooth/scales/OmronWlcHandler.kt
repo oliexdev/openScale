@@ -54,6 +54,13 @@ import com.health.openscale.core.data.Percent
  * Nothing is ever written to the device beyond the unlock handshake, so a misread cannot corrupt
  * stored measurements. "New" records are the ones stamped later than the newest measurement
  * openScale already holds for this user.
+ *
+ * The HN-300T2 speaks the same transfer protocol under service 0xFE4A with three differences: it
+ * opens the session with a random 4-byte token on the unlock channel (`0x11 <token>`, echoed as
+ * `0x91 00 <token>`) instead of a pairing key; commands and responses travel whole on the first
+ * write and notify channel; and as its ring depth and the other slots' bases are unknown, only
+ * slot 0 is read, from the newest record back over as many records as the index block counts as
+ * not yet transferred (bytes 4-7).
  */
 class OmronWlcHandler : ScaleDeviceHandler() {
 
@@ -69,6 +76,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         )
 
         val SVC_OMRON_WLP: UUID = UUID.fromString("ecbe3980-c9a2-11e1-b1bd-0002a5d5c51b")
+        val SVC_OMRON_FE4A: UUID = UUID.fromString("0000fe4a-0000-1000-8000-00805f9b34fb")
         val CHR_UNLOCK: UUID = UUID.fromString("b305b680-aee7-11e1-a730-0002a5d5c51b")
 
         /** Command channels; a command is written across them in 16-byte pieces. */
@@ -93,6 +101,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
          */
         private const val ADDR_INDEX_BLOCK = 0x01A0
         private const val INDEX_BLOCK_SIZE = 8
+        private const val UNTRANSFERRED_OFFSET = 4
 
         /** The pointer occupies the low six bits; the top two are status flags. */
         private const val POINTER_MASK = 0x3F
@@ -185,7 +194,17 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             linkMode = LinkMode.CONNECT_GATT
         )
 
-        private val MODELS = listOf(HBF_702T, KRD_703T, HBF_227T, HBF_228T, HBF_230T, HBF_222T, BCM_500, VIVA)
+        private val HN_300T2 = DeviceSupport(
+            id = "omron.hn-300t2",
+            displayName = "Omron HN-300T2",
+            capabilities = setOf(DeviceCapability.HISTORY_READ),
+            implemented = setOf(DeviceCapability.HISTORY_READ),
+            // Responses travel whole on one channel, so the MTU has to be raised (67 granted).
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val MODELS = listOf(HBF_702T, KRD_703T, HBF_227T, HBF_228T, HBF_230T, HBF_222T, BCM_500, VIVA, HN_300T2)
 
         private data class KnownModel(
             val device: DeviceSupport,
@@ -201,7 +220,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             0x0001_000D to KnownModel(HBF_230T, OmronBodyCompositionLib.PROFILE_HBF_32),
             0x0001_0408 to KnownModel(HBF_222T, OmronBodyCompositionLib.PROFILE_HBF_32),
             0x0001_0110 to KnownModel(BCM_500, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE),
-            0x0001_0208 to KnownModel(VIVA, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE)
+            0x0001_0208 to KnownModel(VIVA, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE),
+            0x0001_0412 to KnownModel(HN_300T2, OmronBodyCompositionLib.PROFILE_HN_300T2)
         )
 
         /**
@@ -248,6 +268,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     /** Where the read-out has got to. Every step is driven by the device's previous answer. */
     private enum class Phase {
         IDLE,
+        HANDSHAKE,
         UNLOCKING,
         ENTERING_KEY_PROGRAMMING,
         WRITING_KEY,
@@ -280,7 +301,14 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private var boundSlot = -1
     private var pairingKey: ByteArray? = null
+    private var sessionToken: ByteArray? = null
     private var watchdog: Job? = null
+
+    private val isHn300t2: Boolean
+        get() = model == HN_300T2
+
+    private val service: UUID
+        get() = if (isHn300t2) SVC_OMRON_FE4A else SVC_OMRON_WLP
 
     override val models = MODELS
 
@@ -292,7 +320,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
         profile = PROFILES.getValue(model)
 
-        if (!hasCharacteristic(SVC_OMRON_WLP, CHR_UNLOCK)) {
+        if (!hasCharacteristic(service, CHR_UNLOCK)) {
             userError(R.string.bt_error_omron_service_missing)
             requestDisconnect()
             return
@@ -300,10 +328,20 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
         // Subscribing is also what prompts the scale to start BLE bonding, so it has to happen
         // before the first unlock attempt.
-        setNotifyOn(SVC_OMRON_WLP, CHR_UNLOCK)
-        CHR_RX.forEach { setNotifyOn(SVC_OMRON_WLP, it) }
+        setNotifyOn(service, CHR_UNLOCK)
+        if (isHn300t2) setNotifyOn(service, CHR_RX[0]) else CHR_RX.forEach { setNotifyOn(service, it) }
 
-        boundSlot = settingsGetInt(slotSettingKey(user.id), -1)
+        boundSlot = if (profile.userSlotCount == 1) 0 else settingsGetInt(slotSettingKey(user.id), -1)
+
+        if (isHn300t2) {
+            val token = ByteArray(OmronWlpFrame.SESSION_TOKEN_SIZE).also { SecureRandom().nextBytes(it) }
+            sessionToken = token
+            phase = Phase.HANDSHAKE
+            armWatchdog()
+            writeTo(service, CHR_UNLOCK, OmronWlpFrame.sessionToken(token), withResponse = false)
+            return
+        }
+
         pairingKey = loadPairingKey()
 
         val key = pairingKey
@@ -330,11 +368,15 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             return
         }
 
-        val channel = CHR_RX.indexOf(characteristic)
-        if (channel < 0) return
-
-        rxChannels[channel] = data
-        val frame = assembleFrame() ?: return
+        val frame = if (isHn300t2) {
+            if (characteristic != CHR_RX[0]) return
+            data
+        } else {
+            val channel = CHR_RX.indexOf(characteristic)
+            if (channel < 0) return
+            rxChannels[channel] = data
+            assembleFrame() ?: return
+        }
 
         val response = OmronWlpFrame.parseResponse(frame)
         if (response == null) {
@@ -351,6 +393,15 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         val ack = ((data[0].toInt() and 0xFF) shl 8) or (data[1].toInt() and 0xFF)
 
         when (phase) {
+            Phase.HANDSHAKE -> {
+                val token = sessionToken
+                if (token != null && OmronWlpFrame.sessionEchoMatches(data, token)) {
+                    openSession()
+                } else {
+                    failSession(R.string.bt_error_omron_session_failed)
+                }
+            }
+
             Phase.UNLOCKING -> if (ack == OmronWlpFrame.ACK_UNLOCKED) {
                 openSession()
             } else {
@@ -516,8 +567,33 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private fun startSlotReadout(slot: Int) {
         phase = Phase.READING_SLOT
+        if (isHn300t2) {
+            readEeprom(ADDR_INDEX_BLOCK, INDEX_BLOCK_SIZE) { block -> readUntransferredRecords(slot, block) }
+            return
+        }
         val length = profile.recordSize * profile.recordsPerSlot
         readEeprom(profile.recordAddress(slot, 0), length) { records ->
+            publishRecords(records)
+            closeSession()
+        }
+    }
+
+    /**
+     * Reads the records the index block counts as not yet transferred, ending at the newest one.
+     * The ring depth is unknown, so records that would wrap past index 0 are left out.
+     */
+    private fun readUntransferredRecords(slot: Int, block: ByteArray) {
+        val pointer = block.getOrNull(slot)?.toInt()?.and(POINTER_MASK) ?: 0
+        val untransferred = block.getOrNull(UNTRANSFERRED_OFFSET + slot)?.toInt()?.and(POINTER_MASK) ?: 0
+        val newest = pointer - 1
+        val count = minOf(untransferred, newest + 1)
+        if (untransferred > count) logW("$untransferred records untransferred, only $count read before index 0")
+        if (count <= 0) {
+            publishRecords(ByteArray(0))
+            closeSession()
+            return
+        }
+        readEeprom(profile.recordAddress(slot, newest - count + 1), count * profile.recordSize) { records ->
             publishRecords(records)
             closeSession()
         }
@@ -609,14 +685,18 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private fun sendCommand(command: ByteArray) {
         armWatchdog()
+        if (isHn300t2) {
+            writeTo(service, CHR_TX[0], command, withResponse = false)
+            return
+        }
         OmronWlpFrame.toChannelChunks(command).forEachIndexed { index, chunk ->
-            if (index < CHR_TX.size) writeTo(SVC_OMRON_WLP, CHR_TX[index], chunk)
+            if (index < CHR_TX.size) writeTo(service, CHR_TX[index], chunk)
         }
     }
 
     private fun writeUnlockChannel(payload: ByteArray) {
         armWatchdog()
-        writeTo(SVC_OMRON_WLP, CHR_UNLOCK, payload)
+        writeTo(service, CHR_UNLOCK, payload)
     }
 
     /** Reassembles a response once every channel it spans has arrived. */
@@ -643,6 +723,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private fun resetSession() {
         phase = Phase.IDLE
+        sessionToken = null
         rxChannels.fill(null)
         readBuffer.clear()
         onReadComplete = null
