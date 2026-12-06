@@ -478,6 +478,7 @@ class ScaleFactoryTest {
             "exingtech.y1",
             "fitdays.fg2202wb",
             "fittrack.dara_2.0",
+            "grifema.ga2001",
             "healthkeep.smart_scale",
             "hesley.yunchen",
             "hoffen.bbs-8107",
