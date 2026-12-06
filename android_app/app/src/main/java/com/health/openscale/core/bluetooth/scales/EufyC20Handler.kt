@@ -39,16 +39,18 @@ import com.health.openscale.core.data.Percent
  *
  * Payload (manufacturer data after the 2-byte company id), as captured from real C20s:
  * - byte 10: flags. 0x01 weight present, 0x04 weight stable, 0x10 impedance measurement
- *   running, 0x20 impedance done (some units add 0x40), 0x80 heart rate present. 0x0D with a
- *   zero weight is the idle frame the scale sends when it wakes up and after the user stepped off.
+ *   running, 0x20 impedance done (0x60 with heart-rate measurement on), 0x80 heart rate present.
+ *   0x0D with a zero weight is the idle frame the scale sends when it wakes up and after the user
+ *   stepped off.
  * - bytes 12-13: weight, little endian, 0.01 kg
  * - byte 15: heart rate
  * - bytes 17-18: impedance, little endian, 0.1 ohm (only in the longer impedance frame)
  *
  * One weigh-in: 0x01 (live) ... 0x05 (stable) ... 0x15 (measuring) ... 0x25 or 0x65 (impedance),
- * then 0xA5 (heart rate) on units that measure it. Each publish is stored as a measurement of its
- * own, so the weigh-in is collected in [pending] and published once: on the heart-rate frame, or
- * when the scale goes idle or the scan ends (no heart rate, or no impedance, e.g. with socks on).
+ * then 0xA5 (heart rate) if heart-rate measurement is switched on in the scale's settings. Each
+ * publish is stored as a measurement of its own, so the weigh-in is collected in [pending] and
+ * published once: on the heart-rate frame, or when the scale goes idle or the scan ends (no heart
+ * rate, or no impedance, e.g. with socks on).
  */
 class EufyC20Handler : ScaleDeviceHandler() {
     companion object {

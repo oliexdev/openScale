@@ -43,9 +43,13 @@ import java.util.UUID
  * impedance measurement running (0x15), result with 469.1 ohm (0x25, the longer frame), and the
  * idle frame (0x0D, zero weight) the scale sends on wake-up and after the user stepped off.
  *
- * Units that also measure heart rate (issue #1355 log) flag the impedance frame 0x65 and send
- * the heart rate afterwards in a 0xA5 frame (byte 15). Those two frames are built from the 0x25
- * frame, since the log only kept their first bytes.
+ * With heart-rate measurement switched on, a C20 flags the impedance frame 0x65 and sends the
+ * heart rate afterwards in a 0xA5 frame (byte 15). Those frames are from the log in PR #1355
+ * (76.85 kg, 529.0 ohm, 76 bpm); the log only kept their first 17 payload bytes, so the impedance
+ * is filled in from the decoded log line and the remaining bytes are zero.
+ *
+ * A second C20 with heart-rate measurement off (eufylife-ble-client issue #5): 0x25 frame with
+ * 100.1 kg and 445.2 ohm, and its idle frame.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -60,8 +64,13 @@ class EufyC20HandlerTest {
     private val measuring = adv("02010615ff63bc0fb7030196008a7204621500c31e00000000")
     private val impedance = adv("0201061bff63bc0fb7030196008c7204622500c31e00000053120000000000")
     private val idleAfter = adv("02010615ff63bc0fb7030196009a7204620d40000000000000")
-    private val impedanceWithHr = adv("0201061bff63bc0fb7030196008c7204626500c31e00000053120000000000")
-    private val heartRate = adv("0201061bff63bc0fb7030196008c720462a500c31e004c0000000000000000")
+
+    private val hrMeasuring = adv("02010615ff64bc0fb702319d0090b4e5691500051e00000000")
+    private val hrImpedance = adv("0201061bff64bc0fb702319d009fb4e5696500051e000000aa140000000000")
+    private val hrHeartRate = adv("0201061bff64bc0fb702319d00a4b4e569a580051e004c0000000000000000")
+
+    private val otherImpedance = adv("0201061bff64bc0fb7009c9d00c9c9706725801a27000000641104038a0000")
+    private val otherIdle = adv("02010615ff64bc0fb7009c9d00e2c970670d40000000000000")
 
     private val user = ScaleUser(
         id = 1,
@@ -92,21 +101,34 @@ class EufyC20HandlerTest {
     }
 
     @Test
-    fun `waits for the heart rate after the impedance on units that measure it`() {
+    fun `waits for the heart rate after the impedance when heart-rate measurement is on`() {
         val setup = attached()
 
-        for (frame in listOf(live2, stable, measuring, impedanceWithHr)) {
+        for (frame in listOf(hrMeasuring, hrImpedance)) {
             assertThat(setup.handler.onAdvertisement(frame, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
         }
         assertThat(setup.callbacks.published).isEmpty()
 
-        assertThat(setup.handler.onAdvertisement(heartRate, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.handler.onAdvertisement(hrHeartRate, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = setup.callbacks.published.single()
-        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.75f)
-        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(469.1f)
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(76.85f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(529.0f)
         assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(76)
+    }
+
+    @Test
+    fun `reads the impedance of a second C20 with heart-rate measurement off`() {
+        val setup = attached()
+
+        assertThat(setup.handler.onAdvertisement(otherImpedance, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        assertThat(setup.handler.onAdvertisement(otherIdle, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(100.1f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(445.2f)
+        assertThat(m[MeasurementType.HEART_RATE]).isNull()
     }
 
     @Test
