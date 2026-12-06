@@ -54,6 +54,7 @@ import com.health.openscale.core.bluetooth.libs.S400BodyComposition
 import com.health.openscale.core.bluetooth.libs.S400HydrationShift
 import com.health.openscale.core.bluetooth.libs.S400Decryptor
 import com.health.openscale.core.bluetooth.libs.S400Inputs
+import com.health.openscale.core.bluetooth.libs.S400Measurement
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import java.util.Date
@@ -151,6 +152,13 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
 
     // Holds per-device session state until both impedance packets land.
     private val aggregator = S400Aggregator()
+
+    // Last packet reported as consumed, so that its re-broadcasts are not announced again.
+    private var lastConsumed: S400Measurement? = null
+
+    // One weighing is two different advertisements, each sent for about a second. The default
+    // window after the first one would hold back most of the second.
+    override val broadcastStabilizeWindowMs = 0L
 
 
     @Composable
@@ -357,10 +365,14 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
         )
 
         val finalized = when (val outcome = aggregator.ingest(deviceMac, measurement, System.currentTimeMillis())) {
-            is S400Aggregator.Outcome.Pending -> return BroadcastAction.CONSUMED_KEEP_SCANNING
-            is S400Aggregator.Outcome.Duplicate -> return BroadcastAction.CONSUMED_KEEP_SCANNING
+            is S400Aggregator.Outcome.Pending, is S400Aggregator.Outcome.Duplicate -> {
+                if (measurement == lastConsumed) return BroadcastAction.IGNORED
+                lastConsumed = measurement
+                return BroadcastAction.CONSUMED_KEEP_SCANNING
+            }
             is S400Aggregator.Outcome.Finalized -> outcome
         }
+        lastConsumed = null
 
         logI(
             "S400 finalized: weight=${finalized.weightKg}kg, " +
