@@ -113,6 +113,15 @@ class MiScaleHandler : ScaleDeviceHandler() {
     // Timers
     private var historyFallbackJob: Job? = null
 
+    /**
+     * How long to wait for the scale's count response before requesting ALL records. The init
+     * writes are only queued when the timer is armed, so it starts before the "only last" request
+     * goes out; on a real MIBFS the response arrives ~1.6 s after connect. Firing too early makes
+     * the scale replay its whole memory (hundreds of records at ~0.2 s each), delaying new
+     * measurements by minutes.
+     */
+    private val HISTORY_FALLBACK_DELAY_MS = 5_000L
+
     // ----- Body-composition algorithm selection (per-scale setting) -----
 
     private val SETTINGS_KEY_ALGORITHM = "body_comp_algorithm"
@@ -701,7 +710,7 @@ class MiScaleHandler : ScaleDeviceHandler() {
     private fun armHistoryFallbackTimer(svcPrimary: UUID, svcAlternate: UUID) {
         historyFallbackJob?.cancel()
         historyFallbackJob = scope.launch {
-            delay(1000)
+            delay(HISTORY_FALLBACK_DELAY_MS)
             if (!historyMode || pendingHistoryCount >= 0) return@launch
 
             logW("No history count response on primary; attempting fallback (ALL records).")
