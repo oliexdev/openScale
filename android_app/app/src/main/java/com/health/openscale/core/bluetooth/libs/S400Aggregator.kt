@@ -26,7 +26,9 @@ import kotlin.math.abs
  *
  * Packet A carries the weight, so a session cannot finalize without it. Packet
  * B is optional: a timeout exit lets firmware that only emits Packet A still
- * produce a measurement, at the cost of the compartment split. A short dedup
+ * produce a measurement, at the cost of the compartment split. A session left
+ * silent for longer than the timeout is an earlier weighing that lost a packet
+ * and is dropped, so its values never reach the next weighing. A short dedup
  * window prevents the same weighing from being published twice when the scale
  * re-broadcasts the final reading.
  */
@@ -63,6 +65,7 @@ class S400Aggregator(
         var impedanceLow: Float? = null,
         var heartRate: Int? = null,
         var firstSeenAt: Long = 0L,
+        var lastSeenAt: Long = 0L,
     )
     private data class Recent(val weight: Float, val impedanceLow: Float, val timeMs: Long)
 
@@ -70,7 +73,9 @@ class S400Aggregator(
     private val recent = mutableMapOf<String, Recent>()
 
     fun ingest(deviceMac: String, packet: S400Measurement, nowMs: Long): Outcome {
+        sessions[deviceMac]?.let { if (nowMs - it.lastSeenAt > sessionTimeoutMs) sessions.remove(deviceMac) }
         val session = sessions.getOrPut(deviceMac) { Session(firstSeenAt = nowMs) }
+        session.lastSeenAt = nowMs
         if (packet.weightKg > 0f) session.weightKg = packet.weightKg
         packet.impedanceHigh?.let { session.impedanceHigh = it }
         packet.impedanceLow?.let { session.impedanceLow = it }
