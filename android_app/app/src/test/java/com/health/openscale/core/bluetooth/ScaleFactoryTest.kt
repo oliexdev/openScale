@@ -546,6 +546,7 @@ class ScaleFactoryTest {
             "sanitas.sbf73",
             "scaleup.scale",
             "senssun.fat",
+            "silvergear.smart_scale",
             "sinocare.weight_scale",
             "soehnle.shape",
             "swan.mgb",
