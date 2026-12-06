@@ -65,6 +65,7 @@ object S400Decryptor {
     private const val EXPECTED_DATA_LENGTH_WITH_HEADER = 26
     private const val BIND_KEY_HEX_LENGTH = 32
     private const val MAC_TAG_BITS = 32
+    private const val WEIGHT_MASK = 0x7FF
 
     /**
      * Decrypt S400 advertisement data and extract measurements.
@@ -141,6 +142,9 @@ object S400Decryptor {
      * The same impedance bits carry either band, disambiguated by whether
      * weight is present in this packet: `weight != 0` → ~50 kHz (low-frequency)
      * band, `weight == 0` → ~250 kHz (high-frequency) band.
+     *
+     * The S400 Pro (product ID 0x4B05) marks "no weight" in its impedance-only
+     * packet with all eleven weight bits set instead of zero.
      */
     private fun parseDecryptedData(decrypted: ByteArray): S400Measurement? {
         if (decrypted.size < 12) return null
@@ -153,7 +157,8 @@ object S400Decryptor {
         val value = ByteBuffer.wrap(slice).order(ByteOrder.LITTLE_ENDIAN).int
 
         // Extract measurements using bit masks
-        val weightRaw = value and 0x7FF           // bits 0-10
+        val weightBits = value and WEIGHT_MASK    // bits 0-10
+        val weightRaw = if (weightBits == WEIGHT_MASK) 0 else weightBits
         val heartRateRaw = (value shr 11) and 0x7F // bits 11-17
         val impedanceRaw = value shr 18            // bits 18+
 
