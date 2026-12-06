@@ -38,18 +38,31 @@ import java.util.UUID
 /**
  * Tests for [EufyC20Handler].
  *
- * The advertisements are verbatim from one weigh-in on a real Eufy C20 (T9130), captured
- * passively by a second Bluetooth receiver: live weight (flags 0x01), stable 78.75 kg (0x05),
- * impedance measurement running (0x15), result with 469.1 ohm (0x25, the longer frame), and the
- * idle frame (0x0D, zero weight) the scale sends on wake-up and after the user stepped off.
+ * The advertisements are verbatim from real Eufy C20 (T9130) scales, captured passively by a
+ * second Bluetooth receiver, apart from [hrNotYet] and [offFinalLater], edited as described below.
  *
- * With heart-rate measurement switched on, a C20 flags the impedance frame 0x65 and sends the
- * heart rate afterwards in a 0xA5 frame (byte 15). Those frames are from the log in PR #1355
- * (76.85 kg, 529.0 ohm, 76 bpm); the log only kept their first 17 payload bytes, so the impedance
- * is filled in from the decoded log line and the remaining bytes are zero.
+ * Heart-rate measurement off: stable 78.80 kg (flags 0x05), impedance measurement running (0x15),
+ * and the final impedance frame (0x25, status byte 11 = 0x80) with 485.8 ohm.
  *
- * A second C20 with heart-rate measurement off (eufylife-ble-client issue #5): 0x25 frame with
- * 100.1 kg and 445.2 ohm, and its idle frame.
+ * Heart-rate measurement on, same scale: impedance 480.4 ohm (0x25, status 0x00), heart-rate
+ * measurement running (0x65), and the final frame with 93 bpm (0xA5, status 0x80).
+ *
+ * On a later weigh-in the scale first sent 0xA5 with status 0x00 and the heart rate still 0. The
+ * receiver only logged the first 24 bytes of that frame, so [hrNotYet] is the final frame above
+ * with status and heart rate set as logged.
+ *
+ * The receiver does not always catch the final frame, which follows the previous one within
+ * ~200 ms. The weigh-in without it: live weight (0x01), stable 78.75 kg (0x05), measuring (0x15),
+ * impedance 469.1 ohm (0x25, status 0x00), and the idle frame (0x0D, zero weight) the scale sends
+ * on wake-up and after the user stepped off.
+ *
+ * With socks on, same scale: stable 78.95 kg (0x05), measuring (0x15), the failed measurement
+ * (0x35), and the final 0x35 frame, which still carries 474.5 ohm.
+ *
+ * [offFinalLater] is [offFinal] with the scale clock (bytes 6-9) one minute later: the same values
+ * from a second weigh-in.
+ *
+ * A second C20 (eufylife-ble-client issue #5): final 0x25 frame with 100.1 kg and 445.2 ohm.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -65,12 +78,24 @@ class EufyC20HandlerTest {
     private val impedance = adv("0201061bff63bc0fb7030196008c7204622500c31e00000053120000000000")
     private val idleAfter = adv("02010615ff63bc0fb7030196009a7204620d40000000000000")
 
-    private val hrMeasuring = adv("02010615ff64bc0fb702319d0090b4e5691500051e00000000")
-    private val hrImpedance = adv("0201061bff64bc0fb702319d009fb4e5696500051e000000aa140000000000")
-    private val hrHeartRate = adv("0201061bff64bc0fb702319d00a4b4e569a580051e004c0000000000000000")
+    private val offStable = adv("02010615ff61bc0fb7030196008c1e156b0500c81e01000000")
+    private val offMeasuring = adv("02010615ff61bc0fb7030196008e1e156b1500c81e01000000")
+    private val offFinal = adv("0201061bff61bc0fb703019600901e156b2580c81e010000fa125f554b0000")
 
-    private val otherImpedance = adv("0201061bff64bc0fb7009c9d00c9c9706725801a27000000641104038a0000")
-    private val otherIdle = adv("02010615ff64bc0fb7009c9d00e2c970670d40000000000000")
+    private val offFinalLater = adv("0201061bff61bc0fb703019600cc1e156b2580c81e010000fa125f554b0000")
+
+    private val socksStable = adv("02010615ff5cbc0fb703019600472d156b0500d71e0000d700")
+    private val socksMeasuring = adv("02010615ff5cbc0fb703019600472d156b1500d71e00000000")
+    private val socksFailed = adv("02010615ff5cbc0fb703019600482d156b3500d71e00000000")
+    private val socksFinal = adv("0201061bff5cbc0fb7030196004c2d156b3580d71e00000089120000000000")
+
+    private val hrMeasuring = adv("02010615ff5fbc0fb7030196008f20156b1500c81e00000000")
+    private val hrImpedance = adv("0201061bff5fbc0fb7030196009120156b2500c81e000000c4126c65760000")
+    private val hrRunning = adv("0201061bff5fbc0fb7030196009420156b6500c81e000000c4126c65760000")
+    private val hrFinal = adv("0201061bff5fbc0fb7030196009a20156ba580c81e005d00c4126c65760000")
+    private val hrNotYet = adv("0201061bff5fbc0fb7030196009a20156ba500c81e000000c4126c65760000")
+
+    private val otherFinal = adv("0201061bff64bc0fb7009c9d00c9c9706725801a27000000641104038a0000")
 
     private val user = ScaleUser(
         id = 1,
@@ -80,7 +105,28 @@ class EufyC20HandlerTest {
     )
 
     @Test
-    fun `publishes one measurement with impedance and body composition per weigh-in`() {
+    fun `publishes one measurement with impedance and body composition on the final frame`() {
+        val setup = attached()
+
+        for (frame in listOf(offStable, offMeasuring)) {
+            assertThat(setup.handler.onAdvertisement(frame, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        }
+        assertThat(setup.callbacks.published).isEmpty()
+
+        assertThat(setup.handler.onAdvertisement(offFinal, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.80f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(485.8f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
+        assertThat(m[MeasurementType.WATER]!!.value).isGreaterThan(0f)
+        assertThat(m[MeasurementType.MUSCLE]!!.value).isGreaterThan(0f)
+        assertThat(m[MeasurementType.HEART_RATE]).isNull()
+        assertThat(m.dateTime).isNotNull()
+    }
+
+    @Test
+    fun `publishes on idle when the final frame was not received`() {
         val setup = attached()
 
         for (frame in listOf(idle, live1, live2, stable, measuring)) {
@@ -95,35 +141,74 @@ class EufyC20HandlerTest {
         assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.75f)
         assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(469.1f)
         assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
-        assertThat(m[MeasurementType.WATER]!!.value).isGreaterThan(0f)
-        assertThat(m[MeasurementType.MUSCLE]!!.value).isGreaterThan(0f)
-        assertThat(m.dateTime).isNotNull()
+    }
+
+    @Test
+    fun `ignores the impedance of a failed measurement with socks on`() {
+        val setup = attached()
+
+        for (frame in listOf(socksStable, socksMeasuring, socksFailed)) {
+            assertThat(setup.handler.onAdvertisement(frame, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        }
+        assertThat(setup.handler.onAdvertisement(socksFinal, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.95f)
+        assertThat(m[MeasurementType.IMPEDANCE]).isNull()
+        assertThat(m[MeasurementType.BODY_FAT]).isNull()
     }
 
     @Test
     fun `waits for the heart rate after the impedance when heart-rate measurement is on`() {
         val setup = attached()
 
-        for (frame in listOf(hrMeasuring, hrImpedance)) {
+        for (frame in listOf(hrMeasuring, hrImpedance, hrRunning, hrNotYet)) {
             assertThat(setup.handler.onAdvertisement(frame, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
         }
         assertThat(setup.callbacks.published).isEmpty()
 
-        assertThat(setup.handler.onAdvertisement(hrHeartRate, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.handler.onAdvertisement(hrFinal, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = setup.callbacks.published.single()
-        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(76.85f)
-        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(529.0f)
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.80f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(480.4f)
         assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
-        assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(76)
+        assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(93)
     }
 
     @Test
-    fun `reads the impedance of a second C20 with heart-rate measurement off`() {
+    fun `keeps the impedance when the scan starts during the heart-rate measurement`() {
         val setup = attached()
 
-        assertThat(setup.handler.onAdvertisement(otherImpedance, user)).isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
-        assertThat(setup.handler.onAdvertisement(otherIdle, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.handler.onAdvertisement(hrFinal, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isWithin(0.01f).of(480.4f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isGreaterThan(0f)
+        assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(93)
+    }
+
+    @Test
+    fun `skips the same weigh-in when a new scan sees its final frame again`() {
+        val setup = attached()
+
+        for (frame in listOf(offStable, offMeasuring, offFinal)) setup.handler.onAdvertisement(frame, user)
+        assertThat(setup.callbacks.published).hasSize(1)
+
+        // The scale still shows the result and keeps sending the final frame.
+        assertThat(setup.handler.onAdvertisement(offFinal, user)).isEqualTo(BroadcastAction.IGNORED)
+        assertThat(setup.callbacks.published).hasSize(1)
+
+        // A later weigh-in with the same values is still published.
+        assertThat(setup.handler.onAdvertisement(offFinalLater, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.callbacks.published).hasSize(2)
+    }
+
+    @Test
+    fun `reads the final frame of a second C20`() {
+        val setup = attached()
+
+        assertThat(setup.handler.onAdvertisement(otherFinal, user)).isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = setup.callbacks.published.single()
         assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(100.1f)

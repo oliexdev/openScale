@@ -27,6 +27,7 @@ import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.libs.MiScaleLib
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.service.ScannedDeviceInfo
+import com.health.openscale.core.utils.ConverterUtils
 import java.util.Date
 import java.util.Locale
 import com.health.openscale.core.data.Bpm
@@ -38,19 +39,26 @@ import com.health.openscale.core.data.Percent
  * Eufy Smart Scale C20 (T9130), broadcast only.
  *
  * Payload (manufacturer data after the 2-byte company id), as captured from real C20s:
+ * - bytes 6-9: the scale's clock. It stops in the final frame, which the scale repeats unchanged
+ *   while it shows the result, so it identifies the weigh-in.
  * - byte 10: flags. 0x01 weight present, 0x04 weight stable, 0x10 impedance measurement
- *   running, 0x20 impedance done (0x60 with heart-rate measurement on), 0x80 heart rate present.
+ *   running, 0x20 impedance done, 0x40 heart-rate measurement running, 0x80 heart rate present.
+ *   0x10 still set with 0x20 (0x35) means the impedance measurement failed, e.g. with socks on:
+ *   the final frame then still carries an impedance value, which must not be used.
  *   0x0D with a zero weight is the idle frame the scale sends when it wakes up and after the user
  *   stepped off.
+ * - byte 11: status. 0x80 marks the final frame of a weigh-in; 0x40 in the idle frame.
  * - bytes 12-13: weight, little endian, 0.01 kg
- * - byte 15: heart rate
+ * - byte 15: heart rate. The first 0xA5 frames can still carry 0; the final frame has the value,
+ *   or 0 if the scale could not measure it.
  * - bytes 17-18: impedance, little endian, 0.1 ohm (only in the longer impedance frame)
  *
- * One weigh-in: 0x01 (live) ... 0x05 (stable) ... 0x15 (measuring) ... 0x25 or 0x65 (impedance),
- * then 0xA5 (heart rate) if heart-rate measurement is switched on in the scale's settings. Each
- * publish is stored as a measurement of its own, so the weigh-in is collected in [pending] and
- * published once: on the heart-rate frame, or when the scale goes idle or the scan ends (no heart
- * rate, or no impedance, e.g. with socks on).
+ * One weigh-in: 0x01 (live) ... 0x05 (stable) ... 0x15 (measuring) ... 0x25 (impedance), then
+ * 0x65 ... 0xA5 (heart rate) if heart-rate measurement is switched on in the scale's settings.
+ * With socks on it ends 0x15 ... 0x35, without impedance or heart rate. Each publish is stored as
+ * a measurement of its own, so the weigh-in is collected in [pending] and published once: on the
+ * final frame, or else when the scale goes idle or the scan ends (the final frame was not
+ * received).
  */
 class EufyC20Handler : ScaleDeviceHandler() {
     companion object {
@@ -72,8 +80,10 @@ class EufyC20Handler : ScaleDeviceHandler() {
 
         private const val FLAG_WEIGHT = 0x01
         private const val FLAG_STABLE = 0x04
-        private const val FLAG_IMPEDANCE = 0x20 or 0x40
+        private const val FLAG_MEASURING = 0x10
+        private const val FLAG_IMPEDANCE = 0x20
         private const val FLAG_HEART_RATE = 0x80
+        private const val STATUS_FINAL = 0x80
     }
 
     override val models = listOf(SUPPORT)
@@ -82,6 +92,10 @@ class EufyC20Handler : ScaleDeviceHandler() {
 
     // The running weigh-in: the stable weight, then impedance and body composition.
     private var pending: ScaleMeasurement? = null
+
+    // The clock of the last final frame published: a new scan started while the scale still shows
+    // that result sees the same final frame again.
+    private var lastFinalClock: Long? = null
 
     private fun extractManufacturerIds(m: Any?): Iterable<Int> = when (m) {
         is Map<*, *> -> m.keys.filterIsInstance<Int>()
@@ -114,7 +128,8 @@ class EufyC20Handler : ScaleDeviceHandler() {
 
         try {
             val flags = payload[10].toInt() and 0xFF
-            val rawWeight = ((payload[13].toInt() and 0xFF) shl 8) or (payload[12].toInt() and 0xFF)
+            val status = payload[11].toInt() and 0xFF
+            val rawWeight = ConverterUtils.fromUnsignedInt16Le(payload, 12)
             val weightKg = rawWeight / 100.0f
 
             if ((flags and FLAG_WEIGHT) == 0 || rawWeight == 0) {
@@ -122,20 +137,22 @@ class EufyC20Handler : ScaleDeviceHandler() {
                 return if (pending != null) publishPending("scale idle") else BroadcastAction.IGNORED
             }
 
-            if ((flags and FLAG_HEART_RATE) != 0) {
-                val m = pending ?: weightOnly(user, weightKg)
-                val hr = if (payload.size >= 16) payload[15].toInt() and 0xFF else 0
-                if (hr != 0) m[MeasurementType.HEART_RATE] = Bpm(hr)
-                pending = m
-                return publishPending("heart rate")
+            val final = (status and STATUS_FINAL) != 0
+            val clock = ConverterUtils.fromUnsignedInt32Le(payload, 6)
+            if (final && clock == lastFinalClock) {
+                logD("Eufy C20 final frame of a weigh-in already published, skipped")
+                return BroadcastAction.IGNORED
             }
 
-            val impedance = if ((flags and FLAG_IMPEDANCE) != 0 && payload.size >= 19) {
-                (((payload[18].toInt() and 0xFF) shl 8) or (payload[17].toInt() and 0xFF)) / 10.0f
+            val impedanceDone = (flags and FLAG_IMPEDANCE) != 0 && (flags and FLAG_MEASURING) == 0
+            val impedance = if (impedanceDone && payload.size >= 19) {
+                ConverterUtils.fromUnsignedInt16Le(payload, 17) / 10.0f
             } else 0.0f
 
             if (impedance > 0.0f) {
+                val heartRate = pending?.get(MeasurementType.HEART_RATE)
                 pending = weightOnly(user, weightKg).apply {
+                    heartRate?.let { this[MeasurementType.HEART_RATE] = it }
                     this[MeasurementType.IMPEDANCE] = Ohm(impedance)
                     val sex = if (user.gender == GenderType.MALE) 1 else 0
                     val lib = MiScaleLib(sex, user.age, user.bodyHeight)
@@ -146,12 +163,23 @@ class EufyC20Handler : ScaleDeviceHandler() {
                     this[MeasurementType.LBM] = Kg(lib.getLBM(weightKg, impedance))
                     this[MeasurementType.VISCERAL_FAT] = lib.getVisceralFat(weightKg)
                 }
-                logD("Eufy C20 impedance $impedance ohm at $weightKg kg, waiting for heart rate or idle")
+                logD("Eufy C20 impedance $impedance ohm at $weightKg kg, waiting for the final frame")
             } else if ((flags and FLAG_STABLE) != 0 && pending?.get(MeasurementType.IMPEDANCE) == null) {
                 pending = weightOnly(user, weightKg)
                 logD("Eufy C20 stable weight $weightKg kg, waiting for impedance")
             } else {
                 logD("Eufy C20 live weight $weightKg kg")
+            }
+
+            // The first 0xA5 frames can still carry 0: keep the heart rate once it is set and wait
+            // for the final frame.
+            val hr = if ((flags and FLAG_HEART_RATE) != 0 && payload.size >= 16) payload[15].toInt() and 0xFF else 0
+            if (hr != 0) {
+                pending = (pending ?: weightOnly(user, weightKg)).apply { this[MeasurementType.HEART_RATE] = Bpm(hr) }
+            }
+            if (final && pending != null) {
+                lastFinalClock = clock
+                return publishPending("final frame")
             }
             return BroadcastAction.CONSUMED_KEEP_SCANNING
         } catch (t: Throwable) {
