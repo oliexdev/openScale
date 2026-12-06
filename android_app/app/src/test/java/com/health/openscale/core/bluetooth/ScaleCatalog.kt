@@ -92,6 +92,7 @@ import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.libs.WyzeScaleXLib
+import com.health.openscale.core.bluetooth.scales.SalenteSlimFitHandler
 import com.health.openscale.core.bluetooth.scales.XiaomiS800Handler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
@@ -348,6 +349,10 @@ object ScaleCatalog {
         device("BCM-500") claimedBy OmronWlcHandler::class.java,
         device("VIVA") claimedBy OmronWlcHandler::class.java,
         device("BLEsmart_0001000C0080E1A2B3C4") claimedBy OmronWlcHandler::class.java,
+        advertisement(
+            name = "F7A",
+            manufacturerData = listOf(0x0100 to hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 01 c7 a1 78 d2")),
+        ) claimedBy SalenteSlimFitHandler::class.java,
         advertisement(services = listOf(uuid16(0x1320))) claimedBy YunmaiXHandler::class.java,
         advertisement(
             manufacturerData = listOf(
