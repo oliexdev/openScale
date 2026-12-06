@@ -179,7 +179,10 @@ class SenssunHandler : ScaleDeviceHandler() {
                     stepMessageDisplayed = true
                 }
                 if (weightStabilized) {
-                    if (frame[5] == 0xAA.toByte() && !userDataConfirmed &&
+                    if (frame[5] == 0xA0.toByte()) {
+                        // Live frames after the stable weight are the fat test, whatever the ACK said
+                        userDataConfirmed = true
+                    } else if (!userDataConfirmed &&
                         SystemClock.elapsedRealtime() - userDataSentAtMs >= USER_DATA_RESEND_MS
                     ) {
                         logW("Stable weight but no fat test yet, re-sending user data")
