@@ -256,13 +256,6 @@ abstract class ScaleDeviceHandler {
     protected open fun onDisconnected() = Unit
 
     /**
-     * How long the adapter holds back further advertisements after this handler consumed one
-     * (broadcast-only devices). `null` keeps the tuning profile's value. Override it when one
-     * weighing arrives as several different advertisements shortly after each other.
-     */
-    open val broadcastStabilizeWindowMs: Long? get() = null
-
-    /**
      * Called for each advertisement seen for the target device (broadcast-only devices).
      * Default implementation ignores the advertisement.
      */

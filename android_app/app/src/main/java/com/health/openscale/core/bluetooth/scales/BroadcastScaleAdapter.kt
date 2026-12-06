@@ -52,7 +52,6 @@ class BroadcastScaleAdapter(
 ) : ModernScaleAdapter(context, settingsFacade, measurementFacade, userFacade, handler) {
 
     private val tuning: BleBroadcastTuning = profile.forBroadcast()
-    private val stabilizeWindowMs = handler.broadcastStabilizeWindowMs ?: tuning.stabilizeWindowMs
 
     private lateinit var central: BluetoothCentralManager
     private var broadcastAttached = false
@@ -99,7 +98,7 @@ class BroadcastScaleAdapter(
             ensureAttached(peripheral.address)
 
             // Optional stabilization: avoid forwarding bursts too quickly
-            if (t - lastForwardAtMs < stabilizeWindowMs) {
+            if (t - lastForwardAtMs < tuning.stabilizeWindowMs) {
                 LogManager.w(TAG, "Skipping forwarding to handler (stabilize window) from ${peripheral.address}")
                 return
             }
