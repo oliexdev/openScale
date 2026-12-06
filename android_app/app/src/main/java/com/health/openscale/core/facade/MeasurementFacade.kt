@@ -360,7 +360,10 @@ class MeasurementFacade @Inject constructor(
         value: Float,
         userEvaluationContext: UserEvaluationContext,
         measurement: MeasurementWithValues,
-    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement)
+        weightKg: Float? = weightKgOf(measurement),
+    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement, weightKg)
+
+    fun weightKgOf(measurement: MeasurementWithValues) = MeasurementEvaluationUseCases.weightKgOf(measurement)
 
     fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
         evaluationUseCases.plausibleRangeFor(type, measurement)

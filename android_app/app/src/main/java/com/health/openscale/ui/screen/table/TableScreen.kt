@@ -160,7 +160,7 @@ data class TableRowDataInternal(
     val measurementId: Int,
     val timestamp: Long,
     val formattedTimestamp: String,
-    val values: Map<Int, TableCellData?>,
+    val item: AggregatedMeasurement,
     val isAggregated: Boolean = false,
     val periodStartMillis: Long? = null,
     val periodEndMillis: Long? = null,
@@ -465,6 +465,111 @@ fun TableScreen(
         }
 
     // ── Table data ────────────────────────────────────────────────────────────
+    // Cells are built per visible row only; nothing outside the row reads them.
+    fun cellsFor(aggItem: AggregatedMeasurement): Map<Int, TableCellData?> {
+        val enrichedItem   = aggItem.enriched
+        val isAggregated   = effectiveAggregationLevel != AggregationLevel.NONE
+        val periodRawCount = aggItem.aggregatedFromCount
+        val weightKg       = sharedViewModel.weightKgOf(enrichedItem.measurementWithValues)
+
+        val valuesByTypeId = enrichedItem.valuesWithTrend.associateBy { it.currentValue.type.id }
+
+        val cellValues: Map<Int, TableCellData?> = displayedTypes.associate { colType ->
+            val typeId         = colType.id
+            val valueWithTrend = valuesByTypeId[typeId]
+
+            if (colType.inputType == InputFieldType.SOURCE) {
+                val label = if (isAggregated) null
+                    else sharedViewModel.sourceLabel(enrichedItem.measurementWithValues.measurement.source)
+                typeId to TableCellData(typeId = typeId, displayValue = label ?: "-", unitType = colType.unit)
+            } else if (valueWithTrend != null) {
+                val originalMeasurementValue = valueWithTrend.currentValue.value
+                val actualType               = valueWithTrend.currentValue.type
+
+                val displayValueStr: String = when (actualType.inputType) {
+                    InputFieldType.FLOAT -> originalMeasurementValue.floatValue
+                        ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
+                    InputFieldType.INT   -> originalMeasurementValue.intValue
+                        ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
+                    InputFieldType.TEXT  -> originalMeasurementValue.textValue ?: "-"
+                    InputFieldType.IMAGE -> "-"
+                    else                 -> originalMeasurementValue.textValue
+                        ?: originalMeasurementValue.floatValue?.toString()
+                        ?: originalMeasurementValue.intValue?.toString()
+                        ?: "-"
+                }
+
+                val numeric: Float? = when (actualType.inputType) {
+                    InputFieldType.FLOAT -> originalMeasurementValue.floatValue
+                    InputFieldType.INT   -> originalMeasurementValue.intValue?.toFloat()
+                    else                 -> null
+                }
+
+                val evalResult = userEvaluationContext?.let { ctx ->
+                    if (numeric != null)
+                        sharedViewModel.evaluateMeasurement(
+                            type                  = actualType,
+                            value                 = numeric,
+                            userEvaluationContext = ctx,
+                            measurement           = enrichedItem.measurementWithValues,
+                            weightKg              = weightKg,
+                        )
+                    else null
+                }
+
+                val noAgeBand = evalResult?.state == EvaluationState.UNDEFINED
+                val plausible = if (numeric == null || isAggregated) null
+                    else sharedViewModel.plausibleRangeFor(actualType, enrichedItem.measurementWithValues.measurement.source, weightKg)
+                val outOfPlausibleRange = numeric != null && plausible != null && numeric !in plausible
+                val flagMessage = when {
+                    outOfPlausibleRange -> context.getString(R.string.eval_out_of_plausible_range, plausible!!.format(actualType.unit))
+                    noAgeBand -> context.getString(R.string.eval_no_age_band)
+                    else -> null
+                }
+
+                val diffDisplayStr = valueWithTrend.difference?.let { diff ->
+                    LocaleUtils.formatValueForDisplay(
+                        value       = diff.toString(),
+                        unit        = actualType.unit,
+                        includeSign = (valueWithTrend.trend != Trend.NONE),
+                    )
+                }
+
+                val inherited = !isAggregated && originalMeasurementValue.inherited
+                typeId to TableCellData(
+                    typeId       = typeId,
+                    displayValue = displayValueStr,
+                    diffDisplay  = diffDisplayStr.takeUnless { inherited },
+                    trend        = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend,
+                    evalState    = evalResult?.state,
+                    flagged      = noAgeBand || outOfPlausibleRange,
+                    flagMessage  = flagMessage,
+                    unitType     = actualType.unit,
+                    rawCount     = periodRawCount,
+                    imageFile    = if (actualType.inputType == InputFieldType.IMAGE)
+                        sharedViewModel.imageFile(originalMeasurementValue.textValue) else null,
+                    imageType    = actualType,
+                    imageTypeName = actualType.getDisplayName(context).takeIf {
+                        actualType.inputType == InputFieldType.IMAGE && originalMeasurementValue.textValue != null
+                    },
+                    inherited    = inherited,
+                )
+            } else {
+                typeId to TableCellData(
+                    typeId       = typeId,
+                    displayValue = "-",
+                    diffDisplay  = null,
+                    trend        = Trend.NOT_APPLICABLE,
+                    evalState    = null,
+                    flagged      = false,
+                    unitType     = colType.unit,
+                    rawCount     = 1,
+                )
+            }
+        }
+        return cellValues
+    }
+
     val tableData: List<TableRowDataInternal> = remember(
         aggregatedItems,
         displayedTypes,
@@ -490,106 +595,11 @@ fun TableScreen(
                     "${dateFormatterDate.format(date)} (${dateFormatterDayOfWeek.format(date)})\n${dateFormatterTime.format(date)}"
                 }
 
-                val valuesByTypeId = enrichedItem.valuesWithTrend.associateBy { it.currentValue.type.id }
-
-                val cellValues: Map<Int, TableCellData?> = displayedTypes.associate { colType ->
-                    val typeId         = colType.id
-                    val valueWithTrend = valuesByTypeId[typeId]
-
-                    if (colType.inputType == InputFieldType.SOURCE) {
-                        val label = if (isAggregated) null
-                            else sharedViewModel.sourceLabel(enrichedItem.measurementWithValues.measurement.source)
-                        typeId to TableCellData(typeId = typeId, displayValue = label ?: "-", unitType = colType.unit)
-                    } else if (valueWithTrend != null) {
-                        val originalMeasurementValue = valueWithTrend.currentValue.value
-                        val actualType               = valueWithTrend.currentValue.type
-
-                        val displayValueStr: String = when (actualType.inputType) {
-                            InputFieldType.FLOAT -> originalMeasurementValue.floatValue
-                                ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
-                            InputFieldType.INT   -> originalMeasurementValue.intValue
-                                ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
-                            InputFieldType.TEXT  -> originalMeasurementValue.textValue ?: "-"
-                            InputFieldType.IMAGE -> "-"
-                            else                 -> originalMeasurementValue.textValue
-                                ?: originalMeasurementValue.floatValue?.toString()
-                                ?: originalMeasurementValue.intValue?.toString()
-                                ?: "-"
-                        }
-
-                        val numeric: Float? = when (actualType.inputType) {
-                            InputFieldType.FLOAT -> originalMeasurementValue.floatValue
-                            InputFieldType.INT   -> originalMeasurementValue.intValue?.toFloat()
-                            else                 -> null
-                        }
-
-                        val evalResult = userEvaluationContext?.let { ctx ->
-                            if (numeric != null)
-                                sharedViewModel.evaluateMeasurement(
-                                    type                  = actualType,
-                                    value                 = numeric,
-                                    userEvaluationContext = ctx,
-                                    measurement           = enrichedItem.measurementWithValues,
-                                )
-                            else null
-                        }
-
-                        val noAgeBand = evalResult?.state == EvaluationState.UNDEFINED
-                        val plausible = if (numeric == null || isAggregated) null
-                            else sharedViewModel.plausibleRangeFor(actualType, enrichedItem.measurementWithValues)
-                        val outOfPlausibleRange = numeric != null && plausible != null && numeric !in plausible
-                        val flagMessage = when {
-                            outOfPlausibleRange -> context.getString(R.string.eval_out_of_plausible_range, plausible!!.format(actualType.unit))
-                            noAgeBand -> context.getString(R.string.eval_no_age_band)
-                            else -> null
-                        }
-
-                        val diffDisplayStr = valueWithTrend.difference?.let { diff ->
-                            LocaleUtils.formatValueForDisplay(
-                                value       = diff.toString(),
-                                unit        = actualType.unit,
-                                includeSign = (valueWithTrend.trend != Trend.NONE),
-                            )
-                        }
-
-                        val inherited = !isAggregated && originalMeasurementValue.inherited
-                        typeId to TableCellData(
-                            typeId       = typeId,
-                            displayValue = displayValueStr,
-                            diffDisplay  = diffDisplayStr.takeUnless { inherited },
-                            trend        = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend,
-                            evalState    = evalResult?.state,
-                            flagged      = noAgeBand || outOfPlausibleRange,
-                            flagMessage  = flagMessage,
-                            unitType     = actualType.unit,
-                            rawCount     = periodRawCount,
-                            imageFile    = if (actualType.inputType == InputFieldType.IMAGE)
-                                sharedViewModel.imageFile(originalMeasurementValue.textValue) else null,
-                            imageType    = actualType,
-                            imageTypeName = actualType.getDisplayName(context).takeIf {
-                                actualType.inputType == InputFieldType.IMAGE && originalMeasurementValue.textValue != null
-                            },
-                            inherited    = inherited,
-                        )
-                    } else {
-                        typeId to TableCellData(
-                            typeId       = typeId,
-                            displayValue = "-",
-                            diffDisplay  = null,
-                            trend        = Trend.NOT_APPLICABLE,
-                            evalState    = null,
-                            flagged      = false,
-                            unitType     = colType.unit,
-                            rawCount     = 1,
-                        )
-                    }
-                }
-
                 TableRowDataInternal(
                     measurementId      = enrichedItem.measurementWithValues.measurement.id,
                     timestamp          = ts,
                     formattedTimestamp = formattedTs,
-                    values             = cellValues,
+                    item               = aggItem,
                     isAggregated       = isAggregated,
                     periodStartMillis  = periodStart,
                     periodEndMillis    = periodEnd,
@@ -925,6 +935,7 @@ fun TableScreen(
                     items(tableData, key = { "${it.measurementId}_${it.timestamp}" }) { rowData ->
                         val key         = rowKey(rowData)
                         val isSelected  = selectedKeys.contains(key)
+                        val cells       = remember(rowData, displayedTypes, userEvaluationContext) { cellsFor(rowData.item) }
                         val isHighlighted = !rowData.isAggregated && rowData.measurementId == highlightedItemId
 
                         Row(
@@ -988,7 +999,7 @@ fun TableScreen(
                                     .fillMaxHeight(),
                             ) {
                                 displayedTypes.forEach { colType ->
-                                    val cellData = rowData.values[colType.id]
+                                    val cellData = cells[colType.id]
                                     val width    = columnWidth(colType)
                                     TableDataCellInternal(
                                         cellData     = cellData,

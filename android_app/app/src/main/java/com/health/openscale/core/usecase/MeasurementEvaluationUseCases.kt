@@ -120,6 +120,7 @@ class MeasurementEvaluationUseCases @Inject constructor(
         value: Float,
         userEvaluationContext: UserEvaluationContext,
         measurement: MeasurementWithValues,
+        weightKg: Float? = weightKgOf(measurement),
     ): MeasurementEvaluationResult? {
         if (!value.isFinite()) return null
         val source = measurement.measurement.source
@@ -128,7 +129,6 @@ class MeasurementEvaluationUseCases @Inject constructor(
 
         val undefined = MeasurementEvaluationResult(value, Float.NaN, Float.NaN, EvaluationState.UNDEFINED)
         val ageYears = CalculationUtils.ageOn(measurement.measurement.timestamp, userEvaluationContext.birthDateMillis)
-        val weightKg = weightKgOf(measurement)
 
         val limits = when (evaluation) {
             is Evaluation.Bands -> evaluation.bandFor(ageYears, userEvaluationContext.gender)?.let { it.low..it.high }

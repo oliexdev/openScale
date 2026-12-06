@@ -958,7 +958,10 @@ class SharedViewModel @Inject constructor(
         value: Float,
         userEvaluationContext: UserEvaluationContext,
         measurement: MeasurementWithValues,
-    ) = measurementFacade.evaluate(type, value, userEvaluationContext, measurement)
+        weightKg: Float? = measurementFacade.weightKgOf(measurement),
+    ) = measurementFacade.evaluate(type, value, userEvaluationContext, measurement, weightKg)
+
+    fun weightKgOf(measurement: MeasurementWithValues) = measurementFacade.weightKgOf(measurement)
 
     fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
         measurementFacade.plausibleRangeFor(type, measurement)
