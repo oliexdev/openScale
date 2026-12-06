@@ -52,33 +52,35 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
 
     companion object {
         private const val IMPEDANCE_TIMEOUT_MS = 8000L
+        private val SUPPORT = DeviceSupport(
+            id = "salente.slimfit",
+            displayName = "Salente SlimFit",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            implemented = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            linkMode = LinkMode.BROADCAST_ONLY,
+        )
     }
 
 
     private var hasPublished = false
     private var stableSince: Long? = null
 
+    override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase().trim()
-        if (name == "F7A") {
-            // This handler supports the device. Return a description.
-            return DeviceSupport(
-                displayName = "Salente SlimFit",
-                capabilities = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION
-                ),
-                implemented = setOf(
-                    DeviceCapability.LIVE_WEIGHT_STREAM,
-                    DeviceCapability.BODY_COMPOSITION
-                ),
-                linkMode = LinkMode.BROADCAST_ONLY
-            )
-        }
-
         // This handler does not support the device.
-        return null
+        if (name != "F7A")
+            return null
+
+
+        return SUPPORT
 
     }
 
