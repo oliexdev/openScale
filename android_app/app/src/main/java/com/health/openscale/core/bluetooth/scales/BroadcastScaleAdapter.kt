@@ -172,7 +172,8 @@ class BroadcastScaleAdapter(
             delay(tuning.maxScanMs.milliseconds)
             if (!isScanning) return@launch
             LogManager.w(TAG, "Broadcast scan timed out for $address")
-            stopScanInternal()
+            // This job is the timeout itself: cancelling it here would end the retry below.
+            stopScanInternal(cancelTimeout = false)
 
             attempt++
             if (attempt <= tuning.common.maxRetries) {
@@ -188,8 +189,8 @@ class BroadcastScaleAdapter(
         }
     }
 
-    private fun stopScanInternal() {
-        scanTimeoutJob?.cancel(); scanTimeoutJob = null
+    private fun stopScanInternal(cancelTimeout: Boolean = true) {
+        if (cancelTimeout) { scanTimeoutJob?.cancel(); scanTimeoutJob = null }
         runCatching { if (::central.isInitialized) central.stopScan() }
         isScanning = false
         lastDisconnectAtMs = now()
