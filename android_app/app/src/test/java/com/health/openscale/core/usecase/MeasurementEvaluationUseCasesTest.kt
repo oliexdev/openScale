@@ -25,6 +25,8 @@ import com.health.openscale.core.bluetooth.scales.ScaleDeviceHandler
 import com.health.openscale.core.data.Evaluation
 import com.health.openscale.core.data.EvaluationChoice
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.EvaluationReferenceTables
+import com.health.openscale.core.data.EvaluationSubject
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
@@ -124,8 +126,27 @@ class MeasurementEvaluationUseCasesTest {
         assertThat(eval(fat, 17f, person(GenderType.MALE, 25))!!.state).isEqualTo(EvaluationState.NORMAL)
         assertThat(eval(fat, 17f, person(GenderType.FEMALE, 25))!!.state).isEqualTo(EvaluationState.LOW)
         val whr = type(MeasurementType.WHR)
-        assertThat(eval(whr, 0.85f, person(GenderType.MALE, 40))!!.state).isEqualTo(EvaluationState.NORMAL)
-        assertThat(eval(whr, 0.85f, person(GenderType.FEMALE, 40))!!.state).isEqualTo(EvaluationState.HIGH)
+        assertThat(eval(whr, 0.87f, person(GenderType.MALE, 40))!!.state).isEqualTo(EvaluationState.NORMAL)
+        assertThat(eval(whr, 0.87f, person(GenderType.FEMALE, 40))!!.state).isEqualTo(EvaluationState.HIGH)
+    }
+
+    @Test
+    fun `Gallagher equations reproduce the paper's tables 4 and 5`() {
+        fun range(f: Evaluation.Formula, g: GenderType, age: Int) = f.range(EvaluationSubject(age, g, 170f))!!
+        // (age, women low..high, men low..high) at BMI 18.5..25 as printed; the printed equation gives
+        // up to 0.53 more than its own table (women 50 y: 34.53 vs 34), hence the tolerance
+        val table4 = listOf(Triple(30, 21f to 33f, 8f to 20f), Triple(50, 23f to 34f, 11f to 22f), Triple(70, 24f to 36f, 13f to 25f))
+        val table5 = listOf(Triple(30, 25f to 35f, 13f to 23f), Triple(50, 25f to 35f, 13f to 24f), Triple(70, 25f to 36f, 14f to 24f))
+        listOf(EvaluationReferenceTables.bodyFat to table4, EvaluationReferenceTables.bodyFatAsian to table5).forEach { (f, table) ->
+            table.forEach { (age, women, men) ->
+                listOf(GenderType.FEMALE to women, GenderType.MALE to men).forEach { (g, expected) ->
+                    val r = range(f, g, age)
+                    assertThat(r.start).isWithin(0.6f).of(expected.first)
+                    assertThat(r.endInclusive).isWithin(0.6f).of(expected.second)
+                }
+            }
+        }
+        assertThat(EvaluationReferenceTables.bodyFat.range(EvaluationSubject(17, GenderType.MALE, 170f))).isNull()
     }
 
     @Test
@@ -167,12 +188,12 @@ class MeasurementEvaluationUseCasesTest {
     fun `fat stored in kg is compared as a percentage of the measured weight`() {
         val weight = type(MeasurementType.WEIGHT)
         val fatKg = type(MeasurementType.BODY_FAT, UnitType.KG)
-        // 13.5 kg of 90 kg = 15 % → normal for a 30-year-old man (14..19 %)
+        // 13.5 kg of 90 kg = 15 % → normal for a 30-year-old man (Gallagher: 8.24..19.61 %)
         val m = measurement(MeasurementSource.Manual, weight to 90f, fatKg to 13.5f)
         val r = useCases.evaluate(fatKg, 13.5f, person(), m)!!
         assertThat(r.state).isEqualTo(EvaluationState.NORMAL)
-        assertThat(r.lowLimit).isWithin(0.01f).of(12.6f)   // 14 % of 90 kg
-        assertThat(r.highLimit).isWithin(0.01f).of(17.1f)  // 19 % of 90 kg
+        assertThat(r.lowLimit).isWithin(0.01f).of(7.42f)   // 8.24 % of 90 kg
+        assertThat(r.highLimit).isWithin(0.01f).of(17.65f) // 19.61 % of 90 kg
     }
 
     @Test

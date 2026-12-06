@@ -225,21 +225,21 @@ data class MeasurementType(
         /** Body mass index — dimensionless; derived by the app, a value a handler sets is dropped. */
         val BMI: Key<Float> = builtinFloat("bmi", R.string.measurement_type_bmi, NONE_UNIT, 0xFFFFCA28, MeasurementTypeIcon.IC_BMI, derived = true, pinned = true, evaluation = EvaluationReferenceTables.bmi, evaluationOptions = EvaluationReferenceTables.bmiOptions)
         /** Body fat — raw values arrive as [Percent] of body weight. */
-        val BODY_FAT: Key<Percent> = builtinFloat("body_fat", R.string.measurement_type_body_fat, COMPOSITION_UNITS, 0xFFEF5350, MeasurementTypeIcon.IC_BODY_FAT, pinned = true, validRange = validRange(1f..75f), evaluation = EvaluationReferenceTables.bodyFat)
+        val BODY_FAT: Key<Percent> = builtinFloat("body_fat", R.string.measurement_type_body_fat, COMPOSITION_UNITS, 0xFFEF5350, MeasurementTypeIcon.IC_BODY_FAT, pinned = true, validRange = validRange(1f..75f), evaluation = EvaluationReferenceTables.bodyFat, evaluationOptions = EvaluationReferenceTables.bodyFatOptions)
         /** Body water — raw values arrive as [Percent] of body weight. */
-        val WATER: Key<Percent> = builtinFloat("water", R.string.measurement_type_water, COMPOSITION_UNITS, 0xFF29B6F6, MeasurementTypeIcon.IC_WATER, pinned = true, validRange = validRange(20f..85f), evaluation = EvaluationReferenceTables.water)
+        val WATER: Key<Percent> = builtinFloat("water", R.string.measurement_type_water, COMPOSITION_UNITS, 0xFF29B6F6, MeasurementTypeIcon.IC_WATER, pinned = true, validRange = validRange(20f..85f), evaluation = EvaluationReferenceTables.water, evaluationOptions = EvaluationReferenceTables.waterOptions)
         /** Muscle mass — raw values arrive as [Percent] of body weight. */
         val MUSCLE: Key<Percent> = builtinFloat("muscle", R.string.measurement_type_muscle, COMPOSITION_UNITS, 0xFF66BB6A, MeasurementTypeIcon.IC_MUSCLE, pinned = true, validRange = validRange(5f..90f), evaluation = EvaluationReferenceTables.muscle)
         /** Lean body mass — raw values arrive as [Kg]. */
-        val LBM: Key<Kg> = builtinFloat("lbm", R.string.measurement_type_lbm, WEIGHT_UNITS, 0xFF4DBAC0, MeasurementTypeIcon.IC_LBM, evaluation = EvaluationReferenceTables.lbm)
+        val LBM: Key<Kg> = builtinFloat("lbm", R.string.measurement_type_lbm, WEIGHT_UNITS, 0xFF4DBAC0, MeasurementTypeIcon.IC_LBM, evaluation = EvaluationReferenceTables.lbm, evaluationOptions = EvaluationReferenceTables.lbmOptions)
         /** Bone mass — raw values arrive as [Kg]. */
         val BONE: Key<Kg> = builtinFloat("bone", R.string.measurement_type_bone, listOf(UnitType.KG, UnitType.LB), 0xFFBDBDBD, MeasurementTypeIcon.IC_BONE)
         /** Waist circumference — raw values arrive as [Cm]. */
-        val WAIST: Key<Cm> = builtinFloat("waist", R.string.measurement_type_waist, LENGTH_UNITS, 0xFF78909C, MeasurementTypeIcon.IC_WAIST, evaluation = EvaluationReferenceTables.waist)
+        val WAIST: Key<Cm> = builtinFloat("waist", R.string.measurement_type_waist, LENGTH_UNITS, 0xFF78909C, MeasurementTypeIcon.IC_WAIST, evaluation = EvaluationReferenceTables.waist, evaluationOptions = EvaluationReferenceTables.waistOptions)
         /** Waist-to-hip ratio — dimensionless, derived by the app. */
         val WHR: Key<Float> = builtinFloat("whr", R.string.measurement_type_whr, NONE_UNIT, 0xFFFFA726, MeasurementTypeIcon.IC_WHR, derived = true, evaluation = EvaluationReferenceTables.whr)
         /** Waist-to-height ratio — dimensionless, derived by the app. */
-        val WHTR: Key<Float> = builtinFloat("whtr", R.string.measurement_type_whtr, NONE_UNIT, 0xFFFF7043, MeasurementTypeIcon.IC_WHTR, derived = true, evaluation = EvaluationReferenceTables.whtr)
+        val WHTR: Key<Float> = builtinFloat("whtr", R.string.measurement_type_whtr, NONE_UNIT, 0xFFFF7043, MeasurementTypeIcon.IC_WHTR, derived = true, evaluation = EvaluationReferenceTables.whtr, evaluationOptions = EvaluationReferenceTables.whtrOptions)
         /** Hip circumference — raw values arrive as [Cm]. */
         val HIPS: Key<Cm> = builtinFloat("hips", R.string.measurement_type_hips, LENGTH_UNITS, 0xFF5C6BC0, MeasurementTypeIcon.IC_HIPS)
         /** Visceral fat rating — dimensionless vendor scale (typically 1..59). */
@@ -259,7 +259,7 @@ data class MeasurementType(
         /** Caliper skinfold site 3 — raw values arrive as [Cm]. */
         val CALIPER_3: Key<Cm> = builtinFloat("caliper_3", R.string.measurement_type_caliper3, LENGTH_UNITS, 0xFFFFCC80, MeasurementTypeIcon.IC_CALIPER3)
         /** Caliper body fat — **%**, derived by the app from the three sites. */
-        val CALIPER: Key<Percent> = builtinFloat("caliper", R.string.measurement_type_fat_caliper, listOf(UnitType.PERCENT), 0xFFFB8C00, MeasurementTypeIcon.IC_FAT_CALIPER, derived = true, validRange = ValidRange.PERCENT)
+        val CALIPER: Key<Percent> = builtinFloat("caliper", R.string.measurement_type_fat_caliper, listOf(UnitType.PERCENT), 0xFFFB8C00, MeasurementTypeIcon.IC_FAT_CALIPER, derived = true, validRange = ValidRange.PERCENT, evaluation = EvaluationReferenceTables.bodyFat, evaluationOptions = EvaluationReferenceTables.bodyFatOptions)
         /** Basal metabolic rate in [Kcal] per day — derived by the app with the formula chosen in settings; a value a handler sets is dropped. */
         val BMR: Key<Kcal> = builtinFloat("bmr", R.string.measurement_type_bmr, listOf(UnitType.KCAL), 0xFFAB47BC, MeasurementTypeIcon.IC_BMR, derived = true)
         /** Total daily energy expenditure — **kcal/day**, derived by the app. */
