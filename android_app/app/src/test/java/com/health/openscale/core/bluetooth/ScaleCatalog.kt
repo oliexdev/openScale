@@ -284,6 +284,7 @@ object ScaleCatalog {
         device("EEBBL") claimedBy EEBBLHandler::class.java,
         device("FITTRACK Dara") claimedBy FitTrackDaraHandler::class.java,
         device("SSW532", SERVICE_FFB0) claimedBy DrTrustSSW532Handler::class.java,
+        device("SSW526", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("MY_SCALE", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("Aero I", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("MY_SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
