@@ -289,6 +289,14 @@ object ScaleCatalog {
         device("MY_SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
         device("SACOMA SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
         device("swan", SERVICE_FFB0) claimedBy MGBHandler::class.java,
+        // A "SWAN" without the service in its advertisement is still matched by name alone.
+        device("swan") claimedBy MGBHandler::class.java,
+        // The deci-kg streaming variant, told apart by its manufacturer signature (see MGBHandlerTest).
+        advertisement(
+            name = "SWAN",
+            services = listOf(SERVICE_FFB0),
+            manufacturerData = listOf(MGBHandler.SWAN_DECI_KG_COMPANY_ID to hex("12 a2 91 ec b3 03")),
+        ) claimedBy MGBHandler::class.java,
         device("0203B1234") claimedBy MedisanaBs44xHandler::class.java,
         device("0131971234") claimedBy MedisanaBs44xHandler::class.java,
         device("BS44x", uuid16(0x78B2)) claimedBy MedisanaBs44xHandler::class.java,
