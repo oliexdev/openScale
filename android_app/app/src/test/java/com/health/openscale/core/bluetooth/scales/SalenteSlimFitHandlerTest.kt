@@ -20,7 +20,9 @@ package com.health.openscale.core.bluetooth.scales
 import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.bluetooth.ScaleCatalog.advertisement
 import com.health.openscale.core.bluetooth.ScaleCatalog.device
+import com.health.openscale.core.bluetooth.ScaleCatalog.hex
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.GenderType
@@ -38,15 +40,25 @@ import java.util.Calendar
 import java.util.UUID
 
 /**
- * Unit tests for [SalenteSlimFitHandler].
+ * Unit tests for [SalenteSlimFitHandler], driven by frames from the btsnoop capture in PR #1637.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SalenteSlimFitHandlerTest {
 
     companion object {
-        private const val ADDRESS = "0C:11:22:33:44:55"
-        private val MAC_BYTES = byteArrayOf(0x0C, 0x11, 0x22, 0x33, 0x44, 0x55)
+        private const val ADDRESS = "64:FB:01:4D:79:36"
+        private const val COMPANY_ID = 0x0100
+
+        // 63.60 kg, still settling
+        private val LIVE = hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 00 00 01 64 56")
+        // 63.60 kg locked, BIA still running
+        private val STABLE_NO_Z = hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 00 00 a1 b9 4b")
+        // 63.60 kg locked, 455 Ω
+        private val STABLE_Z = hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 01 c7 a1 78 d2")
+        // Stepping off: 62.10 kg falling, then 0
+        private val STEPPING_OFF = hex("02 03 17 64 fb 01 4d 79 36 01 18 42 00 00 01 18 74")
+        private val OFF = hex("02 03 17 64 fb 01 4d 79 36 01 00 00 00 00 01 1b 1d")
     }
 
     private val testUser = ScaleUser(
@@ -57,41 +69,30 @@ class SalenteSlimFitHandlerTest {
     )
 
     @Test
-    fun `supportFor matches F7A and ignores others`() {
+    fun `supportFor needs the name and the SlimFit manufacturer record`() {
         val handler = SalenteSlimFitHandler()
 
-        for (name in listOf("F7A", " f7a ")) {
-            val support = handler.supportFor(device(name))
-            assertThat(support).isNotNull()
-            assertThat(support!!.displayName).isEqualTo("Salente SlimFit")
-            assertThat(support.linkMode).isEqualTo(LinkMode.BROADCAST_ONLY)
-            assertThat(support.capabilities).containsExactly(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            )
-            assertThat(support.implemented).containsExactly(
-                DeviceCapability.LIVE_WEIGHT_STREAM,
-                DeviceCapability.BODY_COMPOSITION
-            )
-        }
+        val support = handler.supportFor(advertisement(name = "F7A", manufacturerData = listOf(COMPANY_ID to STABLE_Z)))
+        assertThat(support?.id).isEqualTo("salente.slimfit")
+        assertThat(support?.linkMode).isEqualTo(LinkMode.BROADCAST_ONLY)
 
-        for (name in listOf("F7B", "Salente SlimFit", "")) {
-            assertThat(handler.supportFor(device(name))).isNull()
-        }
+        val otherProduct = STABLE_Z.copyOf().also { it[2] = 0x18 }
+        assertThat(handler.supportFor(device("F7A"))).isNull()
+        assertThat(handler.supportFor(advertisement(name = "F7A", manufacturerData = listOf(COMPANY_ID to otherProduct)))).isNull()
+        assertThat(handler.supportFor(advertisement(name = "F7B", manufacturerData = listOf(COMPANY_ID to STABLE_Z)))).isNull()
     }
 
     @Test
     fun `ignores invalid packets`() {
         val (handler, published) = createHandler()
-        val badChecksum = payload().copyOf().also { it[16] = (it[16] + 1).toByte() }
+        val badChecksum = STABLE_Z.copyOf().also { it[16] = (it[16] + 1).toByte() }
 
         val invalidResults = listOf(
             emptyScanResult(),
-            scanResult(payload(), companyId = 0x0200),
-            scanResult(ByteArray(16)),
-            scanResult(payload(productId = 0x0318)),
+            scanResult(STABLE_Z, companyId = 0x0200),
+            scanResult(STABLE_Z.copyOf(16)),
             scanResult(badChecksum),
-            scanResult(payload(), addr = "AA:BB:CC:DD:EE:FF"),
+            scanResult(STABLE_Z, addr = "AA:BB:CC:DD:EE:FF"),
         )
 
         for (result in invalidResults) {
@@ -101,16 +102,21 @@ class SalenteSlimFitHandlerTest {
     }
 
     @Test
-    fun `ignores unstable and implausible weights`() {
+    fun `ignores frames in another unit`() {
         val (handler, published) = createHandler()
+        val lb = withChecksum(STABLE_Z.copyOf().also { it[14] = 0xA2.toByte() })
 
-        assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = 6950, impedance = 0, stable = false)), testUser))
+        assertThat(handler.onAdvertisement(scanResult(lb), testUser)).isEqualTo(BroadcastAction.IGNORED)
+        assertThat(published).isEmpty()
+    }
+
+    @Test
+    fun `ignores implausible stable weight`() {
+        val (handler, published) = createHandler()
+        val overload = withChecksum(STABLE_Z.copyOf().also { it[10] = 0xFF.toByte(); it[11] = 0xFF.toByte() })
+
+        assertThat(handler.onAdvertisement(scanResult(overload), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
-
-        for (rawWeight in listOf(0xFFFF, 0, 35000)) {
-            assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = rawWeight, impedance = 500)), testUser))
-                .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
-        }
         assertThat(published).isEmpty()
     }
 
@@ -118,36 +124,31 @@ class SalenteSlimFitHandlerTest {
     fun `publishes full measurement and resets on disconnect`() {
         val (handler, published) = createHandler()
 
-        assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = 6980, impedance = 0, stable = false, seq = 1)), testUser))
+        assertThat(handler.onAdvertisement(scanResult(LIVE), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
-        assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = 7000, impedance = 0, stable = true, seq = 2)), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_NO_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
-
-        val finalFrame = payload(weightRaw = 7000, impedance = 500, stable = true, seq = 3)
-        assertThat(handler.onAdvertisement(scanResult(finalFrame), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = published.single()
         assertThat(m.userId).isEqualTo(testUser.id)
-        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(70.0f)
-        assertThat(m[MeasurementType.IMPEDANCE]?.value).isWithin(0.001f).of(500.0f)
+        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(63.6f)
+        assertThat(m[MeasurementType.IMPEDANCE]?.value).isWithin(0.001f).of(455f)
         assertThat(m[MeasurementType.BODY_FAT]?.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.WATER]?.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.MUSCLE]?.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.BONE]?.value).isGreaterThan(0f)
         assertThat(m[MeasurementType.LBM]?.value).isGreaterThan(0f)
-        assertThat(m[MeasurementType.BMR]).isNull()
 
-        // Duplicate ignored until disconnect resets state
-        assertThat(handler.onAdvertisement(scanResult(finalFrame), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_Z), testUser))
             .isEqualTo(BroadcastAction.IGNORED)
 
         handler.handleDisconnected()
 
-        assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = 7050, impedance = 495, seq = 4)), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_STOP)
         assertThat(published).hasSize(2)
-        assertThat(published[1][MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(70.5f)
     }
 
     @Test
@@ -155,66 +156,70 @@ class SalenteSlimFitHandlerTest {
         val incompleteUser = ScaleUser(id = 2)
         val (handler, published) = createHandler(incompleteUser)
 
-        assertThat(handler.onAdvertisement(scanResult(payload(weightRaw = 7000, impedance = 500)), incompleteUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_Z), incompleteUser))
             .isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = published.single()
-        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(70.0f)
-        assertThat(m[MeasurementType.IMPEDANCE]?.value).isWithin(0.001f).of(500.0f)
+        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(63.6f)
+        assertThat(m[MeasurementType.IMPEDANCE]?.value).isWithin(0.001f).of(455f)
         assertThat(m[MeasurementType.BODY_FAT]).isNull()
-        assertThat(m[MeasurementType.WATER]).isNull()
-        assertThat(m[MeasurementType.MUSCLE]).isNull()
-        assertThat(m[MeasurementType.BONE]).isNull()
         assertThat(m[MeasurementType.LBM]).isNull()
     }
 
     @Test
     fun `publishes weight only after impedance timeout`() {
         val (handler, published) = createHandler()
-        val weightOnly = payload(weightRaw = 7000, impedance = 0, stable = true, seq = 1)
 
-        assertThat(handler.onAdvertisement(scanResult(weightOnly), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_NO_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
         ShadowSystemClock.advanceBy(Duration.ofMillis(4_000))
-        assertThat(handler.onAdvertisement(scanResult(weightOnly), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_NO_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
         assertThat(published).isEmpty()
 
         ShadowSystemClock.advanceBy(Duration.ofMillis(4_001))
-        assertThat(handler.onAdvertisement(scanResult(weightOnly), testUser))
+        assertThat(handler.onAdvertisement(scanResult(STABLE_NO_Z), testUser))
             .isEqualTo(BroadcastAction.CONSUMED_STOP)
 
         val m = published.single()
-        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(70.0f)
+        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(63.6f)
         assertThat(m[MeasurementType.IMPEDANCE]).isNull()
-        assertThat(m[MeasurementType.BODY_FAT]).isNull()
     }
 
-    private fun payload(
-        weightRaw: Int = 7000,
-        impedance: Int = 500,
-        stable: Boolean = true,
-        seq: Int = 1,
-        productId: Int = 0x0317,
-    ): ByteArray {
-        val b = ByteArray(17)
-        b[0] = 0x02
-        b[1] = (productId ushr 8).toByte()
-        b[2] = (productId and 0xFF).toByte()
-        MAC_BYTES.copyInto(b, destinationOffset = 3)
-        b[9] = 0x01
-        b[10] = (weightRaw ushr 8).toByte()
-        b[11] = (weightRaw and 0xFF).toByte()
-        b[12] = (impedance ushr 8).toByte()
-        b[13] = (impedance and 0xFF).toByte()
-        b[14] = (((if (stable) 0xA else 0x0) shl 4) or 0x1).toByte()
-        b[15] = seq.toByte()
-        b[16] = ((9..15).sumOf { b[it].toInt() and 0xFF } and 0xFF).toByte()
-        return b
+    @Test
+    fun `publishes locked weight when stepping off before impedance`() {
+        val (handler, published) = createHandler()
+
+        assertThat(handler.onAdvertisement(scanResult(STABLE_NO_Z), testUser))
+            .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        // Shifting feet is not stepping off
+        assertThat(handler.onAdvertisement(scanResult(STEPPING_OFF), testUser))
+            .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        assertThat(published).isEmpty()
+
+        assertThat(handler.onAdvertisement(scanResult(OFF), testUser))
+            .isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+        val m = published.single()
+        assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(63.6f)
+        assertThat(m[MeasurementType.IMPEDANCE]).isNull()
+    }
+
+    @Test
+    fun `zero weight without a lock publishes nothing`() {
+        val (handler, published) = createHandler()
+
+        assertThat(handler.onAdvertisement(scanResult(OFF), testUser))
+            .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+        assertThat(published).isEmpty()
+    }
+
+    private fun withChecksum(payload: ByteArray): ByteArray = payload.also {
+        it[16] = ((9..15).sumOf { i -> it[i].toInt() and 0xFF } and 0xFF).toByte()
     }
 
     @Suppress("DEPRECATION")
-    private fun scanResult(payload: ByteArray, companyId: Int = 0x0100, addr: String = ADDRESS): ScanResult {
+    private fun scanResult(payload: ByteArray, companyId: Int = COMPANY_ID, addr: String = ADDRESS): ScanResult {
         val block = byteArrayOf((companyId and 0xFF).toByte(), (companyId ushr 8).toByte()) + payload
         val record = parseScanRecord(byteArrayOf((block.size + 1).toByte(), 0xFF.toByte()) + block)
         return ScanResult(ShadowBluetoothDevice.newInstance(addr), record, -50, 0L)

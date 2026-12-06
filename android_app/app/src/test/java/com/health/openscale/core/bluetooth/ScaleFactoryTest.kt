@@ -145,7 +145,6 @@ class ScaleFactoryTest {
             "yunchen",
             "vscale",
             "10376BAA",
-            "F7A",
         )
 
         for (name in unambiguous) {

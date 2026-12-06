@@ -45,12 +45,17 @@ import java.util.Date
  * - `[15]`     rolling sequence counter
  * - `[16]`     additive checksum: `sum(payload[9..15]) & 0xFF`
  *
- * Weight locks (`0xA`) ~2 s before impedance arrives; falls back to weight-only after
- * [IMPEDANCE_TIMEOUT_MS]. Body composition is derived via [StandardImpedanceLib].
+ * Weight locks (`0xA`) ~2 s before impedance arrives. Without electrode contact the locked weight
+ * is published on its own after [IMPEDANCE_TIMEOUT_MS], or as soon as the user steps off.
+ * Body composition is derived via [StandardImpedanceLib].
  */
 class SalenteSlimFitHandler : ScaleDeviceHandler() {
 
     companion object {
+        private const val ADVERTISED_NAME = "F7A"
+        private const val COMPANY_ID = 0x0100
+        private const val PAYLOAD_SIZE = 17
+        private const val UNIT_KG = 0x1
         private const val IMPEDANCE_TIMEOUT_MS = 8000L
         private val SUPPORT = DeviceSupport(
             id = "salente.slimfit",
@@ -65,60 +70,36 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             ),
             linkMode = LinkMode.BROADCAST_ONLY,
         )
-    }
 
+        private fun isSlimFitPayload(payload: ByteArray?): Boolean =
+            payload != null && payload.size == PAYLOAD_SIZE &&
+                payload[1] == 0x03.toByte() && payload[2] == 0x17.toByte()
+    }
 
     private var hasPublished = false
     private var stableSince: Long? = null
+    private var lockedWeight: Float? = null
 
     override val models = listOf(SUPPORT)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        val name = device.name.uppercase().trim()
-        // This handler does not support the device.
-        if (name != "F7A")
-            return null
-
-
+        if (!device.name.trim().equals(ADVERTISED_NAME, ignoreCase = true)) return null
+        if (!isSlimFitPayload(device.manufacturerData?.get(COMPANY_ID))) return null
         return SUPPORT
-
     }
-
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {
         if (hasPublished) {
             logD("Already published")
             return BroadcastAction.IGNORED
         }
-        val manufacturerSpecificData = result.scanRecord?.manufacturerSpecificData
-        if (manufacturerSpecificData == null) {
-            logD("No manufacturer specific data present")
-            return BroadcastAction.IGNORED
-        }
-        // Scale reports 0x0100 as company ID
-        val payload = manufacturerSpecificData.get(0x0100)
+        val payload = result.scanRecord?.manufacturerSpecificData?.get(COMPANY_ID)
+            ?.takeIf { isSlimFitPayload(it) }
         if (payload == null) {
-            logD("No payload under company ID 0x0100")
+            logD("No SlimFit payload under company ID 0x0100")
             return BroadcastAction.IGNORED
         }
 
-        // All observable packets have 17 bytes
-        if (payload.size != 17) {
-            logD("Wrong packet size (expected: 17, got: ${payload.size})")
-            return BroadcastAction.IGNORED
-        }
-
-        //Product ID
-        if (payload[1] != 0x03.toByte() || payload[2] != 0x17.toByte()) {
-            logD(
-                "Wrong product id (expected: 0x03 0x17, got: 0x%02X 0x%02X)"
-                    .format(payload[1].toInt() and 0xFF, payload[2].toInt() and 0xFF)
-            )
-            return BroadcastAction.IGNORED
-        }
-
-
-        //Checksum & packet validation
         var sum = 0
         for (i in 9..15) {
             sum = (sum + (payload[i].toInt() and 0xFF)) and 0xFF
@@ -136,73 +117,82 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             return BroadcastAction.IGNORED
         }
 
+        // Only kg frames are verified; other units could be misread as kg.
+        val unit = payload[14].toInt() and 0x0F
+        if (unit != UNIT_KG) {
+            logW("Unsupported unit $unit; ignoring")
+            return BroadcastAction.IGNORED
+        }
 
-        //Check if weight is stable
+        val rawWeight = ConverterUtils.fromUnsignedInt16Be(payload, 10)
+        val weight = rawWeight / 100.0f
+
         val stable = (payload[14].toInt() ushr 4) and 0x0F
         if (stable != 0xA) {
+            val locked = lockedWeight
+            if (locked != null && rawWeight == 0) {
+                logI("Stepped off before impedance, publishing weight only")
+                return publishWeightOnly(locked, user)
+            }
             logD("Weight not stable, continuing")
             stableSince = null
             return BroadcastAction.CONSUMED_KEEP_SCANNING
         }
-        logD("Weight stable, waiting for impedance")
-
-
-        //Get stable weight
-        val rawWeight = ConverterUtils.fromUnsignedInt16Be(payload, 10)
-        val weight = rawWeight / 100.0f
 
         if (rawWeight == 0xFFFF || weight <= 0f || weight > 300f) {
             logW("Implausible weight ($weight kg); ignoring")
             stableSince = null
+            lockedWeight = null
             return BroadcastAction.CONSUMED_KEEP_SCANNING
         }
+        lockedWeight = weight
 
-        val measurement = ScaleMeasurement().apply {
-            userId = user.id
-            dateTime = Date()
-            this[MeasurementType.WEIGHT] = Kg(weight)
-        }
-
-        //Scale is reporting weight until the impedance is measured (> 0) or timeout (approx 12s)
+        // The scale repeats the locked weight with impedance 0 until BIA completes (~2 s) or gives up.
         val impedance = ConverterUtils.fromUnsignedInt16Be(payload, 12)
         if (impedance <= 0) {
             val now = SystemClock.elapsedRealtime()
-            if (stableSince == null)
-                stableSince = now
-            logD("Impedance 0, first measurement: $stableSince, now: $now")
-            if ((now - stableSince!!) > IMPEDANCE_TIMEOUT_MS) {
-                logI("Weight only measurement done, publishing")
-                publish(measurement)
-                hasPublished = true
-                return BroadcastAction.CONSUMED_STOP
+            val since = stableSince ?: now.also { stableSince = it }
+            logD("Impedance 0, first stable frame: $since, now: $now")
+            if (now - since > IMPEDANCE_TIMEOUT_MS) {
+                logI("No impedance after timeout, publishing weight only")
+                return publishWeightOnly(weight, user)
             }
             return BroadcastAction.CONSUMED_KEEP_SCANNING
         }
 
-        //Calculate body composition if user has body data
+        val measurement = weightMeasurement(weight, user)
         measurement[MeasurementType.IMPEDANCE] = Ohm(impedance.toFloat())
-        if (user.age <= 0 || user.bodyHeight <= 0) {
+        if (user.age > 0 && user.bodyHeight > 0) {
+            val lib = StandardImpedanceLib(
+                gender = user.gender,
+                age = user.age,
+                weightKg = weight.toDouble(),
+                heightM = user.bodyHeight / 100.0,
+                impedance = impedance.toDouble(),
+            )
+            measurement[MeasurementType.BODY_FAT] = Percent(lib.totalFatPercentage.toFloat())
+            measurement[MeasurementType.WATER] = Percent(lib.totalBodyWaterPercentage.toFloat())
+            measurement[MeasurementType.MUSCLE] = Percent(lib.skeletalMusclePercentage.toFloat())
+            measurement[MeasurementType.BONE] = Kg(lib.boneMassKg.toFloat())
+            measurement[MeasurementType.LBM] = Kg(lib.fatFreeMassKg.toFloat())
+        } else {
             logW("User body parameters not set, skipping body composition calculation.")
-            logI("Measurement done, publishing")
-            publish(measurement)
-            hasPublished = true
-            return BroadcastAction.CONSUMED_STOP
         }
-        val lib = StandardImpedanceLib(
-            gender = user.gender,
-            age = user.age,
-            weightKg = weight.toDouble(),
-            heightM = user.bodyHeight / 100.0,
-            impedance = impedance.toDouble(),
-        )
-
-        measurement[MeasurementType.BODY_FAT] = Percent(lib.totalFatPercentage.toFloat())
-        measurement[MeasurementType.WATER] = Percent(lib.totalBodyWaterPercentage.toFloat())
-        measurement[MeasurementType.MUSCLE] = Percent(lib.skeletalMusclePercentage.toFloat())
-        measurement[MeasurementType.BONE] = Kg(lib.boneMassKg.toFloat())
-        measurement[MeasurementType.LBM] = Kg(lib.fatFreeMassKg.toFloat())
 
         logI("Measurement done, publishing")
+        return publishOnce(measurement)
+    }
+
+    private fun publishWeightOnly(weight: Float, user: ScaleUser): BroadcastAction =
+        publishOnce(weightMeasurement(weight, user))
+
+    private fun weightMeasurement(weight: Float, user: ScaleUser) = ScaleMeasurement().apply {
+        userId = user.id
+        dateTime = Date()
+        this[MeasurementType.WEIGHT] = Kg(weight)
+    }
+
+    private fun publishOnce(measurement: ScaleMeasurement): BroadcastAction {
         publish(measurement)
         hasPublished = true
         return BroadcastAction.CONSUMED_STOP
@@ -211,5 +201,6 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
     override fun onDisconnected() {
         hasPublished = false
         stableSince = null
+        lockedWeight = null
     }
 }
