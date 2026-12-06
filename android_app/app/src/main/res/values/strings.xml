@@ -850,7 +850,36 @@
     <string name="delete_db_error">Error deleting entire database.</string>
     <!-- Evaluation Messages -->
     <string name="eval_no_age_band">No evaluation possible: No matching age band at the time of measurement.</string>
-    <string name="eval_out_of_plausible_range_percent">Unusual value: outside the plausible range (%1$.0f–%2$.0f%%).</string>
+    <string name="eval_out_of_plausible_range">Unusual value: outside the plausible range (%1$s).</string>
+    <string name="eval_formula_weight_bmi">BMI (WHO)</string>
+    <string name="eval_formula_weight_bmi_desc">Weight at a normal BMI for your height: 18.5–25 for adults, WHO growth reference for children</string>
+    <string name="eval_formula_age_bmi">Age-adjusted BMI</string>
+    <string name="eval_formula_age_bmi_desc">Normal BMI rising with age, from 19–24 to 24–29 from 65 years (NRC); adults only</string>
+    <string name="eval_formula_asian_bmi">BMI for Asian populations</string>
+    <string name="eval_formula_asian_bmi_desc">Normal BMI 18.5–23 for adults (WHO)</string>
+    <string name="toast_value_implausible">%1$s: %2$s is outside the plausible range (%3$s)</string>
+    <string name="evaluation_section_title">Evaluation</string>
+    <string name="evaluation_standard">Default</string>
+    <string name="evaluation_custom">Custom</string>
+    <string name="evaluation_none">None</string>
+    <string name="evaluation_mode_formula">Formula</string>
+    <string name="evaluation_mode_bands">Ranges</string>
+    <string name="evaluation_for_all">For everyone</string>
+    <string name="evaluation_by_sex">By sex</string>
+    <string name="evaluation_add_band">Add age group</string>
+    <string name="evaluation_band_deleted">Age group deleted</string>
+    <string name="evaluation_reset">Reset to default</string>
+    <string name="evaluation_reset_confirm">Reset evaluation to default?</string>
+    <string name="evaluation_reset_confirm_text">Your own ranges or the selected formula will be replaced.</string>
+    <string name="evaluation_reset_action">Reset</string>
+    <string name="evaluation_age_from">From age</string>
+    <string name="evaluation_age_to">To age</string>
+    <string name="evaluation_low">Lower limit</string>
+    <string name="evaluation_high">Upper limit</string>
+    <string name="evaluation_age_range">%1$d–%2$d years</string>
+    <string name="evaluation_age_open">%1$d+ years</string>
+    <string name="evaluation_error_age_between">%1$d–%2$d</string>
+    <string name="evaluation_error_limits">Below the lower limit</string>
     <!-- Bluetooth Scales Messages -->
     <string name="bluetooth_scale_trisa_message_not_paired_instruction">This scale has not been paired!\n\nHold the button on the bottom of the scale to switch it to pairing mode, and then reconnect to retrieve the device password.</string>
     <string name="bluetooth_scale_trisa_success_pairing">Pairing succeeded!\n\nReconnect to retrieve measurement data.</string>

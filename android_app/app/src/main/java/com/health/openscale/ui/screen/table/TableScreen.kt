@@ -60,6 +60,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
@@ -141,6 +146,7 @@ data class TableCellData(
     val trend: Trend = Trend.NOT_APPLICABLE,
     val evalState: EvaluationState? = null,
     val flagged: Boolean = false,
+    val flagMessage: String? = null,
     val unitType: UnitType? = null,
     val rawCount: Int = 1,
     val imageFile: File? = null,
@@ -458,18 +464,11 @@ fun TableScreen(
             }
         }
 
-    val plausibleRangesByTypeKey = remember(displayedTypes) {
-        displayedTypes.associate { type ->
-            type.key to sharedViewModel.getPlausiblePercentRange(type.key)
-        }
-    }
-
     // ── Table data ────────────────────────────────────────────────────────────
     val tableData: List<TableRowDataInternal> = remember(
         aggregatedItems,
         displayedTypes,
         userEvaluationContext,
-        plausibleRangesByTypeKey,
         effectiveAggregationLevel,
     ) {
         if (aggregatedItems.isEmpty() || displayedTypes.isEmpty()) {
@@ -530,16 +529,20 @@ fun TableScreen(
                                     type                  = actualType,
                                     value                 = numeric,
                                     userEvaluationContext = ctx,
-                                    measuredAtMillis      = ts,
+                                    measurement           = enrichedItem.measurementWithValues,
                                 )
                             else null
                         }
 
-                        val noAgeBand = evalResult?.let { it.lowLimit < 0f || it.highLimit < 0f } ?: false
-                        val plausible = plausibleRangesByTypeKey[actualType.key]
-                        val outOfPlausibleRange = if (numeric == null || isAggregated) false
-                        else plausible?.let { numeric < it.start || numeric > it.endInclusive }
-                            ?: (actualType.unit == UnitType.PERCENT && (numeric < 0f || numeric > 100f))
+                        val noAgeBand = evalResult?.state == EvaluationState.UNDEFINED
+                        val plausible = if (numeric == null || isAggregated) null
+                            else sharedViewModel.plausibleRangeFor(actualType, enrichedItem.measurementWithValues)
+                        val outOfPlausibleRange = numeric != null && plausible != null && numeric !in plausible
+                        val flagMessage = when {
+                            outOfPlausibleRange -> context.getString(R.string.eval_out_of_plausible_range, plausible!!.format(actualType.unit))
+                            noAgeBand -> context.getString(R.string.eval_no_age_band)
+                            else -> null
+                        }
 
                         val diffDisplayStr = valueWithTrend.difference?.let { diff ->
                             LocaleUtils.formatValueForDisplay(
@@ -557,6 +560,7 @@ fun TableScreen(
                             trend        = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend,
                             evalState    = evalResult?.state,
                             flagged      = noAgeBand || outOfPlausibleRange,
+                            flagMessage  = flagMessage,
                             unitType     = actualType.unit,
                             rawCount     = periodRawCount,
                             imageFile    = if (actualType.inputType == InputFieldType.IMAGE)
@@ -1109,7 +1113,11 @@ fun TableDataCellInternal(
                             overflow   = TextOverflow.Ellipsis,
                         )
                     }
-                    if (cellData.evalState != null) {
+                    if (cellData.flagged) {
+                        Box(Modifier.width(symbolColWidth), Alignment.Center) {
+                            FlagIcon(cellData.flagMessage)
+                        }
+                    } else if (cellData.evalState != null) {
                         val evalIcon = when {
                             cellData.flagged                            -> Icons.Filled.Warning
                             cellData.evalState == EvaluationState.HIGH  -> Icons.Filled.Circle
@@ -1180,4 +1188,23 @@ fun TableDataCellInternal(
             Text(text = "-", style = MaterialTheme.typography.bodyLarge, textAlign = alignment)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FlagIcon(message: String?) {
+    val icon = @Composable {
+        Icon(
+            imageVector        = Icons.Filled.Warning,
+            contentDescription = message,
+            tint               = MaterialTheme.colorScheme.error,
+            modifier           = Modifier.size(14.dp),
+        )
+    }
+    if (message == null) return icon()
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(message, style = MaterialTheme.typography.labelSmall) } },
+        state = rememberTooltipState(),
+    ) { icon() }
 }

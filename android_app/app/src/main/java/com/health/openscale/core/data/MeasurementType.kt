@@ -68,7 +68,8 @@ data class MeasurementType(
     val isEnabled: Boolean = true,
     val isPinned: Boolean = false,
     val isOnRightYAxis: Boolean = false,
-    val isInternal: Boolean = false
+    val isInternal: Boolean = false,
+    val evaluationOverride: EvaluationChoice? = null,
 ) {
     /** The predefined key behind this row, or null for `ble.*`/`user.*` rows. */
     val key: Key<*>?
@@ -129,8 +130,37 @@ data class MeasurementType(
         val defaultEnabled: Boolean,
         val defaultPinned: Boolean,
         val defaultOnRightYAxis: Boolean,
-        val isInternal: Boolean
+        val isInternal: Boolean,
+        val validRange: ValidRange = ValidRange.POSITIVE,
+        val evaluation: Evaluation = Evaluation.None,
+        val evaluationOptions: List<EvaluationOption> = emptyList(),
     ) {
+        init {
+            (listOf(evaluation) + evaluationOptions.map { it.formula }).forEach { e ->
+                require(e == Evaluation.None || e.unit in allowedUnitTypes) {
+                    "$identity: evaluation in ${e.unit}, allowed $allowedUnitTypes"
+                }
+                (e as? Evaluation.Bands)?.let { bands ->
+                    require(bands.problems().isEmpty()) { "$identity: ${bands.problems()}" }
+                }
+            }
+            require(evaluationOptions.map { it.id }.toSet().size == evaluationOptions.size) { "$identity: duplicate option ids" }
+        }
+
+        /**
+         * This key as a scale defines it: same identity, so values still land in the same
+         * type, but with the scale's own [validRange] and [evaluation]. List it in the
+         * model's `DeviceSupport.measurementTypes`; the user's own bands still win.
+         */
+        fun refine(
+            validRange: ValidRange = this.validRange,
+            evaluation: Evaluation = this.evaluation,
+        ): Key<T> = Key(
+            identity, nameResId, inputType, wireUnit, allowedUnitTypes, allowedInputTypes,
+            defaultUnit, defaultColor, defaultIcon, isDerived, defaultEnabled, defaultPinned,
+            defaultOnRightYAxis, isInternal, validRange, evaluation, evaluationOptions
+        )
+
         override fun equals(other: Any?): Boolean =
             this === other || (other is Key<*> && other.identity == identity)
 
@@ -179,39 +209,41 @@ data class MeasurementType(
             id: String, @StringRes nameRes: Int, units: List<UnitType>, color: Long,
             icon: MeasurementTypeIcon, wire: UnitType = units.first(),
             derived: Boolean = false, enabled: Boolean = true, pinned: Boolean = false,
-            rightAxis: Boolean = false, isInternal: Boolean = false
+            rightAxis: Boolean = false, isInternal: Boolean = false,
+            validRange: ValidRange = ValidRange.POSITIVE, evaluation: Evaluation = Evaluation.None,
+            evaluationOptions: List<EvaluationOption> = emptyList(),
         ): Key<T> = reg(
             Key(
                 BUILTIN_PREFIX + id, nameRes, InputFieldType.FLOAT, wire, units,
                 listOf(InputFieldType.FLOAT), units.first(), color.toInt(), icon,
-                derived, enabled, pinned, rightAxis, isInternal
+                derived, enabled, pinned, rightAxis, isInternal, validRange, evaluation, evaluationOptions
             )
         )
 
         /** Body weight — raw values arrive as [Kg]. */
-        val WEIGHT: Key<Kg> = builtinFloat("weight", R.string.measurement_type_weight, WEIGHT_UNITS, 0xFF7E57C2, MeasurementTypeIcon.IC_WEIGHT, pinned = true, rightAxis = true)
+        val WEIGHT: Key<Kg> = builtinFloat("weight", R.string.measurement_type_weight, WEIGHT_UNITS, 0xFF7E57C2, MeasurementTypeIcon.IC_WEIGHT, pinned = true, rightAxis = true, validRange = validRange(1f..600f), evaluation = EvaluationReferenceTables.weightByBmi, evaluationOptions = EvaluationReferenceTables.weightOptions)
         /** Body mass index — dimensionless; derived by the app, a value a handler sets is dropped. */
-        val BMI: Key<Float> = builtinFloat("bmi", R.string.measurement_type_bmi, NONE_UNIT, 0xFFFFCA28, MeasurementTypeIcon.IC_BMI, derived = true, pinned = true)
+        val BMI: Key<Float> = builtinFloat("bmi", R.string.measurement_type_bmi, NONE_UNIT, 0xFFFFCA28, MeasurementTypeIcon.IC_BMI, derived = true, pinned = true, evaluation = EvaluationReferenceTables.bmi, evaluationOptions = EvaluationReferenceTables.bmiOptions)
         /** Body fat — raw values arrive as [Percent] of body weight. */
-        val BODY_FAT: Key<Percent> = builtinFloat("body_fat", R.string.measurement_type_body_fat, COMPOSITION_UNITS, 0xFFEF5350, MeasurementTypeIcon.IC_BODY_FAT, pinned = true)
+        val BODY_FAT: Key<Percent> = builtinFloat("body_fat", R.string.measurement_type_body_fat, COMPOSITION_UNITS, 0xFFEF5350, MeasurementTypeIcon.IC_BODY_FAT, pinned = true, validRange = validRange(1f..75f), evaluation = EvaluationReferenceTables.bodyFat)
         /** Body water — raw values arrive as [Percent] of body weight. */
-        val WATER: Key<Percent> = builtinFloat("water", R.string.measurement_type_water, COMPOSITION_UNITS, 0xFF29B6F6, MeasurementTypeIcon.IC_WATER, pinned = true)
+        val WATER: Key<Percent> = builtinFloat("water", R.string.measurement_type_water, COMPOSITION_UNITS, 0xFF29B6F6, MeasurementTypeIcon.IC_WATER, pinned = true, validRange = validRange(20f..85f), evaluation = EvaluationReferenceTables.water)
         /** Muscle mass — raw values arrive as [Percent] of body weight. */
-        val MUSCLE: Key<Percent> = builtinFloat("muscle", R.string.measurement_type_muscle, COMPOSITION_UNITS, 0xFF66BB6A, MeasurementTypeIcon.IC_MUSCLE, pinned = true)
+        val MUSCLE: Key<Percent> = builtinFloat("muscle", R.string.measurement_type_muscle, COMPOSITION_UNITS, 0xFF66BB6A, MeasurementTypeIcon.IC_MUSCLE, pinned = true, validRange = validRange(5f..90f), evaluation = EvaluationReferenceTables.muscle)
         /** Lean body mass — raw values arrive as [Kg]. */
-        val LBM: Key<Kg> = builtinFloat("lbm", R.string.measurement_type_lbm, WEIGHT_UNITS, 0xFF4DBAC0, MeasurementTypeIcon.IC_LBM)
+        val LBM: Key<Kg> = builtinFloat("lbm", R.string.measurement_type_lbm, WEIGHT_UNITS, 0xFF4DBAC0, MeasurementTypeIcon.IC_LBM, evaluation = EvaluationReferenceTables.lbm)
         /** Bone mass — raw values arrive as [Kg]. */
         val BONE: Key<Kg> = builtinFloat("bone", R.string.measurement_type_bone, listOf(UnitType.KG, UnitType.LB), 0xFFBDBDBD, MeasurementTypeIcon.IC_BONE)
         /** Waist circumference — raw values arrive as [Cm]. */
-        val WAIST: Key<Cm> = builtinFloat("waist", R.string.measurement_type_waist, LENGTH_UNITS, 0xFF78909C, MeasurementTypeIcon.IC_WAIST)
+        val WAIST: Key<Cm> = builtinFloat("waist", R.string.measurement_type_waist, LENGTH_UNITS, 0xFF78909C, MeasurementTypeIcon.IC_WAIST, evaluation = EvaluationReferenceTables.waist)
         /** Waist-to-hip ratio — dimensionless, derived by the app. */
-        val WHR: Key<Float> = builtinFloat("whr", R.string.measurement_type_whr, NONE_UNIT, 0xFFFFA726, MeasurementTypeIcon.IC_WHR, derived = true)
+        val WHR: Key<Float> = builtinFloat("whr", R.string.measurement_type_whr, NONE_UNIT, 0xFFFFA726, MeasurementTypeIcon.IC_WHR, derived = true, evaluation = EvaluationReferenceTables.whr)
         /** Waist-to-height ratio — dimensionless, derived by the app. */
-        val WHTR: Key<Float> = builtinFloat("whtr", R.string.measurement_type_whtr, NONE_UNIT, 0xFFFF7043, MeasurementTypeIcon.IC_WHTR, derived = true)
+        val WHTR: Key<Float> = builtinFloat("whtr", R.string.measurement_type_whtr, NONE_UNIT, 0xFFFF7043, MeasurementTypeIcon.IC_WHTR, derived = true, evaluation = EvaluationReferenceTables.whtr)
         /** Hip circumference — raw values arrive as [Cm]. */
         val HIPS: Key<Cm> = builtinFloat("hips", R.string.measurement_type_hips, LENGTH_UNITS, 0xFF5C6BC0, MeasurementTypeIcon.IC_HIPS)
         /** Visceral fat rating — dimensionless vendor scale (typically 1..59). */
-        val VISCERAL_FAT: Key<Float> = builtinFloat("visceral_fat", R.string.measurement_type_visceral_fat, NONE_UNIT, 0xFFD84315, MeasurementTypeIcon.IC_VISCERAL_FAT)
+        val VISCERAL_FAT: Key<Float> = builtinFloat("visceral_fat", R.string.measurement_type_visceral_fat, NONE_UNIT, 0xFFD84315, MeasurementTypeIcon.IC_VISCERAL_FAT, evaluation = EvaluationReferenceTables.visceralFat)
         /** Chest circumference — raw values arrive as [Cm]. */
         val CHEST: Key<Cm> = builtinFloat("chest", R.string.measurement_type_chest, LENGTH_UNITS, 0xFF8E24AA, MeasurementTypeIcon.IC_CHEST)
         /** Thigh circumference — raw values arrive as [Cm]. */
@@ -227,7 +259,7 @@ data class MeasurementType(
         /** Caliper skinfold site 3 — raw values arrive as [Cm]. */
         val CALIPER_3: Key<Cm> = builtinFloat("caliper_3", R.string.measurement_type_caliper3, LENGTH_UNITS, 0xFFFFCC80, MeasurementTypeIcon.IC_CALIPER3)
         /** Caliper body fat — **%**, derived by the app from the three sites. */
-        val CALIPER: Key<Percent> = builtinFloat("caliper", R.string.measurement_type_fat_caliper, listOf(UnitType.PERCENT), 0xFFFB8C00, MeasurementTypeIcon.IC_FAT_CALIPER, derived = true)
+        val CALIPER: Key<Percent> = builtinFloat("caliper", R.string.measurement_type_fat_caliper, listOf(UnitType.PERCENT), 0xFFFB8C00, MeasurementTypeIcon.IC_FAT_CALIPER, derived = true, validRange = ValidRange.PERCENT)
         /** Basal metabolic rate in [Kcal] per day — derived by the app with the formula chosen in settings; a value a handler sets is dropped. */
         val BMR: Key<Kcal> = builtinFloat("bmr", R.string.measurement_type_bmr, listOf(UnitType.KCAL), 0xFFAB47BC, MeasurementTypeIcon.IC_BMR, derived = true)
         /** Total daily energy expenditure — **kcal/day**, derived by the app. */
@@ -249,7 +281,7 @@ data class MeasurementType(
         // reports them, so they live in the ble.* namespace, declared by the S400 handler.
         // MIGRATION_15_16 retires the rows older installs carry.
         /** Protein — raw values arrive as [Percent] of body weight. */
-        val PROTEIN: Key<Percent> = builtinFloat("protein", R.string.measurement_type_protein, COMPOSITION_UNITS, 0xFF9CCC65, MeasurementTypeIcon.IC_M_PROTEIN)
+        val PROTEIN: Key<Percent> = builtinFloat("protein", R.string.measurement_type_protein, COMPOSITION_UNITS, 0xFF9CCC65, MeasurementTypeIcon.IC_M_PROTEIN, validRange = ValidRange.PERCENT)
         /** Calorie intake — **kcal**, entered by the user, not by scales. */
         val CALORIES: Key<Kcal> = builtinFloat("calories", R.string.measurement_type_calories, listOf(UnitType.KCAL), 0xFF4CAF50, MeasurementTypeIcon.IC_CALORIES)
         /** Free-text note attached to a measurement. */
@@ -334,8 +366,10 @@ data class MeasurementType(
             enabled: Boolean = true,
             pinned: Boolean = false,
             rightAxis: Boolean = false,
-            isInternal: Boolean = false
-        ): Key<Percent> = deviceFloatKey(path, nameResId, UnitType.PERCENT, icon, color, enabled, pinned, rightAxis, isInternal)
+            isInternal: Boolean = false,
+            validRange: ValidRange = ValidRange.POSITIVE,
+            evaluation: Evaluation = Evaluation.None,
+        ): Key<Percent> = deviceFloatKey(path, nameResId, UnitType.PERCENT, icon, color, enabled, pinned, rightAxis, isInternal, validRange, evaluation)
 
         /** See [devicePercent]; raw values arrive as [Kg]. */
         fun deviceKg(
@@ -346,8 +380,10 @@ data class MeasurementType(
             enabled: Boolean = true,
             pinned: Boolean = false,
             rightAxis: Boolean = false,
-            isInternal: Boolean = false
-        ): Key<Kg> = deviceFloatKey(path, nameResId, UnitType.KG, icon, color, enabled, pinned, rightAxis, isInternal)
+            isInternal: Boolean = false,
+            validRange: ValidRange = ValidRange.POSITIVE,
+            evaluation: Evaluation = Evaluation.None,
+        ): Key<Kg> = deviceFloatKey(path, nameResId, UnitType.KG, icon, color, enabled, pinned, rightAxis, isInternal, validRange, evaluation)
 
         /** See [devicePercent]; a dimensionless decimal (score, index, ratio). */
         fun deviceFloat(
@@ -358,17 +394,20 @@ data class MeasurementType(
             enabled: Boolean = true,
             pinned: Boolean = false,
             rightAxis: Boolean = false,
-            isInternal: Boolean = false
-        ): Key<Float> = deviceFloatKey(path, nameResId, UnitType.NONE, icon, color, enabled, pinned, rightAxis, isInternal)
+            isInternal: Boolean = false,
+            validRange: ValidRange = ValidRange.POSITIVE,
+            evaluation: Evaluation = Evaluation.None,
+        ): Key<Float> = deviceFloatKey(path, nameResId, UnitType.NONE, icon, color, enabled, pinned, rightAxis, isInternal, validRange, evaluation)
 
         private fun <T : Any> deviceFloatKey(
             path: String, @StringRes nameResId: Int, wireUnit: UnitType,
             icon: MeasurementTypeIcon, color: Int, enabled: Boolean, pinned: Boolean,
-            rightAxis: Boolean, isInternal: Boolean
+            rightAxis: Boolean, isInternal: Boolean, validRange: ValidRange, evaluation: Evaluation
         ): Key<T> = Key(
             DEVICE_PREFIX + path, nameResId, InputFieldType.FLOAT, wireUnit,
             wireUnit.convertibleUnits(), listOf(InputFieldType.FLOAT),
-            wireUnit, color, icon, false, enabled, pinned, rightAxis, isInternal
+            wireUnit, color, icon, false, enabled, pinned, rightAxis, isInternal,
+            validRange, evaluation
         )
 
         /** A whole number a scale handler contributes, e.g. a count or a score. */
@@ -380,11 +419,14 @@ data class MeasurementType(
             color: Int = DEVICE_DEFAULT_COLOR,
             enabled: Boolean = true,
             pinned: Boolean = false,
-            isInternal: Boolean = false
+            isInternal: Boolean = false,
+            validRange: ValidRange = ValidRange.POSITIVE,
+            evaluation: Evaluation = Evaluation.None,
         ): Key<Int> = Key(
             DEVICE_PREFIX + path, nameResId, InputFieldType.INT, wireUnit,
             listOf(wireUnit), listOf(InputFieldType.INT),
-            wireUnit, color, icon, false, enabled, pinned, false, isInternal
+            wireUnit, color, icon, false, enabled, pinned, false, isInternal,
+            validRange, evaluation
         )
 
         /** Free text a scale handler contributes, e.g. a body-type classification code. */

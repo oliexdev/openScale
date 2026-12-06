@@ -239,7 +239,7 @@ fun GraphScreen(
                         trend        = Trend.NOT_APPLICABLE,
                     ),
                     userEvaluationContext = userEvalContext,
-                    measuredAtMillis      = mwv.measurement.timestamp,
+                    measurement           = mwv,
                 )
             }
         }

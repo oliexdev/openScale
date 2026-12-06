@@ -957,11 +957,17 @@ class SharedViewModel @Inject constructor(
         type: MeasurementType,
         value: Float,
         userEvaluationContext: UserEvaluationContext,
-        measuredAtMillis: Long,
-    ) = measurementFacade.evaluate(type, value, userEvaluationContext, measuredAtMillis)
+        measurement: MeasurementWithValues,
+    ) = measurementFacade.evaluate(type, value, userEvaluationContext, measurement)
 
-    fun getPlausiblePercentRange(key: MeasurementType.Key<*>?) =
-        measurementFacade.plausiblePercentRangeFor(key)
+    fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
+        measurementFacade.plausibleRangeFor(type, measurement)
+
+    fun isPlausible(type: MeasurementType, value: Float, source: MeasurementSource?, weightKg: Float?) =
+        measurementFacade.isPlausible(type, value, source, weightKg)
+
+    fun plausibleRangeFor(type: MeasurementType, source: MeasurementSource?, weightKg: Float?) =
+        measurementFacade.plausibleRangeFor(type, source, weightKg)
 
     suspend fun hasPhotos(userId: Int, filterByMeasurementIds: List<Int>? = null): Boolean =
         withContext(Dispatchers.IO) { dataManagementFacade.hasPhotos(userId, filterByMeasurementIds) }

@@ -17,25 +17,24 @@
  */
 package com.health.openscale.core.usecase
 
-import com.health.openscale.core.data.MeasurementType
-import com.health.openscale.core.model.UserEvaluationContext
+import com.health.openscale.core.bluetooth.ScaleRegistry
+import com.health.openscale.core.data.Evaluation
+import com.health.openscale.core.data.EvaluationChoice
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.EvaluationSubject
+import com.health.openscale.core.data.MeasurementSource
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
-import com.health.openscale.core.service.MeasurementEvaluator.evalBmi
-import com.health.openscale.core.service.MeasurementEvaluator.evalBodyFat
-import com.health.openscale.core.service.MeasurementEvaluator.evalLBM
-import com.health.openscale.core.service.MeasurementEvaluator.evalMuscle
-import com.health.openscale.core.service.MeasurementEvaluator.evalVisceralFat
-import com.health.openscale.core.service.MeasurementEvaluator.evalWHR
-import com.health.openscale.core.service.MeasurementEvaluator.evalWHtR
-import com.health.openscale.core.service.MeasurementEvaluator.evalWaistCm
-import com.health.openscale.core.service.MeasurementEvaluator.evalWater
-import com.health.openscale.core.service.MeasurementEvaluator.evalWeightAgainstTargetRange
+import com.health.openscale.core.data.ValidRange
+import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.core.utils.ConverterUtils
+import com.health.openscale.core.utils.LocaleUtils
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Value and normal range in the type's unit; limits are NaN when [state] is UNDEFINED. */
 data class MeasurementEvaluationResult(
     val value: Float,
     val lowLimit: Float,
@@ -43,88 +42,143 @@ data class MeasurementEvaluationResult(
     val state: EvaluationState
 )
 
+/** Plausible bounds in the type's unit; null bounds are open, [minExclusive] excludes [min] itself. */
+data class PlausibleRange(val min: Float?, val max: Float?, val minExclusive: Boolean) {
+    operator fun contains(value: Float): Boolean =
+        value.isFinite() &&
+            (min == null || if (minExclusive) value > min else value >= min) &&
+            (max == null || value <= max)
+
+    fun format(unit: UnitType): String {
+        fun f(v: Float) = LocaleUtils.formatValueForDisplay(v.toString(), unit, includeSign = v < 0f)
+        return when {
+            min != null && max != null -> "${f(min)} – ${f(max)}"
+            min != null -> (if (minExclusive) "> " else "≥ ") + f(min)
+            max != null -> "≤ " + f(max)
+            else -> ""
+        }
+    }
+}
+
+/**
+ * Resolves which valid range and normal range apply to a value and evaluates it.
+ *
+ * Layers, highest first: the user's choice ([MeasurementType.evaluationOverride]), the key
+ * the scale that took the measurement declares for the type ([ScaleRegistry.typeFor]), the
+ * predefined key. Device (`ble.*`) and user types without that scale have neither.
+ */
 @Singleton
-class MeasurementEvaluationUseCases @Inject constructor() {
+class MeasurementEvaluationUseCases @Inject constructor(
+    private val registry: ScaleRegistry,
+) {
+
+    private fun keyFor(identity: String, fallback: MeasurementType.Key<*>?, source: MeasurementSource?): MeasurementType.Key<*>? =
+        (source as? MeasurementSource.Ble)?.let { registry.typeFor(it.scaleId, identity) } ?: fallback
+
+    private fun keyFor(type: MeasurementType, source: MeasurementSource?) = keyFor(type.identity, type.key, source)
+
+    private fun evaluationFor(type: MeasurementType, source: MeasurementSource?): Evaluation =
+        when (val choice = type.evaluationOverride) {
+            is EvaluationChoice.Custom -> choice.bands
+            is EvaluationChoice.Predefined -> type.key?.evaluationOptions?.find { it.id == choice.id }?.formula
+            null -> null
+        } ?: keyFor(type, source)?.evaluation ?: Evaluation.None
+
+    /** The valid range, in wire unit, of values a handler wrote through [key] for a measurement from [source]. */
+    fun validRangeFor(key: MeasurementType.Key<*>, source: MeasurementSource?): ValidRange =
+        ((source as? MeasurementSource.Ble)?.let { registry.typeFor(it.scaleId, key.identity) } ?: key).validRange
+
     /**
-     * Central entry point for evaluation in UI.
-     *
-     * @param type           The measurement type.
-     * @param value             The numeric value to evaluate.
-     * @param userEvaluationContext   User context (gender, height, birthDate).
-     * @param measuredAtMillis  Timestamp of the measurement (for age-on calculation).
-     *
-     * @return MeasurementEvaluationResult or null if type is not supported.
+     * The plausible range of [type] in its own unit, or null if any value is plausible or
+     * the range cannot be converted (a mass needs [weightKg] to become a percentage).
+     */
+    fun plausibleRangeFor(type: MeasurementType, source: MeasurementSource?, weightKg: Float?): PlausibleRange? {
+        val key = keyFor(type, source) ?: return null
+        val range = key.validRange
+        if (range == ValidRange.ANY) return null
+        val min = range.min?.let { convert(it, key.wireUnit, type.unit, weightKg) ?: return null }
+        val max = range.max?.let { convert(it, key.wireUnit, type.unit, weightKg) ?: return null }
+        return PlausibleRange(min, max, range.minExclusive)
+    }
+
+    fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues): PlausibleRange? =
+        plausibleRangeFor(type, measurement.measurement.source, weightKgOf(measurement))
+
+    fun isPlausible(type: MeasurementType, value: Float, source: MeasurementSource?, weightKg: Float?): Boolean {
+        if (!value.isFinite()) return false
+        return value in (plausibleRangeFor(type, source, weightKg) ?: return true)
+    }
+
+    /**
+     * Evaluates [value], given in [type]'s unit, against the normal range that applies to it
+     * in [measurement]. Null if the type is not evaluated; UNDEFINED if no range applies to
+     * this person (no band for the age, a value a formula needs is missing, or a mass cannot
+     * be compared with percentages because the weight is unknown).
      */
     fun evaluate(
         type: MeasurementType,
         value: Float,
         userEvaluationContext: UserEvaluationContext,
-        measuredAtMillis: Long
+        measurement: MeasurementWithValues,
     ): MeasurementEvaluationResult? {
         if (!value.isFinite()) return null
+        val source = measurement.measurement.source
+        val evaluation = evaluationFor(type, source)
+        if (evaluation == Evaluation.None) return null
 
-        val ageYears = CalculationUtils.ageOn(
-            measuredAtMillis,
-            userEvaluationContext.birthDateMillis
-        )
+        val undefined = MeasurementEvaluationResult(value, Float.NaN, Float.NaN, EvaluationState.UNDEFINED)
+        val ageYears = CalculationUtils.ageOn(measurement.measurement.timestamp, userEvaluationContext.birthDateMillis)
+        val weightKg = weightKgOf(measurement)
 
-        val key = type.key
-        val unit = type.unit
+        val limits = when (evaluation) {
+            is Evaluation.Bands -> evaluation.bandFor(ageYears, userEvaluationContext.gender)?.let { it.low..it.high }
+            is Evaluation.Formula -> evaluation.range(subjectOf(measurement, userEvaluationContext, ageYears, weightKg))
+            Evaluation.None -> null
+        } ?: return undefined
 
-        return when (key) {
-            MeasurementType.WEIGHT   -> {
-                val weightKg = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.KG)
-                evalWeightAgainstTargetRange(
-                    weightKg = weightKg,
-                    age = ageYears,
-                    heightCm = userEvaluationContext.heightCm.toInt(),
-                    gender = userEvaluationContext.gender
-                )
-            }
-            MeasurementType.BODY_FAT -> {
-                val fatPercent = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.PERCENT)
-                evalBodyFat(fatPercent, ageYears, userEvaluationContext.gender)
-            }
-            MeasurementType.WATER    -> {
-                val waterPercent = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.PERCENT)
-                evalWater(waterPercent, ageYears, userEvaluationContext.gender)
-            }
-            MeasurementType.MUSCLE   -> {
-                val musclePercent = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.PERCENT)
-                evalMuscle(musclePercent, ageYears, userEvaluationContext.gender)
-            }
-            MeasurementType.LBM      -> {
-                val weightKg = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.KG)
-                evalLBM(weightKg, ageYears, userEvaluationContext.gender)
-            }
-            MeasurementType.WAIST    -> {
-                val waistCm = ConverterUtils.convertFloatValueUnit(value, unit, UnitType.CM)
-                evalWaistCm(waistCm, ageYears, userEvaluationContext.gender)
-            }
-            MeasurementType.BMI      -> evalBmi(value, ageYears, userEvaluationContext.gender)
-            MeasurementType.WHTR     -> evalWHtR(value, ageYears)
-            MeasurementType.WHR      -> evalWHR(value, ageYears, userEvaluationContext.gender)
-            MeasurementType.VISCERAL_FAT -> evalVisceralFat(value, ageYears)
+        val compared = convert(value, type.unit, evaluation.unit, weightKg) ?: return undefined
+        val low = convert(limits.start, evaluation.unit, type.unit, weightKg) ?: return undefined
+        val high = convert(limits.endInclusive, evaluation.unit, type.unit, weightKg) ?: return undefined
+        val state = when {
+            compared < limits.start -> EvaluationState.LOW
+            compared > limits.endInclusive -> EvaluationState.HIGH
+            else -> EvaluationState.NORMAL
+        }
+        return MeasurementEvaluationResult(value, low, high, state)
+    }
+
+    private fun subjectOf(
+        measurement: MeasurementWithValues,
+        context: UserEvaluationContext,
+        ageYears: Int,
+        weightKg: Float?,
+    ): EvaluationSubject {
+        val source = measurement.measurement.source
+        val values = measurement.values.mapNotNull { v ->
+            val raw = v.value.floatValue ?: v.value.intValue?.toFloat() ?: return@mapNotNull null
+            val wire = keyFor(v.type, source)?.wireUnit ?: v.type.unit
+            convert(raw, v.type.unit, wire, weightKg)?.let { v.type.identity to it }
+        }.toMap()
+        return EvaluationSubject(ageYears, context.gender, context.heightCm, values)
+    }
+
+    companion object {
+        fun weightKgOf(measurement: MeasurementWithValues): Float? =
+            measurement.values.firstOrNull { it.type.key == MeasurementType.WEIGHT }
+                ?.let { v -> v.value.floatValue?.let { ConverterUtils.convertFloatValueUnit(it, v.type.unit, UnitType.KG) } }
+
+        /**
+         * Converts [value] between units; percent and mass via [weightKg]. Null if the units
+         * do not convert or the weight is missing.
+         */
+        fun convert(value: Float, from: UnitType, to: UnitType, weightKg: Float?): Float? = when {
+            from == to -> value
+            from == UnitType.PERCENT && to.isWeightUnit() ->
+                weightKg?.takeIf { it > 0f }?.let { ConverterUtils.convertFloatValueUnit(value / 100f * it, UnitType.KG, to) }
+            from.isWeightUnit() && to == UnitType.PERCENT ->
+                weightKg?.takeIf { it > 0f }?.let { ConverterUtils.convertFloatValueUnit(value, from, UnitType.KG) / it * 100f }
+            to in from.convertibleUnits() -> ConverterUtils.convertFloatValueUnit(value, from, to)
             else -> null
         }
     }
-
-    /**
-     * Returns a broad **plausible** percentage range for selected measurement types.
-     *
-     * This is **not** a clinical reference band. It’s only used to catch obviously
-     * incorrect values (e.g., sensor glitches, unit mix-ups) before attempting
-     * a proper evaluation. The ranges are intentionally wide.
-     *
-     * @param key The measurement type to check.
-     * @return A closed percent range [min .. max] if the type is percentage-based and supported,
-     *         or `null` if no generic plausibility range is defined for this type.
-     */
-    fun plausiblePercentRangeFor(key: MeasurementType.Key<*>?): ClosedFloatingPointRange<Float>? =
-        when (key) {
-            MeasurementType.WATER    -> 35f..75f
-            MeasurementType.BODY_FAT -> 3f..70f
-            MeasurementType.MUSCLE   -> 15f..60f
-            else -> null
-        }
 }
