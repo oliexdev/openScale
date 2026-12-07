@@ -930,4 +930,5 @@
     <string name="hs2s_device_key_label">Cadena de identificación del dispositivo</string>
     <string name="bt_warn_qardio_users_full">QardioBase no tiene puestos vacantes para usuarios. Reinicie la báscula en la configuración del dispositivo para eliminar a todos los usuarios y conéctese nuevamente.</string>
     <string name="qardio_config_reset_legacy_desc">Reinicio tipo Qardio app para firmware anterior a la versión 1.8. Intentar solo si el reinicio normal no hace nada.</string>
+    <string name="qardio_config_reset_legacy">Reinicio legacy (experimental)</string>
 </resources>
