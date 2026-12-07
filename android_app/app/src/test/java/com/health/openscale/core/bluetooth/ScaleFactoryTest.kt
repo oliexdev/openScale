@@ -553,6 +553,7 @@ class ScaleFactoryTest {
             "runstar.r6",
             "ryfit.smart_scale",
             "sacoma.ultra",
+            "salente.slimfit",
             "samsung.gp-belad001bp0",
             "sanitas.sbf70",
             "sanitas.sbf72",

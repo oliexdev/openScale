@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.text.font.FontFamily
@@ -67,6 +68,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +85,7 @@ import com.health.openscale.R
 import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.BodyWaterFormulaOption
+import com.health.openscale.core.data.Evaluation
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.LbmFormulaOption
 import com.health.openscale.core.data.MeasurementType
@@ -91,6 +95,7 @@ import com.health.openscale.ui.components.MeasurementIcon
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.screen.dialog.ColorPickerDialog
 import com.health.openscale.ui.screen.dialog.IconPickerDialog
+import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.shared.TopBarAction
 import kotlinx.coroutines.launch
 import kotlin.text.lowercase
@@ -125,15 +130,15 @@ fun MeasurementTypeDetailScreen(
         if (isEdit) originalExistingType?.key else null
     }
 
-    // A handler-contributed type stays inside the unit family its protocol declared
-    // (kg/lb/st remains switchable, a percentage cannot become a mass) and keeps the input
-    // type its protocol writes — switching it would make every future reading load into a
-    // column nothing reads. Expressed as allowed lists, which the existing plumbing below
+    // Once saved, a type stays inside its unit family (kg/lb/st, cm/inch): stored values and
+    // own normal ranges can only be converted within it. A handler-contributed type also keeps
+    // the input type its protocol writes — switching it would make every future reading load
+    // into a column nothing reads. Expressed as allowed lists, which the existing plumbing below
     // already renders as hidden dropdowns once there is nothing left to choose.
-    val allowedUnitsForKey = remember(editedKey, originalExistingType) {
+    val allowedUnitsForKey = remember(editedKey, originalExistingType, isEdit) {
         when {
             editedKey != null -> editedKey.allowedUnitTypes
-            originalExistingType?.isDeviceOwned() == true -> originalExistingType.unit.convertibleUnits()
+            isEdit && originalExistingType != null -> originalExistingType.unit.convertibleUnits()
             else -> UnitType.entries.toList()
         }
     }
@@ -157,7 +162,7 @@ fun MeasurementTypeDetailScreen(
     // answers both questions: null means the column is not free, and when it is, this is
     // exactly the identity that gets saved.
     val isUserOwnedType = originalExistingType?.isUserOwned() == true
-    var csvColumnKey by remember(originalExistingType) {
+    var csvColumnKey by rememberSaveable(originalExistingType?.identity) {
         mutableStateOf(
             originalExistingType?.identity
                 ?.takeIf { it.isNotBlank() }
@@ -174,30 +179,49 @@ fun MeasurementTypeDetailScreen(
         MeasurementType.userIdentityFrom(csvColumnKey, takenColumnKeys)
     }
 
-    var name by remember { mutableStateOf(originalExistingType?.getDisplayName(context).orEmpty()) }
-    var selectedUnit by remember {
+    var name by rememberSaveable { mutableStateOf(originalExistingType?.getDisplayName(context).orEmpty()) }
+    var selectedUnit by rememberSaveable {
         val u = originalExistingType?.unit
         mutableStateOf(if (u != null && u in allowedUnitsForKey) u else allowedUnitsForKey.firstOrNull() ?: UnitType.NONE)
     }
-    var selectedInputType by remember {
+    var selectedInputType by rememberSaveable {
         val itp = originalExistingType?.inputType
         mutableStateOf(if (itp != null && itp in allowedInputTypesForKey) itp else allowedInputTypesForKey.firstOrNull() ?: InputFieldType.FLOAT)
     }
-    var selectedColor by remember { mutableStateOf(originalExistingType?.color ?: 0xFFFFA726.toInt()) }
-    var selectedIcon by remember { mutableStateOf(originalExistingType?.icon ?: MeasurementTypeIcon.IC_DEFAULT) }
-    var isEnabled by remember { mutableStateOf(originalExistingType?.isEnabled ?: true) }
-    var isPinned by remember { mutableStateOf(originalExistingType?.isPinned ?: false) }
-    var isOnRightYAxis by remember { mutableStateOf(originalExistingType?.isOnRightYAxis ?: false) }
+    var selectedColor by rememberSaveable { mutableStateOf(originalExistingType?.color ?: 0xFFFFA726.toInt()) }
+    var selectedIcon by rememberSaveable { mutableStateOf(originalExistingType?.icon ?: MeasurementTypeIcon.IC_DEFAULT) }
+    var isEnabled by rememberSaveable { mutableStateOf(originalExistingType?.isEnabled ?: true) }
+    var isPinned by rememberSaveable { mutableStateOf(originalExistingType?.isPinned ?: false) }
+    var isOnRightYAxis by rememberSaveable { mutableStateOf(originalExistingType?.isOnRightYAxis ?: false) }
+    var evaluationOverride by rememberSaveable(
+        stateSaver = Saver(save = { EvaluationScreenResult.encode(it) }, restore = { EvaluationScreenResult.decode(it) })
+    ) { mutableStateOf(originalExistingType?.evaluationOverride) }
+    val ownEntry = remember { navController.currentBackStackEntry }
+    LaunchedEffect(ownEntry) {
+        val handle = ownEntry?.savedStateHandle ?: return@LaunchedEffect
+        handle.getStateFlow<String?>(EvaluationScreenResult.OUT, null).collect { result ->
+            if (result != null) {
+                evaluationOverride = EvaluationScreenResult.decode(result)
+                handle.remove<String>(EvaluationScreenResult.OUT)
+            }
+        }
+    }
+    // Restored after returning from a sub-screen: the stored row must not overwrite the edits.
+    var seeded by rememberSaveable { mutableStateOf(false) }
 
     val bodyFatFormulaOption by sharedViewModel.selectedBodyFatFormula.collectAsState(BodyFatFormulaOption.OFF)
     val bodyWaterFormulaOption by sharedViewModel.selectedBodyWaterFormula.collectAsState(BodyWaterFormulaOption.OFF)
     val lbmFormulaOption by sharedViewModel.selectedLbmFormula.collectAsState(LbmFormulaOption.OFF)
     val bmrFormulaOption by sharedViewModel.selectedBmrFormula.collectAsState(BmrFormulaOption.MIFFLIN_ST_JEOR)
 
-    var bodyFatFormula by remember(bodyFatFormulaOption) { mutableStateOf(bodyFatFormulaOption) }
-    var bodyWaterFormula by remember(bodyWaterFormulaOption) { mutableStateOf(bodyWaterFormulaOption) }
-    var lbmFormula by remember(lbmFormulaOption) { mutableStateOf(lbmFormulaOption) }
-    var bmrFormula by remember(bmrFormulaOption) { mutableStateOf(bmrFormulaOption) }
+    var bodyFatFormulaPick by rememberSaveable { mutableStateOf<BodyFatFormulaOption?>(null) }
+    val bodyFatFormula by remember { derivedStateOf { bodyFatFormulaPick ?: bodyFatFormulaOption } }
+    var bodyWaterFormulaPick by rememberSaveable { mutableStateOf<BodyWaterFormulaOption?>(null) }
+    val bodyWaterFormula by remember { derivedStateOf { bodyWaterFormulaPick ?: bodyWaterFormulaOption } }
+    var lbmFormulaPick by rememberSaveable { mutableStateOf<LbmFormulaOption?>(null) }
+    val lbmFormula by remember { derivedStateOf { lbmFormulaPick ?: lbmFormulaOption } }
+    var bmrFormulaPick by rememberSaveable { mutableStateOf<BmrFormulaOption?>(null) }
+    val bmrFormula by remember { derivedStateOf { bmrFormulaPick ?: bmrFormulaOption } }
 
     var formulaInfoTitle by remember { mutableStateOf<String?>(null) }
     var formulaInfoText by remember { mutableStateOf<String?>(null) }
@@ -216,14 +240,17 @@ fun MeasurementTypeDetailScreen(
     val inputTypeDropdownEnabled by remember(allowedInputTypesForKey) { derivedStateOf { allowedInputTypesForKey.size > 1 } }
 
     LaunchedEffect(originalExistingType, allowedUnitsForKey) {
-        originalExistingType?.unit?.let { if (it in allowedUnitsForKey && it != selectedUnit) selectedUnit = it }
+        if (!seeded) originalExistingType?.unit?.let { if (it in allowedUnitsForKey && it != selectedUnit) selectedUnit = it }
         if (allowedUnitsForKey.isNotEmpty() && selectedUnit !in allowedUnitsForKey) selectedUnit = allowedUnitsForKey.first()
         if (allowedUnitsForKey.isEmpty() && selectedUnit != UnitType.NONE) selectedUnit = UnitType.NONE
     }
     LaunchedEffect(originalExistingType, allowedInputTypesForKey) {
-        originalExistingType?.inputType?.let { if (it in allowedInputTypesForKey && it != selectedInputType) selectedInputType = it }
+        if (!seeded) originalExistingType?.inputType?.let { if (it in allowedInputTypesForKey && it != selectedInputType) selectedInputType = it }
         if (allowedInputTypesForKey.isNotEmpty() && selectedInputType !in allowedInputTypesForKey) selectedInputType = allowedInputTypesForKey.first()
         if (allowedInputTypesForKey.isEmpty()) selectedInputType = InputFieldType.FLOAT
+    }
+    LaunchedEffect(originalExistingType) {
+        if (originalExistingType != null || !isEdit) seeded = true
     }
 
     LaunchedEffect(Unit) {
@@ -264,7 +291,8 @@ fun MeasurementTypeDetailScreen(
                     identity = if (isUserOwnedType) claimedIdentity.orEmpty()
                                else originalExistingType?.identity.orEmpty(),
                     isDerived = derivedForType,
-                    isOnRightYAxis = isOnRightYAxis
+                    isOnRightYAxis = isOnRightYAxis,
+                    evaluationOverride = evaluationOverride,
                 )
 
                 scope.launch {
@@ -317,9 +345,9 @@ fun MeasurementTypeDetailScreen(
             }
         } else {
             when (newValue) {
-                is BodyFatFormulaOption   -> { bodyFatFormula = newValue; }
-                is BodyWaterFormulaOption -> { bodyWaterFormula = newValue; }
-                is LbmFormulaOption       -> { lbmFormula = newValue; }
+                is BodyFatFormulaOption   -> { bodyFatFormulaPick = newValue; }
+                is BodyWaterFormulaOption -> { bodyWaterFormulaPick = newValue; }
+                is LbmFormulaOption       -> { lbmFormulaPick = newValue; }
             }
         }
     }
@@ -380,13 +408,13 @@ fun MeasurementTypeDetailScreen(
                                 selectedUnit = dlg.to
                             }
                             is PendingDialog.FormulaOnBodyFat -> {
-                                bodyFatFormula = dlg.option
+                                bodyFatFormulaPick = dlg.option
                             }
                             is PendingDialog.FormulaOnBodyWater -> {
-                                bodyWaterFormula = dlg.option
+                                bodyWaterFormulaPick = dlg.option
                             }
                             is PendingDialog.FormulaOnLBM -> {
-                                lbmFormula = dlg.option
+                                lbmFormulaPick = dlg.option
                             }
                         }
                         pendingDialog = null
@@ -550,7 +578,7 @@ fun MeasurementTypeDetailScreen(
                         formulaInfoText  = opt.longDescription(context)
                     },
                     // BMR is always calculated, so switching formulas needs no warning.
-                    onSelect = { bmrFormula = it }
+                    onSelect = { bmrFormulaPick = it }
                 )
             }
             else -> Unit
@@ -644,6 +672,26 @@ fun MeasurementTypeDetailScreen(
         if (selectedInputType == InputFieldType.FLOAT || selectedInputType == InputFieldType.INT) {
             OutlinedSettingRow(label = stringResource(R.string.measurement_type_label_on_right_y_axis)) {
                 Switch(checked = isOnRightYAxis, onCheckedChange = { isOnRightYAxis = it })
+            }
+            OutlinedSettingRow(
+                label = stringResource(R.string.evaluation_section_title),
+                surfaceModifier = Modifier.clickable {
+                    navController.currentBackStackEntry?.savedStateHandle
+                        ?.set(EvaluationScreenResult.IN, EvaluationScreenResult.encode(evaluationOverride))
+                    navController.navigate(Routes.measurementTypeEvaluation(typeId, selectedUnit))
+                },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        evaluationSummary(editedKey?.evaluation ?: Evaluation.None, editedKey?.evaluationOptions.orEmpty(), evaluationOverride),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
