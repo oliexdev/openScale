@@ -24,12 +24,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.health.openscale.R
-import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.UserGoals
@@ -38,7 +35,6 @@ import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisGuidelineComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
-import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
 import com.patrykandpatrick.vico.compose.cartesian.decoration.HorizontalLine
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
@@ -58,7 +54,6 @@ import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -371,43 +366,6 @@ internal fun rememberMarkerVisibilityListener(
                 val date = point?.date ?: LocalDate.ofEpochDay(x.toLong())
                 onPointSelected(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
             }
-        }
-    }
-}
-
-/**
- * Remembers a [CartesianValueFormatter] for the X-axis that formats epoch day floats
- * back to human-readable date strings. The date format adapts to the current [aggregationLevel]:
- */
-@Composable
-internal fun rememberXAxisValueFormatter(
-    chartSeries: List<ChartSeries>,
-    aggregationLevel: AggregationLevel = AggregationLevel.NONE,
-): CartesianValueFormatter {
-    val weekAbbrev = stringResource(R.string.calendar_week_abbrev)
-    return remember(chartSeries, aggregationLevel, weekAbbrev) {
-        val xToDatesMap = chartSeries.flatMap { it.points }.associate { it.x to it.date }
-
-        // The 'w' pattern letter resolves against the formatter's locale, which would let the
-        // axis disagree with the table and overview. Build the week label from the shared rule
-        // instead; the other levels have no such ambiguity.
-        val weekFields = LocaleUtils.systemWeekFields()
-
-        val pattern = when (aggregationLevel) {
-            AggregationLevel.NONE  -> "d MMM"
-            AggregationLevel.DAY   -> "d MMM"
-            AggregationLevel.WEEK  -> null
-            AggregationLevel.MONTH -> "MMM yy"
-            AggregationLevel.YEAR  -> "yyyy"
-        }
-
-        val formatter = pattern?.let { DateTimeFormatter.ofPattern(it) }
-
-        CartesianValueFormatter { _, value, _ ->
-            val date = xToDatesMap[value.toFloat()] ?: LocalDate.ofEpochDay(value.toLong())
-            formatter?.format(date)
-                ?: "$weekAbbrev${date.get(weekFields.weekOfWeekBasedYear())} " +
-                    "${date.get(weekFields.weekBasedYear()) % 100}"
         }
     }
 }

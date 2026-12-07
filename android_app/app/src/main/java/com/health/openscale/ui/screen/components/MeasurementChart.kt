@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.R
-import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.SmoothingAlgorithm
@@ -174,7 +173,6 @@ fun MeasurementChart(
     val isSmoothingActive by remember {
         sharedViewModel.selectedSmoothingAlgorithm.map { it != SmoothingAlgorithm.NONE }
     }.collectAsStateWithLifecycle(initialValue = false)
-    val activeAggregationLevel by rememberResolvedAggregationLevel(screenContextName, sharedViewModel)
 
     // ── Time range — still needed for the filter title label and period chart ─
     // Note: start/end are NOT passed to the data pipeline anymore (that happens
@@ -464,24 +462,12 @@ fun MeasurementChart(
                 val zoomState   = rememberVicoZoomState(zoomEnabled = true, initialZoom = Zoom.Content)
 
                 val xAxis = if (targetMeasurementTypeId == null) {
+                    val dateLabel = rememberAxisLabelComponent(padding = Insets(horizontal = 8.dp, vertical = 4.dp))
+                    val dateFormatter = rememberChartDateFormatter()
                     HorizontalAxis.rememberBottom(
-                        // Vico sizes the label spacing from a few sample dates only; the extra
-                        // padding leaves room for wider ones (e.g. "17 May") instead of truncating them.
-                        label = rememberAxisLabelComponent(padding = Insets(horizontal = 8.dp, vertical = 4.dp)),
-                        valueFormatter = rememberXAxisValueFormatter(chartSeries, activeAggregationLevel),
-                        itemPlacer = remember(activeAggregationLevel) {
-                            val spacing = when (activeAggregationLevel) {
-                                AggregationLevel.NONE    -> 1
-                                AggregationLevel.DAY   -> 1
-                                AggregationLevel.WEEK  -> 7
-                                AggregationLevel.MONTH -> 30
-                                AggregationLevel.YEAR  -> 365
-                            }
-                            HorizontalAxis.ItemPlacer.aligned(
-                                spacing = { spacing },
-                                addExtremeLabelPadding = true,
-                            )
-                        },
+                        label = dateLabel,
+                        valueFormatter = dateFormatter,
+                        itemPlacer = remember(dateLabel, dateFormatter) { ChartDateItemPlacer(dateLabel, dateFormatter) },
                         guideline = null,
                     )
                 } else null
