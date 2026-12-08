@@ -67,14 +67,11 @@ import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.ui.shared.SharedViewModel
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
-import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
-import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
-import com.patrykandpatrick.vico.compose.common.Insets
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -461,16 +458,7 @@ fun MeasurementChart(
                 val scrollState = rememberVicoScrollState()
                 val zoomState   = rememberVicoZoomState(zoomEnabled = true, initialZoom = Zoom.Content)
 
-                val xAxis = if (targetMeasurementTypeId == null) {
-                    val dateLabel = rememberAxisLabelComponent(padding = Insets(horizontal = 8.dp, vertical = 4.dp))
-                    val dateFormatter = rememberChartDateFormatter()
-                    HorizontalAxis.rememberBottom(
-                        label = dateLabel,
-                        valueFormatter = dateFormatter,
-                        itemPlacer = remember(dateLabel, dateFormatter) { ChartDateItemPlacer(dateLabel, dateFormatter) },
-                        guideline = null,
-                    )
-                } else null
+                val xAxis = if (targetMeasurementTypeId == null) rememberChartDateAxis() else null
 
                 val startYAxis = if (showYAxis)
                     VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal())
@@ -498,6 +486,8 @@ fun MeasurementChart(
 
                 val chart = rememberCartesianChart(
                     layers                   = layers.toTypedArray(),
+                    // Keep the zoom limits in days, even when plotted points are months or years apart.
+                    getXStep                 = { _, _, _ -> 1.0 },
                     startAxis                = startYAxis,
                     bottomAxis               = xAxis,
                     endAxis                  = endYAxis,
