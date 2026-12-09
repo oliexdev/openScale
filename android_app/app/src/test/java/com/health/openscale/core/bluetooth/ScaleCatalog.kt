@@ -268,6 +268,16 @@ object ScaleCatalog {
         device("MIJIA SCALE S800") claimedBy XiaomiS800Handler::class.java,
         device("Xiaomi Scale S200 3456") claimedBy XiaomiS800Handler::class.java,
         ScannedDeviceInfo(
+            name = "yada.scales.mx80",
+            address = "C0:FF:EE:12:34:56",
+            rssi = -50,
+            serviceUuids = emptyList(),
+            manufacturerData = null,
+            serviceData = mapOf(
+                uuid16(0xFE95) to hex("0059D13901164E0901C11B000000000000"),
+            ),
+        ) claimedBy XiaomiS800Handler::class.java,
+        ScannedDeviceInfo(
             name = "",
             address = "C0:FF:EE:12:34:56",
             rssi = -50,
