@@ -576,6 +576,7 @@ class ScaleFactoryTest {
             "xiaomi.mi_scale_v2",
             "xiaomi.s400",
             "xiaomi.smart_scale_s200",
+            "yada.scales.mx80",
             "yunmai.mini",
             "yunmai.se",
             "yunmai.x",
