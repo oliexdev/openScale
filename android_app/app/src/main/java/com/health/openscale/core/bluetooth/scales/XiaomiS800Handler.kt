@@ -57,8 +57,8 @@ import java.util.Locale
 import com.health.openscale.core.data.Kg
 
 /**
- * Xiaomi Mijia 8-electrode Body Composition Scale S800 (xiaomi.scales.ms116) and Xiaomi Smart
- * Scale S200 (MJTZC02YM).
+ * Xiaomi Mijia 8-electrode Body Composition Scale S800 (xiaomi.scales.ms116), Xiaomi Smart
+ * Scale S200 (MJTZC02YM) and the TUY MX80 Mi Home scale (yoda.scales.mx80, pd_id 14801).
  *
  * Broadcast-only: the scales advertise AES-128-CCM encrypted MiBeacon v5 frames in service
  * data 0xFE95. The weigh-in object 0x4e16 carries the weight; the per-device bind key from the
@@ -92,12 +92,21 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
             tuningProfile = TuningProfile.Conservative,
             linkMode = LinkMode.BROADCAST_ONLY
         )
+        private val MX80 = DeviceSupport(
+            id = "yada.scales.mx80",
+            displayName = "TUY MX80",
+            capabilities = emptySet(),
+            implemented = emptySet(),
+            tuningProfile = TuningProfile.Conservative,
+            linkMode = LinkMode.BROADCAST_ONLY
+        )
 
         private const val SETTINGS_KEY_BIND_KEY = "s800_bind_key"
         private const val SETTINGS_KEY_S200_LAST_STAMP = "s200_last_stamp"
 
         private val KNOWN_NAME_PATTERNS = listOf("MIJIA SCALE S800", "MS116")
         private val S200_NAME_PATTERNS = listOf("SCALE S200", "MJTZC02YM")
+        private val MX80_NAME_PATTERNS = listOf("YADA.SCALES.MX80", "YODA.SCALES.MX80")
 
         private val SERVICE_UUID_FE95 =
             ParcelUuid.fromString("0000fe95-0000-1000-8000-00805f9b34fb")
@@ -107,7 +116,7 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
     /** Real device MAC (frame byte order) cached from a MAC-included frame. */
     private var cachedMac: ByteArray? = null
 
-    override val models = listOf(S200, S800)
+    override val models = listOf(S200, S800, MX80)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.uppercase(Locale.ROOT)
@@ -115,6 +124,9 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
         val fe95 = device.serviceData[SERVICE_UUID_FE95.uuid]
         val productId = fe95?.takeIf { it.size >= 4 }
             ?.let { (it[2].toInt() and 0xFF) or ((it[3].toInt() and 0xFF) shl 8) }
+        if (MX80_NAME_PATTERNS.any { name.contains(it) } || productId == XiaomiS800Lib.MX80_PID) {
+            return MX80
+        }
         if (S200_NAME_PATTERNS.any { name.contains(it) } || productId in XiaomiS800Lib.S200_PIDS) {
             return S200
         }
@@ -125,17 +137,6 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
     }
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {
-        val bindKeyHex = settingsGetString(SETTINGS_KEY_BIND_KEY)
-        if (bindKeyHex.isNullOrEmpty() || !bindKeyHex.matches(Regex("^[0-9a-fA-F]{32}$"))) {
-            if (!warnedMissingConfig) {
-                logW("S800: missing or invalid bind key. Configure it in Settings.")
-                userWarn(R.string.bt_s400_missing_bind_key)
-                warnedMissingConfig = true
-            }
-            return BroadcastAction.IGNORED
-        }
-        val bindKey = hexToBytes(bindKeyHex)
-
         val frame = extractServiceData(result) ?: return BroadcastAction.IGNORED
         val productId = (frame[2].toInt() and 0xFF) or ((frame[3].toInt() and 0xFF) shl 8)
 
@@ -146,6 +147,32 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
         val mac = frameMac ?: cachedMac
             ?: XiaomiS800Lib.macFrameOrderFromAddress(result.device.address)
             ?: return BroadcastAction.CONSUMED_KEEP_SCANNING
+
+        val bindKeyHex = settingsGetString(SETTINGS_KEY_BIND_KEY)
+        val bindKey = bindKeyHex?.takeIf { it.matches(Regex("^[0-9a-fA-F]{32}$")) }
+            ?.let { hexToBytes(it) }
+
+        // MX80 is a Mi Home MiBeacon v5 scale whose exact object layout is undocumented.
+        // Accept plaintext frames without a bind key; encrypted frames need the Mi bind key.
+        if (productId == XiaomiS800Lib.MX80_PID) {
+            if (XiaomiS800Lib.isEncrypted(frame) && bindKey == null) {
+                warnMissingBindKey()
+                return BroadcastAction.IGNORED
+            }
+            val weightKg = XiaomiS800Lib.parseMx80Weight(frame, bindKey, mac)
+                ?: return BroadcastAction.CONSUMED_KEEP_SCANNING
+            publish(ScaleMeasurement().apply {
+                dateTime = Date()
+                this[MeasurementType.WEIGHT] = Kg(weightKg)
+                userId = user.id
+            })
+            return BroadcastAction.CONSUMED_STOP
+        }
+
+        if (bindKey == null) {
+            warnMissingBindKey()
+            return BroadcastAction.IGNORED
+        }
 
         val decrypted = XiaomiS800Lib.decryptMiBeaconV5(frame, bindKey, mac)
             ?: return BroadcastAction.CONSUMED_KEEP_SCANNING
@@ -162,13 +189,20 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
             stamp?.let { settingsPutString(SETTINGS_KEY_S200_LAST_STAMP, it) }
         }
 
-        val m = ScaleMeasurement().apply {
+        publish(ScaleMeasurement().apply {
             dateTime = Date()
             this[MeasurementType.WEIGHT] = Kg(weightKg)
             userId = user.id
-        }
-        publish(m)
+        })
         return BroadcastAction.CONSUMED_STOP
+    }
+
+    private fun warnMissingBindKey() {
+        if (!warnedMissingConfig) {
+            logW("MiBeacon: missing or invalid bind key. Configure it in Settings.")
+            userWarn(R.string.bt_s400_missing_bind_key)
+            warnedMissingConfig = true
+        }
     }
 
     /** FE95 service data value (Android already strips the 16-bit UUID prefix). */
@@ -176,7 +210,11 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
         val data = result.scanRecord?.serviceData?.get(SERVICE_UUID_FE95) ?: return null
         if (data.size < 4) return null
         val pid = (data[2].toInt() and 0xFF) or ((data[3].toInt() and 0xFF) shl 8)
-        return data.takeIf { pid == XiaomiS800Lib.S800_PID || pid in XiaomiS800Lib.S200_PIDS }
+        return data.takeIf {
+            pid == XiaomiS800Lib.S800_PID ||
+                pid in XiaomiS800Lib.S200_PIDS ||
+                pid == XiaomiS800Lib.MX80_PID
+        }
     }
 
     private fun hexToBytes(hex: String): ByteArray =
