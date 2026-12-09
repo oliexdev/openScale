@@ -515,6 +515,7 @@ class ScaleFactoryTest {
             "medisana.bs444",
             "medisana.bs44x",
             "meditive.uip50",
+            "benbo.am-d6",
             "okok.c0",
             "okok.v11",
             "okok.v20",
