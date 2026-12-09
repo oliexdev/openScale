@@ -28,8 +28,8 @@ import org.bouncycastle.crypto.params.AEADParameters
 import org.bouncycastle.crypto.params.KeyParameter
 
 /**
- * Decode logic for the Xiaomi Mijia Scale S800 and the Xiaomi Smart Scale S200 (MiBeacon v5,
- * service data 0xFE95).
+ * Decode logic for the Xiaomi Mijia Scale S800, the Xiaomi Smart Scale S200 and the TUY MX80
+ * Mi Home scale (MiBeacon v5, service data 0xFE95).
  *
  * Both are broadcast-only: they advertise AES-128-CCM encrypted MiBeacon frames in the 0xFE95
  * service data, encrypted under a per-device 16-byte bind key from the Mi cloud. Both send the
@@ -49,9 +49,13 @@ object XiaomiS800Lib {
     /** Product ids of the Xiaomi Smart Scale S200 (MJTZC02YM), one model under several SKUs. */
     val S200_PIDS = setOf(0x45c9, 0x4c04, 0x4dcb)
 
+    /** TUY MX80 (`yoda.scales.mx80`, Mi Home pd_id 14801), MiBeacon v5. */
+    const val MX80_PID = 14801
+
     private const val FC_ENCRYPTED = 0x08
     private const val FC_MAC_INCLUDED = 0x10
     private const val FC_CAPABILITY_INCLUDED = 0x20
+    private const val FC_EVENT_INCLUDED = 0x40
     private const val CAPABILITY_IO = 0x20
     private const val OBJ_MEASUREMENT = 0x4e16
     private const val WEIGHT_MIN = 10f
@@ -133,6 +137,50 @@ object XiaomiS800Lib {
     fun parseS200TimestampSec(decrypted: ByteArray): Long? {
         if (decrypted.size < 12 || leU16(decrypted, 0) != OBJ_MEASUREMENT) return null
         return leU32(decrypted, 3 + 5)
+    }
+
+    /** True when the FE95 frame's frame-control says the object payload is AES-CCM encrypted. */
+    fun isEncrypted(frame: ByteArray): Boolean =
+        frame.size >= 2 && (leU16(frame, 0) and FC_ENCRYPTED) != 0
+
+    /**
+     * Decode the TUY MX80 FE95 frame. The Mi Home product catalog lists this model as a
+     * MiBeacon v5 device (pd_id 14801), but the exact 0x4e16 object layout and whether the
+     * weigh-in frame is encrypted are not documented. Support both: decrypt when the frame
+     * says encrypted (using the Mi bind key), otherwise read the object TLV in the clear, and
+     * try both known 0x4e16 weight layouts from the S800 and S200.
+     */
+    fun parseMx80Weight(frame: ByteArray, bindKey: ByteArray?, macFrameOrder: ByteArray?): Float? {
+        if (frame.size < 5 || leU16(frame, 2) != MX80_PID) return null
+        val fc = leU16(frame, 0)
+
+        val objectTlv = if ((fc and FC_ENCRYPTED) != 0) {
+            val key = bindKey ?: return null
+            val mac = macFrameOrder ?: return null
+            decryptMiBeaconV5(frame, key, mac) ?: return null
+        } else {
+            var start = if ((fc and FC_MAC_INCLUDED) != 0) 11 else 5
+            if ((fc and FC_CAPABILITY_INCLUDED) != 0) {
+                if (start >= frame.size) return null
+                val capability = frame[start].toInt() and 0xFF
+                start += if ((capability and CAPABILITY_IO) != 0) 2 else 1
+            }
+            if ((fc and FC_EVENT_INCLUDED) != 0) start += 3
+            if (start >= frame.size) return null
+            frame.copyOfRange(start, frame.size)
+        }
+
+        if (objectTlv.size < 3 || leU16(objectTlv, 0) != OBJ_MEASUREMENT) return null
+        val len = objectTlv[2].toInt() and 0xFF
+        if (len < 5 || objectTlv.size < 3 + len) return null
+        val value = objectTlv.copyOfRange(3, 3 + len)
+
+        val candidates = mutableListOf<Float>()
+        // S800 layout: weight is a u16 LE at value offset 7.
+        if (value.size >= 9) candidates += leU16(value, 7) / 100f
+        // S200 layout: profile byte, then weight as u32 LE at value offset 1.
+        if (value.size >= 5) candidates += leU32(value, 1).toFloat() / 100f
+        return candidates.firstOrNull { it in WEIGHT_MIN..WEIGHT_MAX }
     }
 
     private fun leU32(d: ByteArray, off: Int): Long =
