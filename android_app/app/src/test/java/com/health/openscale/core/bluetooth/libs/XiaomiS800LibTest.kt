@@ -132,5 +132,47 @@ class XiaomiS800LibTest {
         assertThat(XiaomiS800Lib.decryptMiBeaconV5(frame, dummyKey, XiaomiS800Lib.macFrameOrderFromAddress("C0:FF:EE:12:34:57")!!)).isNull()
     }
 
+    /** MX80 FE95 frame, plaintext, 0x4e16 object in the S200 layout (71.05 kg). */
+    private val mx80Plaintext = hex("0059D13901164E0901C11B000000000000")
+
+    /** Same encrypted-frame builder as above, but with the MX80 product id (14801). */
+    private fun buildMx80Frame(obj: ByteArray, key: ByteArray, mac: ByteArray, cnt: Int = 0x5b): ByteArray {
+        val pid = byteArrayOf(0xd1.toByte(), 0x39)
+        val ext = byteArrayOf(0x01, 0, 0)
+        val nonce = mac + byteArrayOf(pid[0], pid[1], cnt.toByte()) + ext
+        val ccm = CCMBlockCipher.newInstance(AESEngine.newInstance())
+        ccm.init(true, AEADParameters(KeyParameter(key), 32, nonce, byteArrayOf(0x11)))
+        val out = ByteArray(ccm.getOutputSize(obj.size))
+        val n = ccm.processBytes(obj, 0, obj.size, out, 0)
+        ccm.doFinal(out, n)
+        val cipher = out.copyOfRange(0, out.size - 4)
+        val mic = out.copyOfRange(out.size - 4, out.size)
+        return byteArrayOf(0x58, 0x59) + pid + byteArrayOf(cnt.toByte()) + mac + cipher + ext + mic
+    }
+
+    @Test
+    fun `parses a plaintext MX80 frame with the S200 weight layout`() {
+        assertThat(XiaomiS800Lib.isEncrypted(mx80Plaintext)).isFalse()
+        assertThat(XiaomiS800Lib.parseMx80Weight(mx80Plaintext, null, null)!!)
+            .isWithin(1e-3f).of(71.05f)
+    }
+
+    @Test
+    fun `parses an encrypted MX80 frame with its bind key`() {
+        val frame = buildMx80Frame(weightObject(68.2), dummyKey, macFrame)
+        val mac = XiaomiS800Lib.macFrameOrderFromFrame(frame)!!
+
+        assertThat(XiaomiS800Lib.isEncrypted(frame)).isTrue()
+        assertThat(XiaomiS800Lib.parseMx80Weight(frame, dummyKey, mac)!!)
+            .isWithin(1e-2f).of(68.2f)
+        assertThat(XiaomiS800Lib.parseMx80Weight(frame, null, mac)).isNull()
+    }
+
+    @Test
+    fun `rejects a non-MX80 product id`() {
+        val wrong = mx80Plaintext.copyOf().also { it[2] = 0x00; it[3] = 0x00 }
+        assertThat(XiaomiS800Lib.parseMx80Weight(wrong, null, null)).isNull()
+    }
+
     private fun toHex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 }
