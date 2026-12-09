@@ -25,6 +25,7 @@ import com.health.openscale.core.bluetooth.scales.ActiveEraBF06Handler
 import com.health.openscale.core.bluetooth.scales.AfuB1Handler
 import com.health.openscale.core.bluetooth.scales.BeurerBF450Handler
 import com.health.openscale.core.bluetooth.scales.BeurerSanitasHandler
+import com.health.openscale.core.bluetooth.scales.BenboAmD6Handler
 import com.health.openscale.core.bluetooth.scales.BodyConnectHandler
 import com.health.openscale.core.bluetooth.scales.BodyPod2Handler
 import com.health.openscale.core.bluetooth.scales.CultSmartScaleProHandler
@@ -367,6 +368,11 @@ object ScaleCatalog {
             claimedBy OkOkHandler::class.java,
         advertisement(name = "ADV", manufacturerData = listOf(0xF0FF to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
+        // BENBO AM-D6 broadcasts a 0x10FFC0 manufacturer frame only while weighed.
+        advertisement(
+            name = "Bb-AM-D6-4",
+            manufacturerData = listOf(0xFF10 to hex("C0 0A 07C7 1388 0000 25 E9CAE7DF2315")),
+        ) claimedBy BenboAmD6Handler::class.java,
         // OKOK C0 rebrand (e.g. "OMIYA-C39-HW"): claimed because the frame embeds the
         // advertiser's own MAC (bytes 7..12), whatever the name.
         advertisement(
