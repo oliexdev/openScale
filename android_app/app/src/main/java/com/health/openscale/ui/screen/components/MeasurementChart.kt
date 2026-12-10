@@ -456,7 +456,14 @@ fun MeasurementChart(
                     ) { CircularProgressIndicator() }
                 } else {
                 val scrollState = rememberVicoScrollState()
-                val zoomState   = rememberVicoZoomState(zoomEnabled = true, initialZoom = Zoom.Content)
+                val zoomState = if (targetMeasurementTypeId == null) {
+                    rememberVicoZoomState(
+                        initialZoom = Zoom.Content,
+                        maxZoom = remember { Zoom.max(Zoom.Content, Zoom.x(7.0)) },
+                    )
+                } else {
+                    rememberVicoZoomState(initialZoom = Zoom.Content)
+                }
 
                 val xAxis = if (targetMeasurementTypeId == null) rememberChartDateAxis() else null
 

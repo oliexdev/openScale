@@ -65,6 +65,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoField
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -519,9 +520,14 @@ private class ChartDateLabel(color: Color) : TextComponent(
 internal fun rememberChartDateAxis(): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) {
+        // Tick dates use LocalDate's Gregorian calendar. Keep the locale's language and date order.
+        val gregorianLocale = Locale.Builder()
+            .setLocale(locale)
+            .setUnicodeLocaleKeyword("ca", "gregory")
+            .build()
         val formatters = ChartDateScale.entries.associateWith {
-            val pattern = DateFormat.getBestDateTimePattern(locale, it.dateSkeleton)
-            DateTimeFormatter.ofPattern(pattern, locale)
+            val pattern = DateFormat.getBestDateTimePattern(gregorianLocale, it.dateSkeleton)
+            DateTimeFormatter.ofPattern(pattern, gregorianLocale)
         }
         CartesianValueFormatter { context, value, _ ->
             val scale = (context as? CartesianDrawingContext)?.dateScale() ?: ChartDateScale.DAY
