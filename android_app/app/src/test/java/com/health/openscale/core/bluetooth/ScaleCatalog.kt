@@ -380,7 +380,8 @@ object ScaleCatalog {
             services = listOf(uuid16(0xFFD0)),
             manufacturerData = listOf(ETEKCITY_COMPANY_ID to ByteArray(20)),
         ) claimedBy EtekcityFit8SHandler::class.java,
-        advertisement(manufacturerData = listOf(0x1DD0 to ByteArray(9)))
+        // Scale Up: flag 0xD0 in the company-id low byte, the advertiser's own MAC in bytes 3..8.
+        advertisement(manufacturerData = listOf(0x1DD0 to hex("7E 0000 C0FFEE123456")))
             claimedBy ScaleupHandler::class.java,
         advertisement(
             name = "EL1",

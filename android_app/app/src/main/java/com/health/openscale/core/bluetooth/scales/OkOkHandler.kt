@@ -130,8 +130,6 @@ class OkOkHandler : ScaleDeviceHandler() {
     private val UNIT_LB   = 2
     private val UNIT_STLB = 3
 
-    private val NamelessAlias = "OKOK Nameless"
-
     override val models = listOf(OKOK_V20, OKOK_V11, OKOK_VF0, OKOK_C0)
 
     /**
@@ -141,10 +139,9 @@ class OkOkHandler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val m = device.manufacturerData ?: return null
 
-        val name = if (device.name.isEmpty() && containsLowByteC0(m)) NamelessAlias else device.name
-
-        val supports = name.equals(NamelessAlias)
-                    || name.equals("ADV")
+        // Nameless C0 scales are covered by the MAC check: the low byte alone also matches other vendors.
+        val name = device.name
+        val supports = name.equals("ADV")
                     || name.equals("Chipsea-BLE")
                     || name.startsWith("Yoda0", ignoreCase = true)
                     || name.startsWith("Yoda1", ignoreCase = true)
