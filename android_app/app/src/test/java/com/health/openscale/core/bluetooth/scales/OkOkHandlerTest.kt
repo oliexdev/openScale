@@ -101,6 +101,24 @@ class OkOkHandlerTest {
             .isWithin(0.001f).of(70.0f)
     }
 
+    /** BENBO AM-D6 ("Bb-AM-D6-4"), raw advertisement from #1644: company id 0x0AC0, 19.91 kg, stable. */
+    @Test
+    fun `BENBO AM-D6 is claimed by name and decoded as C0`() {
+        val raw = hex("10 FF C0 0A 07C7 1388 0000 25 E9CAE7DF2315")
+        val record = parseRecord(raw)
+        val payload = record.manufacturerSpecificData.get(0x0AC0)!!
+
+        assertThat(OkOkHandler().supportFor(scanned("Bb-AM-D6-4", 0x0AC0 to payload))!!.displayName)
+            .isEqualTo("OKOK C0")
+
+        val setup = attached()
+        val result = ScanResult(ShadowBluetoothDevice.newInstance(address), record, -50, 0L)
+        assertThat(setup.handler.onAdvertisement(result, ScaleUser()))
+            .isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.callbacks.published.single()[MeasurementType.WEIGHT]!!.value)
+            .isWithin(0.001f).of(19.91f)
+    }
+
     // --- Helpers --------------------------------------------------------------------------------
 
     private fun c0Frame(value: String): ByteArray = hex(value)
@@ -118,10 +136,14 @@ class OkOkHandlerTest {
     private fun scanResult(frame: ByteArray): ScanResult {
         val block = byteArrayOf(0xC0.toByte(), 0x4A) + frame
         val bytes = byteArrayOf((block.size + 1).toByte(), 0xFF.toByte()) + block
+        return ScanResult(ShadowBluetoothDevice.newInstance(address), parseRecord(bytes), -50, 0L)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun parseRecord(bytes: ByteArray): ScanRecord {
         val parse = ScanRecord::class.java.getDeclaredMethod("parseFromBytes", ByteArray::class.java)
         parse.isAccessible = true
-        val record = parse.invoke(null, bytes) as ScanRecord
-        return ScanResult(ShadowBluetoothDevice.newInstance(address), record, -50, 0L)
+        return parse.invoke(null, bytes) as ScanRecord
     }
 
     private class Setup(val handler: OkOkHandler, val callbacks: CapturingCallbacks)

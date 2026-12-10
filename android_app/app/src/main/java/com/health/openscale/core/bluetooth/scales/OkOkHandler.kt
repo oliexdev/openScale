@@ -145,6 +145,7 @@ class OkOkHandler : ScaleDeviceHandler() {
                     || name.equals("Chipsea-BLE")
                     || name.startsWith("Yoda0", ignoreCase = true)
                     || name.startsWith("Yoda1", ignoreCase = true)
+                    || name.startsWith("Bb-AM-D6", ignoreCase = true)
                     || embedsOwnMac(m, device.address)
         if (!supports) return null
 

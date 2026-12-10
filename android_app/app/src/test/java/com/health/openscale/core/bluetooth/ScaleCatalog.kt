@@ -375,6 +375,10 @@ object ScaleCatalog {
             claimedBy OkOkHandler::class.java,
         advertisement(name = "ADV", manufacturerData = listOf(0xF0FF to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
+        advertisement(
+            name = "Bb-AM-D6-4",
+            manufacturerData = listOf(0x0AC0 to hex("07C7 1388 0000 25 E9CAE7DF2315")),
+        ) claimedBy OkOkHandler::class.java,
         // OKOK C0 rebrand (e.g. "OMIYA-C39-HW"): claimed because the frame embeds the
         // advertiser's own MAC (bytes 7..12), whatever the name.
         advertisement(
