@@ -142,6 +142,7 @@ import com.health.openscale.ui.shared.TopBarAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -212,6 +213,18 @@ fun OverviewScreen(
         when (val s = overviewState) {
             is SharedViewModel.UiState.Success -> s.data
             else -> emptyList()
+        }
+    }
+
+    val itemIds = remember(aggregatedItems) {
+        aggregatedItems.map { it.enriched.measurementWithValues.measurement.id }
+    }
+    listState.ScrollToNewTopItem(itemIds) { newId ->
+        highlightedMeasurementId = newId
+        try {
+            delay(1.5.seconds)
+        } finally {
+            if (highlightedMeasurementId == newId) highlightedMeasurementId = null
         }
     }
 
@@ -771,6 +784,25 @@ fun OverviewScreen(
 suspend fun LazyListState.smartScrollTo(index: Int) {
     val dist = abs(firstVisibleItemIndex - index)
     if (dist > 20) scrollToItem(index) else animateScrollToItem(index)
+}
+
+/**
+ * Keyed lazy lists keep the previous first row anchored when a row is inserted above it, so a new
+ * measurement would land just outside the viewport. Scrolls it into view if the list was at the top.
+ */
+@Composable
+fun LazyListState.ScrollToNewTopItem(ids: List<Int>, onNewItem: suspend (Int) -> Unit) {
+    // Saveable and not reset by empty lists: returning from the add screen recomposes from Loading.
+    var previousTopId by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(ids) {
+        val prev = previousTopId
+        val top  = ids.firstOrNull() ?: return@LaunchedEffect
+        previousTopId = top
+        if (prev == null || top == prev) return@LaunchedEffect
+        if (ids.getOrNull(1) != prev || firstVisibleItemIndex > 1) return@LaunchedEffect
+        animateScrollToItem(0)
+        onNewItem(top)
+    }
 }
 
 // ---------------------------------------------------------------------------

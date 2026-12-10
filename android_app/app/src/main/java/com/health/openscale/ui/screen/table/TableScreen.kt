@@ -129,6 +129,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.health.openscale.ui.screen.overview.ScrollToNewTopItem
 import java.text.DateFormat
 import java.io.File
 import java.text.SimpleDateFormat
@@ -635,6 +636,16 @@ fun TableScreen(
             lazyListState.animateScrollToItem(0)
             kotlinx.coroutines.delay(1.5.seconds)
             highlightedItemId = null
+        }
+    }
+
+    val rowIds = remember(tableData) { tableData.map { it.measurementId } }
+    lazyListState.ScrollToNewTopItem(rowIds) { newId ->
+        highlightedItemId = newId
+        try {
+            kotlinx.coroutines.delay(1.5.seconds)
+        } finally {
+            if (highlightedItemId == newId) highlightedItemId = null
         }
     }
 
