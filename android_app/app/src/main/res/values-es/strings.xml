@@ -997,4 +997,8 @@
     <string name="evaluation_age_open">%1$d+ años</string>
     <string name="evaluation_error_age_between">%1$d–%2$d</string>
     <string name="evaluation_error_limits">Por debajo del límite inferior</string>
+    <string name="measurement_type_segmental_fat_upper_body">Grasa corporal (tren superior)</string>
+    <string name="measurement_type_segmental_fat_lower_body">Grasa corporal (tren inferior)</string>
+    <string name="measurement_type_segmental_muscle_upper_body">Músculo (tren superior)</string>
+    <string name="measurement_type_segmental_muscle_lower_body">Músculo (tren inferior)</string>
 </resources>
