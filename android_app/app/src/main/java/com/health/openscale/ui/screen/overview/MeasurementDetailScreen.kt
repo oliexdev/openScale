@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
@@ -88,6 +89,7 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
@@ -177,6 +179,18 @@ fun MeasurementDetailScreen(
     val timeFormat = remember { DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()) }
 
     val allUsers by sharedViewModel.allUsers.collectAsState()
+    val recentTags by sharedViewModel.recentTags.collectAsState()
+    val defaultTags = listOf(
+        stringResource(R.string.comment_tag_training),
+        stringResource(R.string.comment_tag_sick),
+        stringResource(R.string.comment_tag_cycle),
+        stringResource(R.string.comment_tag_vacation),
+        stringResource(R.string.comment_tag_feast),
+    )
+    val tagSuggestions = remember(recentTags, defaultTags) {
+        val used = recentTags.map { it.first.lowercase() }.toSet()
+        recentTags + defaultTags.filter { it.lowercase() !in used }.map { it to 0 }
+    }
     var pendingUserId by remember { mutableStateOf<Int?>(null) }
     var showUserPicker by remember { mutableStateOf(false) }
 
@@ -648,9 +662,8 @@ fun MeasurementDetailScreen(
                             valuesState[currentType.id] = finalValue
                         }
                         dialogTargetType = null
-                    }
-                    // Consider `singleLine = true` if appropriate for your TextInputDialog.
-                    // If multiline input is needed for specific text types, adjust TextInputDialog and pass the parameter here.
+                    },
+                    tagSuggestions = if (currentType.key == MeasurementType.COMMENT) tagSuggestions else emptyList(),
                 )
             }
             else -> { /* Should not be reached as DATE/TIME have their own flags and derived are not editable here. */ }
@@ -877,7 +890,7 @@ fun MeasurementValueEditRow(
             if (displayText != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = displayText,
+                        text = if (type.key == MeasurementType.COMMENT) highlightTags(displayText) else AnnotatedString(displayText),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

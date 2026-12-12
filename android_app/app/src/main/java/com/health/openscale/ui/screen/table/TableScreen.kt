@@ -87,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale as ComposeLocale
 import androidx.compose.ui.text.style.TextAlign
@@ -101,6 +102,7 @@ import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.facade.SettingsPreferenceKeys
@@ -153,6 +155,7 @@ data class TableCellData(
     val imageFile: File? = null,
     val imageType: MeasurementType? = null,
     val imageTypeName: String? = null,
+    val hasTags: Boolean = false,
     /** Carried over from the previous measurement, so shown without trend. */
     val inherited: Boolean = false,
 )
@@ -540,6 +543,7 @@ fun TableScreen(
                 typeId to TableCellData(
                     typeId       = typeId,
                     displayValue = displayValueStr,
+                    hasTags = actualType.key == MeasurementType.COMMENT,
                     diffDisplay  = diffDisplayStr.takeUnless { inherited },
                     trend        = if (inherited) Trend.NOT_APPLICABLE else valueWithTrend.trend,
                     evalState    = evalResult?.state,
@@ -1126,7 +1130,7 @@ fun TableDataCellInternal(
                             Spacer(Modifier.width(2.dp))
                         }
                         Text(
-                            text       = cellData.displayValue,
+                            text       = if (cellData.hasTags) highlightTags(cellData.displayValue) else AnnotatedString(cellData.displayValue),
                             style      = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isAggregated) FontWeight.SemiBold else FontWeight.Normal,
                             color      = if (cellData.inherited) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,

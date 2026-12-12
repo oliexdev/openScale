@@ -89,6 +89,8 @@ class MeasurementFacade @Inject constructor(
     fun getMeasurementsForUser(userId: Int): Flow<List<MeasurementWithValues>> =
         query.getMeasurementsForUser(userId)
 
+    fun recentTags(userId: Int): Flow<List<Pair<String, Int>>> = query.recentTags(userId)
+
     suspend fun recalculateDerivedValuesForMeasurement(measurementId: Int) =
         crud.recalculateDerivedValuesForMeasurement(measurementId)
 

@@ -704,6 +704,11 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val recentTags: StateFlow<List<Pair<String, Int>>> =
+        selectedUserId
+            .flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else measurementFacade.recentTags(uid) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /**
      * How far the selected user has come since the start point of each of their goals.
      *

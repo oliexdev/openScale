@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale as ComposeLocale
 import androidx.compose.ui.text.style.TextAlign
@@ -110,6 +111,7 @@ import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.UserGoals
@@ -1155,7 +1157,7 @@ fun MeasurementValueRow(
                     Spacer(Modifier.width(2.dp))
                 }
                 Text(
-                    text       = displayValue,
+                    text       = if (type.key == MeasurementType.COMMENT) highlightTags(displayValue) else AnnotatedString(displayValue),
                     style      = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (valuePrefix.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                     color      = if (inherited) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,

@@ -222,6 +222,11 @@
     <string name="measurement_type_tdee">TDEE</string>
     <string name="measurement_type_calories">Calories</string>
     <string name="measurement_type_comment">Comment</string>
+    <string name="comment_tag_training">#training</string>
+    <string name="comment_tag_sick">#sick</string>
+    <string name="comment_tag_cycle">#cycle</string>
+    <string name="comment_tag_vacation">#vacation</string>
+    <string name="comment_tag_feast">#feast</string>
     <string name="measurement_type_photo">Photo</string>
     <string name="measurement_type_date">Date</string>
     <string name="measurement_type_time">Time</string>
