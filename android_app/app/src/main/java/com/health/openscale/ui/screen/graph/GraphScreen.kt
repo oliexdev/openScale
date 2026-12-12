@@ -17,10 +17,12 @@
  */
 package com.health.openscale.ui.screen.graph
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -47,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,10 +64,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
+import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.facade.SettingsPreferenceKeys
+import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.model.ValueWithDifference
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.navigation.Routes
@@ -71,8 +78,9 @@ import com.health.openscale.ui.screen.components.MeasurementChart
 import com.health.openscale.ui.screen.components.provideFilterTopBarAction
 import com.health.openscale.ui.screen.components.rememberAddMeasurementActionButton
 import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
+import com.health.openscale.ui.screen.components.rememberResolvedAggregationLevel
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
-import com.health.openscale.ui.screen.overview.MeasurementValueRow
+import com.health.openscale.ui.screen.overview.MeasurementRowExpandable
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import java.text.DateFormat
@@ -101,14 +109,21 @@ fun GraphScreen(
 
     val userEvalContext by sharedViewModel.userEvaluationContext.collectAsState()
     val selectedUserId  by sharedViewModel.selectedUserId.collectAsState()
+    val activeAggregationLevel by rememberResolvedAggregationLevel(
+        screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
+        sharedViewModel   = sharedViewModel,
+    )
+    val isAggregated = activeAggregationLevel != AggregationLevel.NONE
 
     // ── BottomSheet state ─────────────────────────────────────────────────────
     val sheetState        = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var sheetMeasurementId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sheetPeriodStart   by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDeleteDialog   by remember { mutableStateOf(false) }
 
     // ── Double-tap detection ──────────────────────────────────────────────────
-    var lastTapId  by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Measurement id, or the period start of an aggregated entry
+    var lastTapKey by rememberSaveable { mutableStateOf<Long?>(null) }
     var lastTapAt  by rememberSaveable { mutableStateOf(0L) }
     val doubleTapWindowMs = 600L
 
@@ -170,6 +185,16 @@ fun GraphScreen(
     val sheetMeasurement = remember(sheetMeasurementId, allMeasurementsWithValues) {
         allMeasurementsWithValues.firstOrNull { it.measurement.id == sheetMeasurementId }
     }
+    val sheetAggregate = remember(sheetPeriodStart, graphState, isAggregated) {
+        if (!isAggregated) null
+        else (graphState as? SharedViewModel.UiState.Success)?.data
+            ?.firstOrNull { it.periodStartMillis == sheetPeriodStart }
+    }
+    val hasSheet = sheetMeasurement != null || sheetAggregate != null
+    val closeSheet = {
+        sheetMeasurementId = null
+        sheetPeriodStart   = null
+    }
     val useSidePane = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
@@ -179,67 +204,66 @@ fun GraphScreen(
                 .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
                 .format(Date(mwv.measurement.timestamp))
         }
-        val visibleValues = mwv.values.filter { it.type.isEnabled }
-
-        Column(
-            modifier            = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val uid = selectedUserId
+        SheetDetails(
+            title   = dateStr,
+            values  = mwv.values.filter { it.type.isEnabled }.map {
+                ValueWithDifference(currentValue = it, difference = null, trend = Trend.NOT_APPLICABLE)
+            },
+            measurement           = mwv,
+            sharedViewModel       = sharedViewModel,
+            userEvaluationContext = userEvalContext,
+            onClose               = closeSheet.takeIf { useSidePane },
         ) {
-            Row(
-                modifier          = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            IconButton(
+                enabled = uid != null,
+                onClick = {
+                    closeSheet()
+                    if (uid != null) navController.navigate(Routes.measurementDetail(mwv.measurement.id, uid))
+                },
             ) {
-                Text(
-                    text     = dateStr,
-                    style    = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    imageVector        = Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.action_edit_measurement_desc),
                 )
-                val uid = selectedUserId
-                IconButton(
-                    enabled = uid != null,
-                    onClick = {
-                        sheetMeasurementId = null
-                        if (uid != null) {
-                            navController.navigate(
-                                Routes.measurementDetail(mwv.measurement.id, uid)
-                            )
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.action_edit_measurement_desc),
-                    )
-                }
-                IconButton(
-                    enabled = uid != null,
-                    onClick = { showDeleteDialog = true },
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.action_delete_measurement_desc),
-                    )
-                }
-                IconButton(onClick = { sheetMeasurementId = null }) {
-                    Icon(
-                        imageVector        = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.cancel_button),
-                    )
-                }
             }
+            IconButton(
+                enabled = uid != null,
+                onClick = { showDeleteDialog = true },
+            ) {
+                Icon(
+                    imageVector        = Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.action_delete_measurement_desc),
+                )
+            }
+        }
+    }
 
-            visibleValues.forEach { v ->
-                MeasurementValueRow(
-                    sharedViewModel       = sharedViewModel,
-                    valueWithTrend        = ValueWithDifference(
-                        currentValue = v,
-                        difference   = null,
-                        trend        = Trend.NOT_APPLICABLE,
-                    ),
-                    userEvaluationContext = userEvalContext,
-                    measurement           = mwv,
+    val aggregateDetails: @Composable (AggregatedMeasurement) -> Unit = { agg ->
+        val mwv = agg.enriched.measurementWithValues
+        val periodLabel = activeAggregationLevel.periodLabel(
+            timestamp          = mwv.measurement.timestamp,
+            calendarWeekAbbrev = stringResource(R.string.calendar_week_abbrev),
+        )
+        val openDrillDown = {
+            closeSheet()
+            navController.navigate(Routes.overviewDrillDown(agg.periodStartMillis, agg.periodEndMillis))
+        }
+        SheetDetails(
+            title                 = "$periodLabel (${agg.aggregatedFromCount})",
+            onTitleClick          = openDrillDown,
+            values                = agg.enriched.valuesWithTrend.filter { it.currentValue.type.isEnabled },
+            measurement           = mwv,
+            sharedViewModel       = sharedViewModel,
+            userEvaluationContext = userEvalContext,
+            onClose               = closeSheet.takeIf { useSidePane },
+            valuePrefix           = if (agg.isAggregated) "⌀ " else "",
+        ) {
+            IconButton(onClick = openDrillDown) {
+                Icon(
+                    imageVector        = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint               = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -275,21 +299,22 @@ fun GraphScreen(
                             showPeriodChart   = true,
                             showFilterTitle   = true,
                             onPointSelected   = { selectedTs ->
-                                val result = sharedViewModel.findClosestMeasurement(
-                                    selectedTs,
-                                    allMeasurementsWithValues,
-                                ) ?: return@MeasurementChart
-
-                                val (_, mwv) = result
-                                val id  = mwv.measurement.id
+                                val key = if (isAggregated) {
+                                    (graphState as? SharedViewModel.UiState.Success)?.data
+                                        ?.firstOrNull { selectedTs in it.periodStartMillis until it.periodEndMillis }
+                                        ?.periodStartMillis
+                                } else {
+                                    sharedViewModel.findClosestMeasurement(selectedTs, allMeasurementsWithValues)
+                                        ?.second?.measurement?.id?.toLong()
+                                } ?: return@MeasurementChart
                                 val now = System.currentTimeMillis()
 
-                                if (lastTapId == id && (now - lastTapAt) <= doubleTapWindowMs) {
-                                    sheetMeasurementId = id
-                                    lastTapId = null
+                                if (lastTapKey == key && (now - lastTapAt) <= doubleTapWindowMs) {
+                                    if (isAggregated) sheetPeriodStart = key else sheetMeasurementId = key.toInt()
+                                    lastTapKey = null
                                     lastTapAt = 0L
                                 } else {
-                                    lastTapId = id
+                                    lastTapKey = key
                                     lastTapAt = now
                                 }
                             },
@@ -298,29 +323,83 @@ fun GraphScreen(
                 }
             }
         }
-        if (useSidePane && sheetMeasurement != null) {
+        if (useSidePane && hasSheet) {
             Surface(
                 modifier = Modifier.width(360.dp).fillMaxHeight(),
                 color    = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    measurementDetails(sheetMeasurement)
+                    sheetAggregate?.let { aggregateDetails(it) } ?: sheetMeasurement?.let { measurementDetails(it) }
                 }
             }
         }
     }
 
     // ── Measurement details: bottom sheet, or a side pane on expanded windows ─
-    if (!useSidePane && sheetMeasurementId != null && sheetMeasurement != null) {
-        LaunchedEffect(sheetMeasurementId) { sheetState.expand() }
+    if (!useSidePane && hasSheet) {
+        LaunchedEffect(sheetMeasurementId, sheetPeriodStart) { sheetState.expand() }
 
         ModalBottomSheet(
-            onDismissRequest = { sheetMeasurementId = null },
+            onDismissRequest = closeSheet,
             sheetState       = sheetState,
             dragHandle       = { BottomSheetDefaults.DragHandle() },
             containerColor   = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            measurementDetails(sheetMeasurement)
+            sheetAggregate?.let { aggregateDetails(it) } ?: sheetMeasurement?.let { measurementDetails(it) }
+        }
+    }
+}
+
+/** Sheet / side-pane body: a title row with [actions], then one row per value. The side pane needs [onClose]. */
+@Composable
+private fun SheetDetails(
+    title: String,
+    values: List<ValueWithDifference>,
+    measurement: MeasurementWithValues,
+    sharedViewModel: SharedViewModel,
+    userEvaluationContext: UserEvaluationContext?,
+    onClose: (() -> Unit)?,
+    onTitleClick: (() -> Unit)? = null,
+    valuePrefix: String = "",
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Column(
+        modifier            = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier          = Modifier
+                .fillMaxWidth()
+                .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text     = title,
+                style    = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            actions()
+            if (onClose != null) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector        = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cancel_button),
+                    )
+                }
+            }
+        }
+        val expandedTypeIds = remember(measurement) { mutableStateMapOf<Int, Boolean>() }
+        values.forEach { v ->
+            MeasurementRowExpandable(
+                sharedViewModel       = sharedViewModel,
+                valueWithTrend        = v,
+                userEvaluationContext = userEvaluationContext,
+                measurement           = measurement,
+                expandedTypeIds       = expandedTypeIds,
+                valuePrefix           = valuePrefix,
+            )
         }
     }
 }
