@@ -33,3 +33,4 @@ Chipsea-BLE = Chipsea GATT body-fat scale (service 0xFFF0, vendor app "OKOK Inte
 Urikar Aero I = Sold with the Fitdays app (the label reads "Urikar APP"). The display unit (kg, lb, st) follows the weight unit set in openScale. Body composition needs bare feet on the electrodes; without contact only the weight is recorded.
 Eufy Smart Scale T9140 = Only units that advertise as "eufy T9140". T9140 units that advertise as "eufy T9120" are supported as Eufy A1. See [#772](https://github.com/oliexdev/openScale/issues/772)
 Dr. Trust SSW526 = Body composition is computed by openScale from the measured impedance with standard BIA formulas, so it differs from the Dr Trust 360 app's (closed) figures; weight, BMI and impedance match. See [#1257](https://github.com/oliexdev/openScale/issues/1257)
+AFU-WL-TZ-A1 = Stay barefoot on the scale until the measurement completes; stepping off before the impedance frame arrives saves weight only.

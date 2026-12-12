@@ -23,6 +23,7 @@ import com.health.openscale.core.bluetooth.scales.HealthKeep280Handler
 import com.health.openscale.core.bluetooth.scales.BeurerBF450Handler
 import com.health.openscale.core.bluetooth.scales.ScaleDeviceHandler
 import com.health.openscale.core.bluetooth.scales.AAAxHandler
+import com.health.openscale.core.bluetooth.scales.AfuA1Handler
 import com.health.openscale.core.bluetooth.scales.AfuB1Handler
 import com.health.openscale.core.bluetooth.scales.AiLinkBroadcastHandler
 import com.health.openscale.core.bluetooth.scales.FitTrackDaraHandler
@@ -160,6 +161,7 @@ class ScaleFactory @Inject constructor(
             ::PicoocBroadcastHandler,
             ::ActiveEraBF06Handler,
             ::AfuB1Handler,
+            ::AfuA1Handler,
             ::KeepS3Handler,
             ::OmronWlcHandler,
             ::BeurerBF450Handler,
