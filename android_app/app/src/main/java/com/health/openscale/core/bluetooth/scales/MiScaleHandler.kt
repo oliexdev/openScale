@@ -44,9 +44,6 @@ import com.health.openscale.core.bluetooth.libs.MiScaleLib
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.ConverterUtils
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -64,7 +61,6 @@ import com.health.openscale.core.data.Percent
  * Goals:
  * - Clean separation between v1 and v2 (primary service per variant).
  * - Avoid duplicate writes/subscribes across services to reduce "not found" noise.
- * - Add a history fallback for firmwares that ignore the "only last" marker.
  * - Keep logic resilient (best-effort writes, clear logs).
  *
  * Empirical expectations:
@@ -109,9 +105,6 @@ class MiScaleHandler : ScaleDeviceHandler() {
     private var importedHistory = 0
     private var pendingHistoryCount = -1
     private var warnedHistoryStatusBits = false
-
-    // Timers
-    private var historyFallbackJob: Job? = null
 
     // ----- Body-composition algorithm selection (per-scale setting) -----
 
@@ -356,13 +349,9 @@ class MiScaleHandler : ScaleDeviceHandler() {
         // Must come after the "waiting" message: the GATT ops above are only queued, so both
         // messages land within the snackbar collector's 150 ms debounce, which keeps only the last.
         if (downgraded) userWarn(R.string.bt_warn_mi_scale_variant_downgraded)
-
-        // Arm fallback in case firmware ignores the "only last" count response.
-        armHistoryFallbackTimer(svcPrimary, svcAlternate)
     }
 
     override fun onDisconnected() {
-        historyFallbackJob?.cancel(); historyFallbackJob = null
         histBufReset()
         historyMode = false
         importedHistory = 0
@@ -696,34 +685,6 @@ class MiScaleHandler : ScaleDeviceHandler() {
                 runCatching { writeTo(SERVICE_WEIGHT, CHAR_MI_HISTORY, payload, withResponse = true) }
             }
     }
-
-    /** Arm one-shot fallback if 0x01<count> response did not arrive. */
-    private fun armHistoryFallbackTimer(svcPrimary: UUID, svcAlternate: UUID) {
-        historyFallbackJob?.cancel()
-        historyFallbackJob = scope.launch {
-            delay(1000)
-            if (!historyMode || pendingHistoryCount >= 0) return@launch
-
-            logW("No history count response on primary; attempting fallback (ALL records).")
-
-            val uniq2 = unique16()
-            val all = byteArrayOf(0x01, 0x00, 0x00, (uniq2 shr 8).toByte(), (uniq2 and 0xFF).toByte())
-
-            runCatching {
-                writeTo(svcPrimary, CHAR_MI_HISTORY, ENABLE_HISTORY_MAGIC, withResponse = true)
-                writeTo(svcPrimary, CHAR_MI_HISTORY, all, withResponse = true)
-                writeTo(svcPrimary, CHAR_MI_HISTORY, byteArrayOf(0x02), withResponse = true)
-            }.onFailure { logI("Primary fallback write failed: ${it.message}") }
-
-            runCatching {
-                setNotifyOn(svcAlternate, CHAR_MI_HISTORY)
-                writeTo(svcAlternate, CHAR_MI_HISTORY, ENABLE_HISTORY_MAGIC, withResponse = true)
-                writeTo(svcAlternate, CHAR_MI_HISTORY, all, withResponse = true)
-                writeTo(svcAlternate, CHAR_MI_HISTORY, byteArrayOf(0x02), withResponse = true)
-            }.onFailure { logI("Alternate fallback write failed: ${it.message}") }
-        }
-    }
-
 
     private fun getLastImportedTimestamp(userId: Int): Int {
         return settingsGetInt("last_imported_ts_$userId", 0)
