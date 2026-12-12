@@ -12,4 +12,7 @@
     <cache-path
         name="camera"
         path="camera/" />
+    <cache-path
+        name="reports"
+        path="reports/" />
 </paths>

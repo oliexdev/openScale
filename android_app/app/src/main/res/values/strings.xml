@@ -1090,4 +1090,22 @@
     <string name="dialog_message_export_photos">Export only the CSV, or a ZIP file with the CSV and all photos? The ZIP can be imported again, photos included.</string>
     <string name="action_export_csv_only">CSV only</string>
     <string name="action_export_zip_with_photos">ZIP with photos</string>
+    <string name="report_action">Report</string>
+    <string name="report_title">Progress report</string>
+    <string name="report_label_age">Age</string>
+    <string name="report_label_measurements">Measurements</string>
+    <string name="report_label_period">Period</string>
+    <string name="report_label_table">Table</string>
+    <string name="report_table_none">None</string>
+    <string name="report_table_month">Monthly averages</string>
+    <string name="report_table_week">Weekly averages</string>
+    <string name="report_table_all">All measurements</string>
+    <string name="report_per_week">%1$s per week</string>
+    <string name="report_col_date">Date</string>
+    <string name="report_footer">Created with openScale on %1$s</string>
+    <string name="report_page">Page %1$d of %2$d</string>
+    <string name="report_share">Share report</string>
+    <string name="report_share_action">Share</string>
+    <string name="report_save">Save</string>
+    <string name="report_error">The report could not be created.</string>
 </resources>

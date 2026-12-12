@@ -17,6 +17,14 @@
  */
 package com.health.openscale.ui.screen.statistics
 
+import com.health.openscale.ui.screen.components.rememberContextualSelectedTypeIds
+import com.health.openscale.ui.screen.components.rememberContextualBooleanSetting
+import com.health.openscale.ui.screen.components.SHOW_TYPE_FILTER_ROW_SUFFIX
+import com.health.openscale.ui.screen.components.SELECTED_TYPES_SUFFIX
+import com.health.openscale.ui.screen.components.MeasurementTypeFilterRow
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +40,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Remove
@@ -45,6 +54,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +76,7 @@ import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.screen.components.MeasurementChart
 import com.health.openscale.ui.screen.components.provideFilterTopBarAction
+import com.health.openscale.ui.shared.TopBarAction
 import com.health.openscale.ui.screen.components.rememberAddMeasurementActionButton
 import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
@@ -107,6 +120,12 @@ fun StatisticsScreen(
         sharedViewModel   = sharedViewModel,
         screenContextName = SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT,
     )
+    var showReportDialog by rememberSaveable { mutableStateOf(false) }
+    val reportAction = TopBarAction(
+        icon = Icons.Default.PictureAsPdf,
+        onClick = { showReportDialog = true },
+        contentDescriptionResId = R.string.report_action,
+    )
     val title               = stringResource(R.string.route_title_statistics)
     val noRelevantTypesMsg  = stringResource(R.string.statistics_no_relevant_types)
     val noDataMsg           = stringResource(R.string.no_data_available)
@@ -114,17 +133,63 @@ fun StatisticsScreen(
     // Use Unit as key — filterAction is recreated on every recomposition
     LaunchedEffect(Unit) {
         sharedViewModel.setTopBarTitle(title)
-        sharedViewModel.setTopBarActions(listOfNotNull(bluetoothAction, addMeasurementAction, filterAction))
+        sharedViewModel.setTopBarActions(listOfNotNull(bluetoothAction, addMeasurementAction, reportAction, filterAction))
     }
 
-    val relevantTypes = remember(allTypes) {
+    val scope = rememberCoroutineScope()
+    val showTypeFilterRow by rememberContextualBooleanSetting(
+        screenContextName = SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT,
+        settingSuffix     = SHOW_TYPE_FILTER_ROW_SUFFIX,
+        observeBoolean    = { key, default -> sharedViewModel.observeSetting(key, default) },
+        defaultValue      = true,
+    )
+    val selectedTypeIds by rememberContextualSelectedTypeIds(
+        screenContextName = SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT,
+        observeStringSet  = { key, default -> sharedViewModel.observeSetting(key, default) },
+    )
+
+    val selectableTypes = remember(allTypes) {
         allTypes.filter {
             it.isEnabled &&
                     (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT)
         }
     }
+    // Nothing chosen yet means the defaults, as in the other screens' type rows.
+    val relevantTypes = remember(selectableTypes, selectedTypeIds) {
+        if (selectedTypeIds.isEmpty()) defaultStatisticsTypes(selectableTypes)
+        else selectableTypes.filter { it.id.toString() in selectedTypeIds }
+    }
+
+    if (showReportDialog) {
+        MeasurementReportDialog(
+            sharedViewModel = sharedViewModel,
+            types           = relevantTypes.filterNot { it.isInternal },
+            onDismiss       = { showReportDialog = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = showTypeFilterRow) {
+            MeasurementTypeFilterRow(
+                allMeasurementTypesProvider = { allTypes },
+                selectedTypeIdsFlowProvider = {
+                    sharedViewModel.observeSetting(
+                        "${SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT}$SELECTED_TYPES_SUFFIX", emptySet(),
+                    )
+                },
+                onPersistSelectedTypeIds = { ids ->
+                    scope.launch {
+                        sharedViewModel.saveSetting(
+                            "${SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT}$SELECTED_TYPES_SUFFIX", ids,
+                        )
+                    }
+                },
+                onSelectionChanged    = {},
+                filterLogic           = { types -> types.filter { it in selectableTypes } },
+                defaultSelectionLogic = { types -> defaultStatisticsTypes(types).map { it.id } },
+                allowEmptySelection   = false,
+            )
+        }
         when (val state = statsUiState) {
             is SharedViewModel.UiState.Loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -191,6 +256,13 @@ fun StatisticsScreen(
         }
     }
 }
+
+private val DEFAULT_STATISTICS_KEYS = setOf(
+    MeasurementType.WEIGHT, MeasurementType.BMI, MeasurementType.BODY_FAT, MeasurementType.WATER, MeasurementType.MUSCLE,
+)
+
+private fun defaultStatisticsTypes(types: List<MeasurementType>) =
+    types.filter { it.key in DEFAULT_STATISTICS_KEYS }.ifEmpty { types.take(1) }
 
 /**
  * Calculates statistics for a given list of enriched measurements and a target type.

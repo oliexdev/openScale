@@ -704,6 +704,24 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The selected user's measurements in the time range of [screenContextName], unsmoothed, oldest first. */
+    suspend fun reportMeasurements(screenContextName: String, level: AggregationLevel): List<AggregatedMeasurement> {
+        val uid = selectedUserId.value ?: return emptyList()
+        val bounds = timeRangeBoundsFlow(screenContextName).first()
+        return measurementFacade.pipeline(
+            userId               = uid,
+            measurementTypesFlow = measurementTypes,
+            startTimeMillisFlow  = flowOf(bounds.first),
+            endTimeMillisFlow    = flowOf(bounds.second),
+            typesToSmoothFlow    = flowOf(emptySet()),
+            algorithmFlow        = flowOf(SmoothingAlgorithm.NONE),
+            alphaFlow            = smoothingAlpha,
+            windowFlow           = smoothingWindowSize,
+            maxGapDaysFlow       = smoothingMaxGapDays,
+            aggregationLevelFlow = flowOf(level),
+        ).first().sortedBy { it.enriched.measurementWithValues.measurement.timestamp }
+    }
+
     val recentTags: StateFlow<List<Pair<String, Int>>> =
         selectedUserId
             .flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else measurementFacade.recentTags(uid) }
