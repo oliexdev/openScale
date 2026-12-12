@@ -17,7 +17,6 @@
  */
 package com.health.openscale.ui.screen.components
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.UserGoals
@@ -63,9 +63,8 @@ import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.common.vicoTheme
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoField
-import java.util.Locale
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -385,92 +384,76 @@ internal fun rememberMarkerVisibilityListener(
 
 private enum class ChartDateScale(
     val dateSkeleton: String,
+    private val unit: ChronoUnit,
     private val shortestUnitDays: Int,
 ) {
-    DAY("dMMM", 1),
-    MONTH("MMMyy", 28),
-    YEAR("y", 365);
+    DAY("dMMM", ChronoUnit.DAYS, 1),
+    MONTH("MMMyy", ChronoUnit.MONTHS, 28),
+    YEAR("y", ChronoUnit.YEARS, 365);
 
-    fun fittingTickDays(
+    /** Calendar-aligned ticks in [visibleDays] whose labels fit next to each other. */
+    fun tickDays(
         visibleDays: ClosedFloatingPointRange<Double>,
         dataDays: ClosedFloatingPointRange<Double>,
-        estimatedGapDays: Double,
-        labelWidthDays: (Double) -> Double,
-    ): List<Double> {
-        var minimumGapDays = estimatedGapDays
-        while (true) {
-            val ticks = tickDays(visibleDays, dataDays, minimumGapDays)
-            val widths = ticks.map(labelWidthDays)
-            val widest = widths.maxOrNull() ?: return emptyList()
-
-            // A wider label can change the calendar interval and put different dates on the axis.
-            if (widest > minimumGapDays) {
-                minimumGapDays = widest
-                continue
-            }
-
-            return ticks.filterIndexed { index, day ->
-                val halfWidth = widths[index] / 2
-                day - halfWidth >= visibleDays.start && day + halfWidth <= visibleDays.endInclusive
-            }
-        }
-    }
-
-    private fun tickDays(
-        visibleDays: ClosedFloatingPointRange<Double>,
-        dataDays: ClosedFloatingPointRange<Double>,
-        minimumGapDays: Double,
+        labelWidthDays: Double,
+        aggregation: AggregationLevel,
     ): List<Double> {
         val start = maxOf(visibleDays.start, dataDays.start)
         val end = minOf(visibleDays.endInclusive, dataDays.endInclusive)
         if (start > end) return emptyList()
 
-        val gap = minimumGapDays.coerceAtMost(dataDays.endInclusive - dataDays.start + 1)
-        val step = ceil(gap / shortestUnitDays).toLong().coerceAtLeast(1)
-        val firstDay = ceil(start).toLong()
-        val lastDay = floor(end).toLong()
-        val firstIndex = unitIndex(LocalDate.ofEpochDay(firstDay))
-        val alignedIndex = firstIndex - Math.floorMod(firstIndex, step)
-
-        val ticks = generateSequence(alignedIndex) { it + step }
-            .map(::epochDay)
-            .takeWhile { it <= lastDay }
-            .filter { it >= firstDay }
-            .map(Long::toDouble)
+        val gap = labelWidthDays.coerceAtMost(dataDays.endInclusive - dataDays.start + 1)
+        var step = ceil(gap / shortestUnitDays).toLong().coerceAtLeast(1)
+        var origin = ORIGIN
+        if (this == DAY && aggregation == AggregationLevel.WEEK) {
+            // Weekly aggregates are plotted at the start of their week.
+            step = ceil(step / 7.0).toLong() * 7
+            origin = ORIGIN.with(TemporalAdjusters.previousOrSame(LocaleUtils.systemWeekFields().firstDayOfWeek))
+        }
+        val firstIndex = unit.between(origin, LocalDate.ofEpochDay(ceil(start).toLong()))
+        val ticks = generateSequence(firstIndex - Math.floorMod(firstIndex, step)) { it + step }
+            .map { origin.plus(it, unit).toEpochDay().toDouble() }
+            .takeWhile { it <= end }
+            .filter { it >= start }
             .toList()
 
-        return ticks.ifEmpty { listOf((start + end) / 2) }
+        val halfWidth = labelWidthDays / 2
+        // Without a fitting tick (e.g. one point, or points only at the edges), label the middle
+        // so the axis isn't blank.
+        return ticks.filter {
+            it - halfWidth >= visibleDays.start && it + halfWidth <= visibleDays.endInclusive
+        }.ifEmpty { listOf((start + end) / 2) }
     }
 
-    private fun unitIndex(date: LocalDate): Long = when (this) {
-        DAY -> date.toEpochDay()
-        MONTH -> date.getLong(ChronoField.PROLEPTIC_MONTH)
-        YEAR -> date.year.toLong()
-    }
+    companion object {
+        private val ORIGIN = LocalDate.of(1900, 1, 1)
 
-    private fun epochDay(index: Long): Long = when (this) {
-        DAY -> index
-        MONTH -> LocalDate.of(0, 1, 1).plusMonths(index).toEpochDay()
-        YEAR -> LocalDate.of(index.toInt(), 1, 1).toEpochDay()
+        fun of(context: CartesianDrawingContext, aggregation: AggregationLevel): ChartDateScale = with(context) {
+            val visibleSpanDays = minOf(ranges.maxX - ranges.minX, layerBounds.width * daysPerPixel)
+            val bySpan = when {
+                visibleSpanDays >= 2 * 365 -> YEAR
+                visibleSpanDays >= 90 -> MONTH
+                else -> DAY
+            }
+            // Ticks finer than the aggregation would fall between the plotted periods.
+            val byAggregation = when (aggregation) {
+                AggregationLevel.YEAR -> YEAR
+                AggregationLevel.MONTH -> MONTH
+                else -> DAY
+            }
+            maxOf(bySpan, byAggregation)
+        }
     }
-}
-
-private fun chartDateScale(visibleSpanDays: Double): ChartDateScale = when {
-    visibleSpanDays >= 2 * 365 -> ChartDateScale.YEAR
-    visibleSpanDays >= 90 -> ChartDateScale.MONTH
-    else -> ChartDateScale.DAY
 }
 
 // Vico reports zoom-scaled spacing in pixels per x step. The model's x values are epoch days.
 private val CartesianDrawingContext.daysPerPixel: Double
     get() = ranges.xStep / layerDimensions.xSpacing
 
-private fun CartesianDrawingContext.dateScale(): ChartDateScale =
-    chartDateScale(minOf(ranges.maxX - ranges.minX, layerBounds.width * daysPerPixel))
-
 private class ChartDateItemPlacer(
     private val label: TextComponent,
     private val formatter: CartesianValueFormatter,
+    private val aggregation: AggregationLevel,
 ) : HorizontalAxis.ItemPlacer by HorizontalAxis.ItemPlacer.aligned() {
     override fun getLabelValues(
         context: CartesianDrawingContext,
@@ -480,14 +463,17 @@ private class ChartDateItemPlacer(
     ): List<Double> = with(context) {
         val labelRange = maxOf(visibleXRange.start, fullXRange.start)..
             minOf(visibleXRange.endInclusive, fullXRange.endInclusive)
-        dateScale().fittingTickDays(
+        // The 28th of every month covers the widest month name and day number.
+        val widestLabel = (1..12).maxOf { month ->
+            val day = LocalDate.of(2000, month, 28).toEpochDay().toDouble()
+            label.getWidth(this, formatter.format(this, day, null))
+        }
+        ChartDateScale.of(this, aggregation).tickDays(
             visibleDays = labelRange,
             dataDays = ranges.minX..ranges.maxX,
-            estimatedGapDays = maxLabelWidth * daysPerPixel,
-        ) { day ->
-            val text = formatter.format(this, day, null)
-            label.getWidth(this, text) * daysPerPixel
-        }
+            labelWidthDays = widestLabel * daysPerPixel,
+            aggregation = aggregation,
+        )
     }
 }
 
@@ -517,20 +503,12 @@ private class ChartDateLabel(color: Color) : TextComponent(
 }
 
 @Composable
-internal fun rememberChartDateAxis(): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
+internal fun rememberChartDateAxis(aggregation: AggregationLevel): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
     val locale = LocalConfiguration.current.locales[0]
-    val formatter = remember(locale) {
-        // Tick dates use LocalDate's Gregorian calendar. Keep the locale's language and date order.
-        val gregorianLocale = Locale.Builder()
-            .setLocale(locale)
-            .setUnicodeLocaleKeyword("ca", "gregory")
-            .build()
-        val formatters = ChartDateScale.entries.associateWith {
-            val pattern = DateFormat.getBestDateTimePattern(gregorianLocale, it.dateSkeleton)
-            DateTimeFormatter.ofPattern(pattern, gregorianLocale)
-        }
+    val formatter = remember(locale, aggregation) {
+        val formatters = ChartDateScale.entries.associateWith { LocaleUtils.dateFormatter(it.dateSkeleton) }
         CartesianValueFormatter { context, value, _ ->
-            val scale = (context as? CartesianDrawingContext)?.dateScale() ?: ChartDateScale.DAY
+            val scale = (context as? CartesianDrawingContext)?.let { ChartDateScale.of(it, aggregation) } ?: ChartDateScale.DAY
             formatters.getValue(scale).format(LocalDate.ofEpochDay(value.roundToLong()))
         }
     }
@@ -539,7 +517,7 @@ internal fun rememberChartDateAxis(): HorizontalAxis<Axis.Position.Horizontal.Bo
     return HorizontalAxis.rememberBottom(
         label = label,
         valueFormatter = formatter,
-        itemPlacer = remember(label, formatter) { ChartDateItemPlacer(label, formatter) },
+        itemPlacer = remember(label, formatter, aggregation) { ChartDateItemPlacer(label, formatter, aggregation) },
         guideline = null,
     )
 }

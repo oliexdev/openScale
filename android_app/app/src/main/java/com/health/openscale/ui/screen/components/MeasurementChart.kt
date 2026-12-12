@@ -170,6 +170,7 @@ fun MeasurementChart(
     val isSmoothingActive by remember {
         sharedViewModel.selectedSmoothingAlgorithm.map { it != SmoothingAlgorithm.NONE }
     }.collectAsStateWithLifecycle(initialValue = false)
+    val activeAggregationLevel by rememberResolvedAggregationLevel(screenContextName, sharedViewModel)
 
     // ── Time range — still needed for the filter title label and period chart ─
     // Note: start/end are NOT passed to the data pipeline anymore (that happens
@@ -205,7 +206,16 @@ fun MeasurementChart(
     // Unwrap AggregatedMeasurement → EnrichedMeasurement for chart rendering
     val allEnrichedData: List<EnrichedMeasurement> = remember(screenState) {
         when (val s = screenState) {
-            is SharedViewModel.UiState.Success -> s.data.map { it.enriched }
+            // An aggregate stands for its whole period; plotting it at the period start puts it
+            // on the date tick of that week, month or year.
+            is SharedViewModel.UiState.Success -> s.data.map { agg ->
+                val mwv = agg.enriched.measurementWithValues
+                agg.enriched.copy(
+                    measurementWithValues = mwv.copy(
+                        measurement = mwv.measurement.copy(timestamp = agg.periodStartMillis),
+                    ),
+                )
+            }
             else -> emptyList()
         }
     }
@@ -465,7 +475,7 @@ fun MeasurementChart(
                     rememberVicoZoomState(initialZoom = Zoom.Content)
                 }
 
-                val xAxis = if (targetMeasurementTypeId == null) rememberChartDateAxis() else null
+                val xAxis = if (targetMeasurementTypeId == null) rememberChartDateAxis(activeAggregationLevel) else null
 
                 val startYAxis = if (showYAxis)
                     VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal())
