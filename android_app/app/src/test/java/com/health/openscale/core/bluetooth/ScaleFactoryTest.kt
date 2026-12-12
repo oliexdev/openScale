@@ -600,6 +600,7 @@ class ScaleFactoryTest {
             "swan.deci_kg",
             "swan.mgb",
             "taylor.5331891",
+            "terraillon.smart_connect",
             "trisa.body_analyze_4.0",
             "urikar.aero_i",
             "vitafit.vt701",
