@@ -520,6 +520,7 @@ class ScaleFactoryTest {
             "eufy.c20_t9130",
             "eufy.p1_t9147",
             "eufy.smart_scale_p2",
+            "eufy.t9140",
             "excelvan.cf36xble",
             "exingtech.y1",
             "fitdays.fg2202wb",
