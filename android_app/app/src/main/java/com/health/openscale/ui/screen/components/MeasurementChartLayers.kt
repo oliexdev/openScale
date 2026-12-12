@@ -24,17 +24,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.health.openscale.R
+import androidx.compose.ui.unit.sp
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.utils.LocaleUtils
+import com.patrykandpatrick.vico.compose.cartesian.CartesianDrawingContext
 import com.patrykandpatrick.vico.compose.cartesian.axis.Axis
+import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisGuidelineComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
@@ -47,20 +49,25 @@ import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarker
 import com.patrykandpatrick.vico.compose.cartesian.marker.CartesianMarkerVisibilityListener
 import com.patrykandpatrick.vico.compose.cartesian.marker.DefaultCartesianMarker
 import com.patrykandpatrick.vico.compose.cartesian.marker.rememberDefaultCartesianMarker
+import com.patrykandpatrick.vico.compose.common.DrawingContext
 import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.Insets
 import com.patrykandpatrick.vico.compose.common.LayeredComponent
+import com.patrykandpatrick.vico.compose.common.Position
 import com.patrykandpatrick.vico.compose.common.component.ShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.TextComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
+import com.patrykandpatrick.vico.compose.common.vicoTheme
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToLong
 
 // Helper data class for holding 4 partitioned series
 private data class Quad<T>(val first: T, val second: T, val third: T, val fourth: T)
@@ -375,39 +382,142 @@ internal fun rememberMarkerVisibilityListener(
     }
 }
 
-/**
- * Remembers a [CartesianValueFormatter] for the X-axis that formats epoch day floats
- * back to human-readable date strings. The date format adapts to the current [aggregationLevel]:
- */
-@Composable
-internal fun rememberXAxisValueFormatter(
-    chartSeries: List<ChartSeries>,
-    aggregationLevel: AggregationLevel = AggregationLevel.NONE,
-): CartesianValueFormatter {
-    val weekAbbrev = stringResource(R.string.calendar_week_abbrev)
-    return remember(chartSeries, aggregationLevel, weekAbbrev) {
-        val xToDatesMap = chartSeries.flatMap { it.points }.associate { it.x to it.date }
+private enum class ChartDateScale(
+    val dateSkeleton: String,
+    private val unit: ChronoUnit,
+    private val shortestUnitDays: Int,
+) {
+    DAY("dMMM", ChronoUnit.DAYS, 1),
+    MONTH("MMMyy", ChronoUnit.MONTHS, 28),
+    YEAR("y", ChronoUnit.YEARS, 365);
 
-        // The 'w' pattern letter resolves against the formatter's locale, which would let the
-        // axis disagree with the table and overview. Build the week label from the shared rule
-        // instead; the other levels have no such ambiguity.
-        val weekFields = LocaleUtils.systemWeekFields()
+    /** Calendar-aligned ticks in [visibleDays] whose labels fit next to each other. */
+    fun tickDays(
+        visibleDays: ClosedFloatingPointRange<Double>,
+        dataDays: ClosedFloatingPointRange<Double>,
+        labelWidthDays: Double,
+        aggregation: AggregationLevel,
+    ): List<Double> {
+        val start = maxOf(visibleDays.start, dataDays.start)
+        val end = minOf(visibleDays.endInclusive, dataDays.endInclusive)
+        if (start > end) return emptyList()
 
-        val pattern = when (aggregationLevel) {
-            AggregationLevel.NONE  -> "d MMM"
-            AggregationLevel.DAY   -> "d MMM"
-            AggregationLevel.WEEK  -> null
-            AggregationLevel.MONTH -> "MMM yy"
-            AggregationLevel.YEAR  -> "yyyy"
+        val gap = labelWidthDays.coerceAtMost(dataDays.endInclusive - dataDays.start + 1)
+        var step = ceil(gap / shortestUnitDays).toLong().coerceAtLeast(1)
+        var origin = ORIGIN
+        if (this == DAY && aggregation == AggregationLevel.WEEK) {
+            // Weekly aggregates are plotted at the start of their week.
+            step = ceil(step / 7.0).toLong() * 7
+            origin = ORIGIN.with(TemporalAdjusters.previousOrSame(LocaleUtils.systemWeekFields().firstDayOfWeek))
         }
+        val firstIndex = unit.between(origin, LocalDate.ofEpochDay(ceil(start).toLong()))
+        val ticks = generateSequence(firstIndex - Math.floorMod(firstIndex, step)) { it + step }
+            .map { origin.plus(it, unit).toEpochDay().toDouble() }
+            .takeWhile { it <= end }
+            .filter { it >= start }
+            .toList()
 
-        val formatter = pattern?.let { DateTimeFormatter.ofPattern(it) }
+        val halfWidth = labelWidthDays / 2
+        // Without a fitting tick (e.g. one point, or points only at the edges), label the middle
+        // so the axis isn't blank.
+        return ticks.filter {
+            it - halfWidth >= visibleDays.start && it + halfWidth <= visibleDays.endInclusive
+        }.ifEmpty { listOf((start + end) / 2) }
+    }
 
-        CartesianValueFormatter { _, value, _ ->
-            val date = xToDatesMap[value.toFloat()] ?: LocalDate.ofEpochDay(value.toLong())
-            formatter?.format(date)
-                ?: "$weekAbbrev${date.get(weekFields.weekOfWeekBasedYear())} " +
-                    "${date.get(weekFields.weekBasedYear()) % 100}"
+    companion object {
+        private val ORIGIN = LocalDate.of(1900, 1, 1)
+
+        fun of(context: CartesianDrawingContext, aggregation: AggregationLevel): ChartDateScale = with(context) {
+            val visibleSpanDays = minOf(ranges.maxX - ranges.minX, layerBounds.width * daysPerPixel)
+            val bySpan = when {
+                visibleSpanDays >= 2 * 365 -> YEAR
+                visibleSpanDays >= 90 -> MONTH
+                else -> DAY
+            }
+            // Ticks finer than the aggregation would fall between the plotted periods.
+            val byAggregation = when (aggregation) {
+                AggregationLevel.YEAR -> YEAR
+                AggregationLevel.MONTH -> MONTH
+                else -> DAY
+            }
+            maxOf(bySpan, byAggregation)
         }
     }
+}
+
+// Vico reports zoom-scaled spacing in pixels per x step. The model's x values are epoch days.
+private val CartesianDrawingContext.daysPerPixel: Double
+    get() = ranges.xStep / layerDimensions.xSpacing
+
+private class ChartDateItemPlacer(
+    private val label: TextComponent,
+    private val formatter: CartesianValueFormatter,
+    private val aggregation: AggregationLevel,
+) : HorizontalAxis.ItemPlacer by HorizontalAxis.ItemPlacer.aligned() {
+    override fun getLabelValues(
+        context: CartesianDrawingContext,
+        visibleXRange: ClosedFloatingPointRange<Double>,
+        fullXRange: ClosedFloatingPointRange<Double>,
+        maxLabelWidth: Float,
+    ): List<Double> = with(context) {
+        val labelRange = maxOf(visibleXRange.start, fullXRange.start)..
+            minOf(visibleXRange.endInclusive, fullXRange.endInclusive)
+        // The 28th of every month covers the widest month name and day number.
+        val widestLabel = (1..12).maxOf { month ->
+            val day = LocalDate.of(2000, month, 28).toEpochDay().toDouble()
+            label.getWidth(this, formatter.format(this, day, null))
+        }
+        ChartDateScale.of(this, aggregation).tickDays(
+            visibleDays = labelRange,
+            dataDays = ranges.minX..ranges.maxX,
+            labelWidthDays = widestLabel * daysPerPixel,
+            aggregation = aggregation,
+        )
+    }
+}
+
+private class ChartDateLabel(color: Color) : TextComponent(
+    textStyle = TextStyle(color = color, fontSize = 12.sp),
+    padding = Insets(horizontal = 8.dp, vertical = 4.dp),
+) {
+    override fun draw(
+        context: DrawingContext,
+        text: CharSequence,
+        x: Float,
+        y: Float,
+        horizontalPosition: Position.Horizontal,
+        verticalPosition: Position.Vertical,
+        maxWidth: Int,
+        maxHeight: Int,
+        rotationDegrees: Float,
+    ) {
+        // With one visible tick, Vico can use the distant data bounds to size the label.
+        super.draw(
+            context, text, x, y, horizontalPosition, verticalPosition,
+            maxWidth = minOf(maxWidth, context.canvasWidth.toInt()),
+            maxHeight = maxHeight,
+            rotationDegrees = rotationDegrees,
+        )
+    }
+}
+
+@Composable
+internal fun rememberChartDateAxis(aggregation: AggregationLevel): HorizontalAxis<Axis.Position.Horizontal.Bottom> {
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale, aggregation) {
+        val formatters = ChartDateScale.entries.associateWith { LocaleUtils.dateFormatter(it.dateSkeleton) }
+        CartesianValueFormatter { context, value, _ ->
+            val scale = (context as? CartesianDrawingContext)?.let { ChartDateScale.of(it, aggregation) } ?: ChartDateScale.DAY
+            formatters.getValue(scale).format(LocalDate.ofEpochDay(value.roundToLong()))
+        }
+    }
+    val color = vicoTheme.textColor
+    val label = remember(color) { ChartDateLabel(color) }
+    return HorizontalAxis.rememberBottom(
+        label = label,
+        valueFormatter = formatter,
+        itemPlacer = remember(label, formatter, aggregation) { ChartDateItemPlacer(label, formatter, aggregation) },
+        guideline = null,
+    )
 }
