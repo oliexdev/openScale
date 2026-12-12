@@ -345,7 +345,9 @@ fun GraphScreen(
             dragHandle       = { BottomSheetDefaults.DragHandle() },
             containerColor   = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            sheetAggregate?.let { aggregateDetails(it) } ?: sheetMeasurement?.let { measurementDetails(it) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                sheetAggregate?.let { aggregateDetails(it) } ?: sheetMeasurement?.let { measurementDetails(it) }
+            }
         }
     }
 }
