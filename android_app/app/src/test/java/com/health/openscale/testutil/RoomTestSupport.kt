@@ -36,6 +36,7 @@ import com.health.openscale.core.database.MIGRATION_15_16
 import com.health.openscale.core.database.MIGRATION_16_17
 import com.health.openscale.core.database.MIGRATION_17_18
 import com.health.openscale.core.database.MIGRATION_18_19
+import com.health.openscale.core.database.MIGRATION_19_20
 import com.health.openscale.core.database.MIGRATION_1_2
 import com.health.openscale.core.database.MIGRATION_2_3
 import com.health.openscale.core.database.MIGRATION_3_4
@@ -60,6 +61,7 @@ import com.health.openscale.core.usecase.MeasurementAggregationUseCase
 import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.MeasurementDemoUseCase
 import com.health.openscale.core.usecase.MeasurementEvaluationUseCases
+import com.health.openscale.core.bluetooth.ScaleRegistry
 import com.health.openscale.core.usecase.MeasurementFilterUseCases
 import com.health.openscale.core.usecase.MeasurementInsightsUseCase
 import com.health.openscale.core.usecase.MeasurementQueryUseCases
@@ -87,7 +89,7 @@ object RoomTestSupport {
         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
         MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
         MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-        MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+        MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
     )
 
     /** On-disk database at the real [AppDatabase.DATABASE_NAME] path, with all migrations applied. */
@@ -368,6 +370,7 @@ object RoomTestSupport {
         val query = MeasurementQueryUseCases(repo)
         val transformation = MeasurementTransformationUseCase(settings, userUseCases, query)
         val crud = MeasurementCrudUseCases(app, settings, sync, transformation, repo)
+        val evaluation = MeasurementEvaluationUseCases(ScaleRegistry())
         val measurementFacade = MeasurementFacade(
             query = query,
             filter = MeasurementFilterUseCases(),
@@ -376,7 +379,7 @@ object RoomTestSupport {
             crud = crud,
             typeCrud = typeCrud,
             enricher = MeasurementEnricher(settings, TrendCalculator()),
-            evaluationUseCases = MeasurementEvaluationUseCases(),
+            evaluationUseCases = evaluation,
             aggregation = MeasurementAggregationUseCase(),
             insights = MeasurementInsightsUseCase(),
             demoUseCase = MeasurementDemoUseCase(query, crud),
@@ -385,7 +388,7 @@ object RoomTestSupport {
         val dataManagementFacade = DataManagementFacade(
             AutoBackupUseCases(app, settings),
             BackupRestoreUseCases(app, repo, settings, sync),
-            ImportExportUseCases(app, repo, sync),
+            ImportExportUseCases(app, repo, sync, evaluation),
         )
         return Facades(userFacade, measurementFacade, dataManagementFacade)
     }

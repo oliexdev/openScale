@@ -441,6 +441,10 @@ class BleConnector(
                 source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )
 
+            // The model's declared range also applies when the handler wrote through a key without it.
+            measurementData.removeOutOfRange { key -> measurementFacade.validRangeFor(key, newDbMeasurement.source) }
+                .forEach { (key, value) -> LogManager.w(TAG, "($deviceName): Dropping implausible ${key.identity} = $value.") }
+
             // Load all measurement types once: predefined ones are resolved from this
             // snapshot, device-contributed ones are created on first use.
             val types = measurementFacade.getAllMeasurementTypes().firstOrNull()

@@ -29,6 +29,7 @@ import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.UnitType
+import com.health.openscale.core.data.validRange
 import com.health.openscale.core.model.MeasurementValueWithType
 import com.health.openscale.core.model.MeasurementWithValues
 import kotlinx.coroutines.runBlocking
@@ -163,5 +164,47 @@ class ScaleMeasurementTest {
 
         assertThat(published[MeasurementType.WEIGHT]?.value).isEqualTo(72.5f)
         assertThat(published.values).hasSize(1)
+    }
+
+    @Test
+    fun `set drops numbers outside the key's valid range, by default non-positive ones`() {
+        val shift = MeasurementType.devicePercent(
+            "test.shift", R.string.measurement_type_body_fat, validRange = validRange(-10f..10f)
+        )
+        val m = ScaleMeasurement().apply {
+            this[MeasurementType.WEIGHT] = Kg(0f)
+            this[MeasurementType.BONE] = Kg(-1f)
+            this[MeasurementType.BODY_FAT] = Percent(80f)   // builtin range 1..75 %
+            this[shift] = Percent(-4.2f)
+        }
+        assertThat(MeasurementType.WEIGHT in m).isFalse()
+        assertThat(MeasurementType.BONE in m).isFalse()
+        assertThat(MeasurementType.BODY_FAT in m).isFalse()
+        assertThat(m[shift]).isEqualTo(Percent(-4.2f))
+
+        m[shift] = Percent(-11f)
+        assertThat(m[shift]).isEqualTo(Percent(-4.2f))
+    }
+
+    @Test
+    fun `a refined key writes into the same identity with its own range`() {
+        val strictFat = MeasurementType.BODY_FAT.refine(validRange = validRange(5f..40f))
+        val m = ScaleMeasurement().apply { this[strictFat] = Percent(45f) }
+        assertThat(MeasurementType.BODY_FAT in m).isFalse()
+        m[strictFat] = Percent(20f)
+        assertThat(m[MeasurementType.BODY_FAT]).isEqualTo(Percent(20f))
+    }
+
+    @Test
+    fun `removeOutOfRange drops what another range rejects and reports it`() {
+        val m = ScaleMeasurement().apply {
+            this[MeasurementType.WEIGHT] = Kg(80f)
+            this[MeasurementType.BODY_FAT] = Percent(45f)
+        }
+        val removed = m.removeOutOfRange { key ->
+            if (key == MeasurementType.BODY_FAT) validRange(5f..40f) else key.validRange
+        }
+        assertThat(removed.keys).containsExactly(MeasurementType.BODY_FAT)
+        assertThat(m.values.keys).containsExactly(MeasurementType.WEIGHT)
     }
 }

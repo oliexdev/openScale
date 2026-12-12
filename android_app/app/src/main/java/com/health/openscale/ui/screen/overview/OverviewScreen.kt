@@ -119,7 +119,6 @@ import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.model.ValueWithDifference
 import com.health.openscale.core.usecase.GoalProgress
-import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
@@ -143,6 +142,7 @@ import com.health.openscale.ui.shared.TopBarAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -213,6 +213,18 @@ fun OverviewScreen(
         when (val s = overviewState) {
             is SharedViewModel.UiState.Success -> s.data
             else -> emptyList()
+        }
+    }
+
+    val itemIds = remember(aggregatedItems) {
+        aggregatedItems.map { it.enriched.measurementWithValues.measurement.id }
+    }
+    listState.ScrollToNewTopItem(itemIds) { newId ->
+        highlightedMeasurementId = newId
+        try {
+            delay(1.5.seconds)
+        } finally {
+            if (highlightedMeasurementId == newId) highlightedMeasurementId = null
         }
     }
 
@@ -774,6 +786,25 @@ suspend fun LazyListState.smartScrollTo(index: Int) {
     if (dist > 20) scrollToItem(index) else animateScrollToItem(index)
 }
 
+/**
+ * Keyed lazy lists keep the previous first row anchored when a row is inserted above it, so a new
+ * measurement would land just outside the viewport. Scrolls it into view if the list was at the top.
+ */
+@Composable
+fun LazyListState.ScrollToNewTopItem(ids: List<Int>, onNewItem: suspend (Int) -> Unit) {
+    // Saveable and not reset by empty lists: returning from the add screen recomposes from Loading.
+    var previousTopId by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(ids) {
+        val prev = previousTopId
+        val top  = ids.firstOrNull() ?: return@LaunchedEffect
+        previousTopId = top
+        if (prev == null || top == prev) return@LaunchedEffect
+        if (ids.getOrNull(1) != prev || firstVisibleItemIndex > 1) return@LaunchedEffect
+        animateScrollToItem(0)
+        onNewItem(top)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // MeasurementCard
 // ---------------------------------------------------------------------------
@@ -906,7 +937,7 @@ fun MeasurementCard(
                                 sharedViewModel       = sharedViewModel,
                                 valueWithTrend        = valueWithTrend,
                                 userEvaluationContext = userEvaluationContext,
-                                measuredAtMillis      = measuredAtMillis,
+                                measurement           = measurementWithValues,
                                 expandedTypeIds       = expandedTypeIds,
                                 valuePrefix           = if (isAggregated && rawCount > 1) "⌀ " else "",
                             )
@@ -926,7 +957,7 @@ fun MeasurementCard(
                                 sharedViewModel       = sharedViewModel,
                                 valueWithTrend        = valueWithTrend,
                                 userEvaluationContext = userEvaluationContext,
-                                measuredAtMillis      = measuredAtMillis,
+                                measurement           = measurementWithValues,
                                 expandedTypeIds       = expandedTypeIds,
                                 valuePrefix           = if (isAggregated && rawCount > 1) "⌀ " else "",
                             )
@@ -986,7 +1017,7 @@ fun MeasurementValueRow(
     sharedViewModel: SharedViewModel,
     valueWithTrend: ValueWithDifference,
     userEvaluationContext: UserEvaluationContext?,
-    measuredAtMillis: Long,
+    measurement: MeasurementWithValues,
     valuePrefix: String = "",
 ) {
     val type          = valueWithTrend.currentValue.type
@@ -1016,22 +1047,20 @@ fun MeasurementValueRow(
         else -> null
     }
 
-    val evalResult = remember(valueWithTrend, userEvaluationContext, measuredAtMillis) {
+    val evalResult = remember(valueWithTrend, userEvaluationContext, measurement) {
         if (userEvaluationContext != null && numeric != null)
             sharedViewModel.evaluateMeasurement(
                 type                  = type,
                 value                 = numeric,
                 userEvaluationContext = userEvaluationContext,
-                measuredAtMillis      = measuredAtMillis,
+                measurement           = measurement,
             )
         else null
     }
 
-    val noAgeBand: Boolean = evalResult?.let { it.lowLimit < 0f || it.highLimit < 0f } ?: false
-    val plausible          = sharedViewModel.getPlausiblePercentRange(type.key)
-    val outOfPlausibleRange = if (numeric == null) false
-    else plausible?.let { numeric < it.start || numeric > it.endInclusive }
-        ?: (unitName == "%" && (numeric < 0f || numeric > 100f))
+    val noAgeBand: Boolean = evalResult?.state == EvaluationState.UNDEFINED
+    val plausible          = remember(type, measurement) { sharedViewModel.plausibleRangeFor(type, measurement) }
+    val outOfPlausibleRange = numeric != null && plausible != null && numeric !in plausible
 
     val flagged    = noAgeBand || outOfPlausibleRange
     val evalState  = evalResult?.state ?: EvaluationState.UNDEFINED
@@ -1148,9 +1177,9 @@ fun MeasurementValueRow(
     }
 
     if (showImageViewer) {
-        val title = remember(measuredAtMillis) {
+        val title = remember(measurement) {
             "${type.getDisplayName(context)} · " +
-                DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(Date(measuredAtMillis))
+                DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(Date(measurement.measurement.timestamp))
         }
         FullscreenImageViewer(file = imageFile, title = title, type = type, onDismiss = { showImageViewer = false })
     }
@@ -1187,7 +1216,7 @@ fun MeasurementRowExpandable(
     sharedViewModel: SharedViewModel,
     valueWithTrend: ValueWithDifference,
     userEvaluationContext: UserEvaluationContext?,
-    measuredAtMillis: Long,
+    measurement: MeasurementWithValues,
     expandedTypeIds: MutableMap<Int, Boolean>,
     modifier: Modifier = Modifier,
     gaugeHeightDp: Dp = 80.dp,
@@ -1200,22 +1229,19 @@ fun MeasurementRowExpandable(
         else -> null
     }
 
-    val evalResult = remember(valueWithTrend, userEvaluationContext, measuredAtMillis) {
+    val evalResult = remember(valueWithTrend, userEvaluationContext, measurement) {
         if (userEvaluationContext == null || numeric == null) null
         else sharedViewModel.evaluateMeasurement(
             type                  = type,
             value                 = numeric,
             userEvaluationContext = userEvaluationContext,
-            measuredAtMillis      = measuredAtMillis,
+            measurement           = measurement,
         )
     }
 
-    val noAgeBand           = evalResult?.let { it.lowLimit < 0f || it.highLimit < 0f } ?: false
-    val unitName            = type.unit.displayName
-    val plausible           = sharedViewModel.getPlausiblePercentRange(type.key)
-    val outOfPlausibleRange = if (numeric == null) false
-    else plausible?.let { numeric < it.start || numeric > it.endInclusive }
-        ?: (unitName == "%" && (numeric < 0f || numeric > 100f))
+    val noAgeBand           = evalResult?.state == EvaluationState.UNDEFINED
+    val plausible           = remember(type, measurement) { sharedViewModel.plausibleRangeFor(type, measurement) }
+    val outOfPlausibleRange = numeric != null && plausible != null && numeric !in plausible
 
     val canExpand = (evalResult != null && !noAgeBand) || noAgeBand || outOfPlausibleRange
 
@@ -1232,7 +1258,7 @@ fun MeasurementRowExpandable(
                 sharedViewModel       = sharedViewModel,
                 valueWithTrend        = valueWithTrend,
                 userEvaluationContext = userEvaluationContext,
-                measuredAtMillis      = measuredAtMillis,
+                measurement           = measurement,
                 valuePrefix           = valuePrefix,
             )
         }
@@ -1242,45 +1268,18 @@ fun MeasurementRowExpandable(
                 noAgeBand -> EvaluationErrorBanner(
                     message = stringResource(R.string.eval_no_age_band)
                 )
-                outOfPlausibleRange -> {
-                    val p = sharedViewModel.getPlausiblePercentRange(type.key) ?: (0f..100f)
-                    EvaluationErrorBanner(
-                        message = stringResource(
-                            R.string.eval_out_of_plausible_range_percent,
-                            p.start,
-                            p.endInclusive,
-                        )
+                outOfPlausibleRange && plausible != null -> EvaluationErrorBanner(
+                    message = stringResource(
+                        R.string.eval_out_of_plausible_range,
+                        plausible.format(type.unit),
                     )
-                }
+                )
                 evalResult != null -> {
-                    val (displayValue, displayLow, displayHigh) = remember(evalResult, type.unit) {
-                        val targetUnit = type.unit
-                        val baseUnit   = when (type.key) {
-                            MeasurementType.WEIGHT, MeasurementType.LBM -> UnitType.KG
-                            MeasurementType.WAIST                          -> UnitType.CM
-                            else                                               -> UnitType.PERCENT
-                        }
-                        // The noAgeBand branch above already handled negative limits,
-                        // so lowLimit/highLimit are guaranteed to be >= 0 here.
-                        if (baseUnit != targetUnit) {
-                            Triple(
-                                ConverterUtils.convertFloatValueUnit(evalResult.value, baseUnit, targetUnit),
-                                ConverterUtils.convertFloatValueUnit(evalResult.lowLimit, baseUnit, targetUnit),
-                                ConverterUtils.convertFloatValueUnit(evalResult.highLimit, baseUnit, targetUnit),
-                            )
-                        } else {
-                            Triple(
-                                evalResult.value,
-                                evalResult.lowLimit,
-                                evalResult.highLimit,
-                            )
-                        }
-                    }
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
                         LinearGauge(
-                            value         = displayValue,
-                            lowLimit      = displayLow,
-                            highLimit     = displayHigh,
+                            value         = evalResult.value,
+                            lowLimit      = evalResult.lowLimit,
+                            highLimit     = evalResult.highLimit,
                             modifier      = Modifier.fillMaxWidth().height(gaugeHeightDp),
                             labelProvider = { value ->
                                 LocaleUtils.formatValueForDisplay(value.toString(), type.unit)

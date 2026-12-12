@@ -193,4 +193,20 @@ class MigrationTest {
         assertThat(source.isPinned).isFalse()
         assertThat(source.displayOrder).isEqualTo(types.maxOf { it.displayOrder })
     }
+
+    /** MIGRATION_19_20 adds the user's own normal ranges; no type has any yet. */
+    @Test
+    fun migration19To20_startsWithoutOwnNormalRanges(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
+
+        assertThat(types).isNotEmpty()
+        assertThat(types.map { it.evaluationOverride }.toSet()).containsExactly(null)
+    }
 }

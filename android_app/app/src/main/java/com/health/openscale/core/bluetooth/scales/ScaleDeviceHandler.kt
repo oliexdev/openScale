@@ -58,8 +58,10 @@ import kotlin.math.min
  * @property implemented  Features this handler actually implements today (may be a subset).
  * @property tuningProfile Optional link timing/retry preferences (see [TuningProfile]).
  * @property linkMode     Whether the device uses GATT or broadcast-only advertisements.
- * @property measurementTypes The model's own `ble.*` types (see [MeasurementType.devicePercent]),
- *                    so they are known without the scale.
+ * @property measurementTypes The model's own `ble.*` types (see [MeasurementType.devicePercent]) and
+ *                    predefined ones it defines differently (see [MeasurementType.Key.refine]),
+ *                    at most one per identity. Their valid range and normal ranges apply to
+ *                    every measurement this model takes.
  */
 data class DeviceSupport(
     val id: String,
@@ -187,9 +189,13 @@ abstract class ScaleDeviceHandler {
     }
 
     internal fun attach(transport: Transport, callbacks: Callbacks, settings: DriverSettings, data: DataProvider, scope: CoroutineScope) {
+        this.settings = settings
+        attach(transport, callbacks, data, scope)
+    }
+
+    internal fun attach(transport: Transport, callbacks: Callbacks, data: DataProvider, scope: CoroutineScope) {
         this.transport = transport
         this.callbacks = callbacks
-        this.settings = settings
         this.data = data
         this._scope = scope
         logD("attach()")

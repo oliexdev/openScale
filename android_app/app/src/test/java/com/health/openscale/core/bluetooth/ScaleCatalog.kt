@@ -93,6 +93,7 @@ import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.libs.WyzeScaleXLib
+import com.health.openscale.core.bluetooth.scales.SalenteSlimFitHandler
 import com.health.openscale.core.bluetooth.scales.XiaomiS800Handler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
@@ -255,6 +256,8 @@ object ScaleCatalog {
         device("IFIT") claimedBy SinocareHandler::class.java,
         device("SENSSUN FAT") claimedBy SenssunHandler::class.java,
         device("RENPHO-SCALE-1234") claimedBy RenphoHandler::class.java,
+        device("QN-Scale", uuid16(0x181D)) claimedBy RenphoHandler::class.java,
+        device("QN-Scale", uuid16(0x181D), uuid16(0xFFE0)) claimedBy QNHandler::class.java,
         device("QN-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
         device("Renpho-Scale", uuid16(0xFFE0)) claimedBy QNHandler::class.java,
         device("Health Scale") claimedBy OneByoneHandler::class.java,
@@ -286,11 +289,20 @@ object ScaleCatalog {
         device("FITTRACK Dara") claimedBy FitTrackDaraHandler::class.java,
         device("eufy T9140", uuid16(0xF7B0), uuid16(0xD618)) claimedBy EufyT9140Handler::class.java,
         device("SSW532", SERVICE_FFB0) claimedBy DrTrustSSW532Handler::class.java,
+        device("SSW526", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("MY_SCALE", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("Aero I", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("MY_SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
         device("SACOMA SCALE", SERVICE_FFB0, uuid16(0x1530)) claimedBy RunstarR6Handler::class.java,
         device("swan", SERVICE_FFB0) claimedBy MGBHandler::class.java,
+        // A "SWAN" without the service in its advertisement is still matched by name alone.
+        device("swan") claimedBy MGBHandler::class.java,
+        // The deci-kg streaming variant, told apart by its manufacturer signature (see MGBHandlerTest).
+        advertisement(
+            name = "SWAN",
+            services = listOf(SERVICE_FFB0),
+            manufacturerData = listOf(MGBHandler.SWAN_DECI_KG_COMPANY_ID to hex("12 a2 91 ec b3 03")),
+        ) claimedBy MGBHandler::class.java,
         device("0203B1234") claimedBy MedisanaBs44xHandler::class.java,
         device("0131971234") claimedBy MedisanaBs44xHandler::class.java,
         device("BS44x", uuid16(0x78B2)) claimedBy MedisanaBs44xHandler::class.java,
@@ -349,6 +361,10 @@ object ScaleCatalog {
         device("BCM-500") claimedBy OmronWlcHandler::class.java,
         device("VIVA") claimedBy OmronWlcHandler::class.java,
         device("BLEsmart_0001000C0080E1A2B3C4") claimedBy OmronWlcHandler::class.java,
+        advertisement(
+            name = "F7A",
+            manufacturerData = listOf(0x0100 to hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 01 c7 a1 78 d2")),
+        ) claimedBy SalenteSlimFitHandler::class.java,
         advertisement(services = listOf(uuid16(0x1320))) claimedBy YunmaiXHandler::class.java,
         advertisement(
             manufacturerData = listOf(
@@ -361,6 +377,10 @@ object ScaleCatalog {
             claimedBy OkOkHandler::class.java,
         advertisement(name = "ADV", manufacturerData = listOf(0xF0FF to ByteArray(16)))
             claimedBy OkOkHandler::class.java,
+        advertisement(
+            name = "Bb-AM-D6-4",
+            manufacturerData = listOf(0x0AC0 to hex("07C7 1388 0000 25 E9CAE7DF2315")),
+        ) claimedBy OkOkHandler::class.java,
         // OKOK C0 rebrand (e.g. "OMIYA-C39-HW"): claimed because the frame embeds the
         // advertiser's own MAC (bytes 7..12), whatever the name.
         advertisement(
@@ -374,7 +394,8 @@ object ScaleCatalog {
             services = listOf(uuid16(0xFFD0)),
             manufacturerData = listOf(ETEKCITY_COMPANY_ID to ByteArray(20)),
         ) claimedBy EtekcityFit8SHandler::class.java,
-        advertisement(manufacturerData = listOf(0x1DD0 to ByteArray(9)))
+        // Scale Up: flag 0xD0 in the company-id low byte, the advertiser's own MAC in bytes 3..8.
+        advertisement(manufacturerData = listOf(0x1DD0 to hex("7E 0000 C0FFEE123456")))
             claimedBy ScaleupHandler::class.java,
         advertisement(
             name = "EL1",

@@ -27,8 +27,10 @@ import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -78,10 +80,33 @@ data class ImportReport(
 class ImportExportUseCases @Inject constructor(
     @param:ApplicationContext private val appContext: Context,
     private val repository: DatabaseRepository,
-    private val sync: SyncUseCases
+    private val sync: SyncUseCases,
+    private val evaluation: MeasurementEvaluationUseCases,
 ) {
 
     private val TAG = "ImportExportUseCase"
+
+    /** Imported values are kept as exported; implausible ones are only logged. */
+    private fun warnImplausible(
+        measurement: Measurement,
+        values: List<MeasurementValue>,
+        types: Collection<MeasurementType>,
+        rowIndex: Int,
+    ) {
+        val typesById = types.associateBy { it.id }
+        val weightKg = values.firstNotNullOfOrNull { v ->
+            val type = typesById[v.typeId]?.takeIf { it.key == MeasurementType.WEIGHT } ?: return@firstNotNullOfOrNull null
+            v.floatValue?.let { ConverterUtils.convertFloatValueUnit(it, type.unit, UnitType.KG) }
+        }
+        values.forEach { v ->
+            val type = typesById[v.typeId] ?: return@forEach
+            val number = v.floatValue ?: v.intValue?.toFloat() ?: return@forEach
+            if (!evaluation.isPlausible(type, number, measurement.source, weightKg)) {
+                LogManager.w(TAG, "Line ${rowIndex + 1}: ${type.identity} = $number ${type.unit.displayName} is outside the plausible range " +
+                    "${evaluation.plausibleRangeFor(type, measurement.source, weightKg)}; imported anyway.")
+            }
+        }
+    }
 
     // Only ISO 8601 is accepted on import; spreadsheets tend to rewrite these columns
     // in the device locale (e.g. "8:30:00 AM"), so name the expected format in the log.
@@ -503,6 +528,7 @@ class ImportExportUseCases @Inject constructor(
                         }
                     }
 
+                    warnImplausible(measurement, values, valueColumnMap.values, rowIndex)
                     if (values.isNotEmpty()) {
                         toInsert.add(measurement to values)
                     }

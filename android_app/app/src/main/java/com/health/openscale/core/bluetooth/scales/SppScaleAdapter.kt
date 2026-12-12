@@ -33,6 +33,7 @@ import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothPeripheral
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,6 +70,7 @@ class SppScaleAdapter(
     private val tuning: BtSppTuning = profile.forSpp()
 
     private var sppSocket: BluetoothSocket? = null
+    private var sppConnectJob: Job? = null
     private var sppReaderJob: Job? = null
     private var sppIn: InputStream? = null
     private var sppOut: OutputStream? = null
@@ -95,7 +97,8 @@ class SppScaleAdapter(
         _isConnecting.value = true
         _isConnected.value = false
 
-        scope.launch(Dispatchers.IO) {
+        sppConnectJob?.cancel()
+        sppConnectJob = scope.launch(Dispatchers.IO) {
             // Cooldown between attempts
             val since = SystemClock.elapsedRealtime() - lastDisconnectAtMs
             if (since in 1 until tuning.common.reconnectCooldownMs) {
@@ -152,13 +155,7 @@ class SppScaleAdapter(
                     LogManager.i(TAG, "Connected to device $name [$addr]")
                     _events.tryEmit(BluetoothEvent.Connected(name, addr))
 
-                    // Attach handler
-                    val driverSettings = FacadeDriverSettings(
-                        facade = settingsFacade,
-                        scope = scope,
-                        handlerNamespace = handler::class.simpleName ?: "Handler"
-                    )
-                    handler.attach(sppTransport, appCallbacks, driverSettings, dataProvider, scope)
+                    handler.attach(sppTransport, appCallbacks, dataProvider, scope)
                     handler.handleConnected(selectedUser)
 
                     // Reader loop (idle-timeout via available()+delay)
@@ -204,6 +201,7 @@ class SppScaleAdapter(
                     // success → exit retry loop
                     break
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     attempt++
                     LogManager.e(TAG, "SPP connect failed (attempt $attempt/${tuning.common.maxRetries}): ${t.message}", t)
 
@@ -231,15 +229,26 @@ class SppScaleAdapter(
 
 
     override fun doDisconnect() {
-        sppReaderJob?.cancel(); sppReaderJob = null
-        runCatching { sppIn?.close() };   sppIn = null
-        runCatching { sppOut?.close() };  sppOut = null
-        runCatching { sppSocket?.close() }; sppSocket = null
+        releaseSocket()
         runCatching { handler.handleDisconnected() }
         runCatching { handler.detach() }
         _isConnected.value = false
         _isConnecting.value = false
         lastDisconnectAtMs = SystemClock.elapsedRealtime()
+    }
+
+    override fun close() {
+        releaseSocket()
+        super.close()
+    }
+
+    // Also stops a connect still retrying, which would otherwise reopen the socket.
+    private fun releaseSocket() {
+        sppConnectJob?.cancel(); sppConnectJob = null
+        sppReaderJob?.cancel(); sppReaderJob = null
+        runCatching { sppIn?.close() };   sppIn = null
+        runCatching { sppOut?.close() };  sppOut = null
+        runCatching { sppSocket?.close() }; sppSocket = null
     }
 
     // --- Transport exposed to the handler --------------------------------------------------------

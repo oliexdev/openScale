@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.ui.navigation.Routes.NO_TITLE_RESOURCE_ID
@@ -48,6 +49,7 @@ object Routes {
     const val USER_DETAIL = "settings/userDetail"
     const val MEASUREMENT_TYPES = "settings/types"
     const val MEASUREMENT_TYPE_DETAIL = "settings/typeDetail"
+    const val MEASUREMENT_TYPE_EVALUATION = "settings/typeEvaluation"
     const val BLUETOOTH_SETTINGS = "settings/bluetooth"
     const val BLUETOOTH_DETAIL = "settings/bluetoothDetail"
     const val CHART_SETTINGS = "settings/chart"
@@ -63,6 +65,7 @@ object Routes {
     // Routes with parameters
     fun userDetail(userId: Int?) = "$USER_DETAIL?id=${userId ?: -1}"
     fun measurementTypeDetail(typeId: Int?) = "$MEASUREMENT_TYPE_DETAIL?id=${typeId ?: -1}"
+    fun measurementTypeEvaluation(typeId: Int, unit: UnitType) = "$MEASUREMENT_TYPE_EVALUATION?id=$typeId&unit=${unit.name}"
 
     fun measurementDetail(measurementId: Int?, userId: Int?): String =
         "$MEASUREMENT_DETAIL?measurementId=${measurementId ?: -1}&userId=$userId"

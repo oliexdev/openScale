@@ -92,6 +92,7 @@ import com.health.openscale.core.bluetooth.scales.SppScaleAdapter
 import com.health.openscale.core.bluetooth.scales.TaylorBIAHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
+import com.health.openscale.core.bluetooth.scales.SalenteSlimFitHandler
 import com.health.openscale.core.bluetooth.scales.StandardBeurerSanitasHandler
 import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.TuningProfile
@@ -100,6 +101,7 @@ import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.facade.UserFacade
@@ -127,11 +129,11 @@ class ScaleFactory @Inject constructor(
     private val settingsFacade: SettingsFacade,
     private val measurementFacade: MeasurementFacade,
     private val userFacade: UserFacade,
+    private val registry: ScaleRegistry,
 ) {
     private val TAG = "ScaleHandlerFactory"
 
-    /** One instance per handler, used only to identify devices and look up models. */
-    private val handlers: List<ScaleDeviceHandler> = createHandlers()
+    private val handlers: List<ScaleDeviceHandler> get() = registry.handlers
 
     /**
      * One instance per paired scale, kept across its connections like the shared instances used
@@ -150,7 +152,7 @@ class ScaleFactory @Inject constructor(
          * DrTrustSSW532Handler must stay ahead of MGBHandler — all live on service 0xFFB0, which
          * MGBHandler matches on its own, so a later position would let MGB wrongly claim them.
          */
-        private val HANDLERS: List<() -> ScaleDeviceHandler> = listOf(
+        internal val HANDLERS: List<() -> ScaleDeviceHandler> = listOf(
             ::PlainSigScaleHandler,
             ::HealthKeep280Handler,
             ::PicoocHandler,
@@ -224,6 +226,7 @@ class ScaleFactory @Inject constructor(
             ::BodyConnectHandler,
             ::BodyPod2Handler,
             ::WeightGurusA3Handler,
+            ::SalenteSlimFitHandler,
         )
 
         /** Exposed so the registry can be asserted in unit tests without the Hilt graph (`ScaleFactoryTest`). */
@@ -351,6 +354,23 @@ class ScaleFactory @Inject constructor(
      * manufacturer data or service data (Etekcity Fit 8S, Yunmai X, the standard weight profile,
      * ...) cannot recognise it from name and address alone and would report "no support".
      */
+    fun identify(device: ScannedDeviceInfo): DeviceSupport? = registry.identify(device)
+
+    fun model(scaleId: String): DeviceSupport? = registry.model(scaleId)
+}
+
+@Singleton
+class ScaleRegistry @VisibleForTesting internal constructor(
+    internal val handlers: List<ScaleDeviceHandler>,
+) {
+    @Inject constructor() : this(ScaleFactory.createHandlers())
+
+    private val models: Map<String, DeviceSupport> =
+        handlers.flatMap { it.models }.associateBy { it.id }
+
+    private val typesByModel: Map<String, Map<String, MeasurementType.Key<*>>> =
+        models.mapValues { (_, model) -> model.measurementTypes.associateBy { it.identity } }
+
     fun identify(device: ScannedDeviceInfo): DeviceSupport? =
         handlers.firstNotNullOfOrNull { it.supportFor(device) }
 
@@ -358,6 +378,8 @@ class ScaleFactory @Inject constructor(
      * Returns the model with the given [scaleId], without any scan data. Null for an id no handler
      * declares (e.g. its handler was removed); callers treat that like an unknown source.
      */
-    fun model(scaleId: String): DeviceSupport? =
-        handlers.firstNotNullOfOrNull { handler -> handler.models.firstOrNull { it.id == scaleId } }
+    fun model(scaleId: String): DeviceSupport? = models[scaleId]
+
+    fun typeFor(scaleId: String, identity: String): MeasurementType.Key<*>? =
+        typesByModel[scaleId]?.get(identity)
 }

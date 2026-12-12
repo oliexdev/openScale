@@ -86,6 +86,8 @@ class ScaleFactoryTest {
 
     private fun uuid16(short: Int) = ScaleCatalog.uuid16(short)
 
+    private fun hex(value: String) = ScaleCatalog.hex(value)
+
     private fun assertClaimedBy(device: ScannedDeviceInfo, expected: Class<out ScaleDeviceHandler>) {
         val winner = winner(device)
         assertThat(winner).isNotNull()
@@ -203,6 +205,18 @@ class ScaleFactoryTest {
     }
 
     /**
+     * The SSW532 driver's name match ("ssw*") also fits the SSW526, which speaks the FitDays `AC 27`
+     * protocol of TaylorBIAHandler instead (issue #1257). TaylorBIAHandler must therefore claim it
+     * first.
+     */
+    @Test
+    fun `Dr Trust SSW526 goes to TaylorBIAHandler, not the SSW532 driver`() {
+        assertThat(DrTrustSSW532Handler().supportFor(device("SSW526", SERVICE_FFB0))).isNotNull()
+        assertClaimedBy(device("SSW526", SERVICE_FFB0), TaylorBIAHandler::class.java)
+        assertClaimedBy(device("SSW532", SERVICE_FFB0), DrTrustSSW532Handler::class.java)
+    }
+
+    /**
      * "Dara 2.0" (Hume Health, OEM "LeFu Scale", 0xFFF0/0xCF framing) and "FitTrack Dara" (an
      * unrelated FitTrack product, 0xFFB0/0xAC02 framing) are two different scales that happen
      * to share a model name. FitTrackDaraHandler only matches names starting with "FITTRACK",
@@ -290,17 +304,13 @@ class ScaleFactoryTest {
     }
 
     /**
-     * ScaleupHandler claims *any* manufacturer record whose company-id low byte is 0xD0 or 0xE0 —
-     * and Etekcity's company id 0x06D0 ends in 0xD0, so both handlers answer for a Fit 8S. Only the
-     * list position keeps the device on the driver that can decode it.
+     * Etekcity's company id 0x06D0 ends in Scaleup's 0xD0 flag. ScaleupHandler only claims the record
+     * if it also carries the advertiser's MAC, so the Fit 8S has a single claimant.
      */
     @Test
-    fun `Etekcity Fit 8S is matched ahead of the low-byte Scaleup match`() {
+    fun `Etekcity Fit 8S is not claimed by the Scaleup handler`() {
         val claimants = claimants(fit8sAdvertisement()).map { it.javaClass.simpleName }
-        assertThat(claimants).containsExactly("EtekcityFit8SHandler", "ScaleupHandler").inOrder()
-
-        val order = ScaleFactory.createHandlers().map { it.javaClass.simpleName }
-        assertThat(order.indexOf("EtekcityFit8SHandler")).isLessThan(order.indexOf("ScaleupHandler"))
+        assertThat(claimants).containsExactly("EtekcityFit8SHandler")
     }
 
     /**
@@ -310,15 +320,15 @@ class ScaleFactoryTest {
     @Test
     fun `Scaleup broadcasts are not swallowed by the Etekcity Fit 8S handler`() {
         // key = (weight MSB shl 8) or flag → 75.50 kg (0x1D7E) while measuring (0xD0)
-        val scaleup = advertisement(manufacturerData = listOf(0x1DD0 to ByteArray(9)))
+        val scaleup = advertisement(manufacturerData = listOf(0x1DD0 to hex("7E 0000 C0FFEE123456")))
 
         assertClaimedBy(scaleup, ScaleupHandler::class.java)
         assertThat(EtekcityFit8SHandler().supportFor(scaleup)).isNull()
     }
 
-    /** PICOOC-L's embedded MAC starts with 0xD0, which also triggers ScaleupHandler's broad match. */
+    /** PICOOC-L's company id ends in 0xD0 too, but carries no Scaleup MAC, so Scaleup stays out. */
     @Test
-    fun `PICOOC Mini Lite is matched ahead of the generic Scaleup handler`() {
+    fun `PICOOC Mini Lite is not claimed by the Scaleup handler`() {
         val picooc = advertisement(
             name = "PICOOC-L",
             manufacturerData = listOf(
@@ -331,11 +341,7 @@ class ScaleFactoryTest {
 
         assertClaimedBy(picooc, PicoocBroadcastHandler::class.java)
         assertThat(claimants(picooc).map { it.javaClass.simpleName })
-            .containsExactly("PicoocBroadcastHandler", "ScaleupHandler").inOrder()
-
-        val order = ScaleFactory.createHandlers().map { it.javaClass.simpleName }
-        assertThat(order.indexOf("PicoocBroadcastHandler"))
-            .isLessThan(order.indexOf("ScaleupHandler"))
+            .containsExactly("PicoocBroadcastHandler")
     }
 
     /**
@@ -414,6 +420,45 @@ class ScaleFactoryTest {
         }
     }
 
+    /** Non-scales seen in a user's scan list as "Scale Up" (#1600). */
+    @Test
+    fun `no handler claims unrelated manufacturer-data advertisements`() {
+        val foreign = listOf(
+            // Levoit air purifier, VeSync/Etekcity company id
+            advertisement(name = "Core400S", manufacturerData = listOf(0x06D0 to hex("0102 0304 0506 0708 090A"))),
+            // Tuya BLE device
+            advertisement(name = "TY", manufacturerData = listOf(0x07D0 to hex("0003 4142 4344 4546 4748 494A"))),
+            // Apple iBeacon
+            advertisement(manufacturerData = listOf(0x004C to hex("0215 1122 3344 5566 7788 99AA BBCC DDEE FF00 0001 0002 C5"))),
+        )
+
+        for (device in foreign) {
+            assertWithMessage("'%s'", device.name)
+                .that(claimants(device).map { it.javaClass.simpleName }).isEmpty()
+        }
+    }
+
+    /**
+     * A nameless advertisement with only a manufacturer record must not be claimed on its company-id
+     * low byte alone. Handlers that match an exact company id are out of scope: the high bytes used
+     * here are not claimed by any of them.
+     */
+    @Test
+    fun `no handler claims a nameless advertisement by its company-id low byte`() {
+        val random = java.util.Random(1600)
+        for (high in listOf(0x00, 0x06, 0x07, 0x5A, 0xA5)) {
+            for (low in 0x00..0xFF) {
+                val companyId = (high shl 8) or low
+                for (size in listOf(9, 14, 20)) {
+                    val payload = ByteArray(size).also { random.nextBytes(it) }
+                    val claimants = claimants(advertisement(manufacturerData = listOf(companyId to payload)))
+                    assertWithMessage("company id 0x%s, %s bytes", "%04X".format(companyId), size)
+                        .that(claimants.map { it.javaClass.simpleName }).isEmpty()
+                }
+            }
+        }
+    }
+
     // --- Registry hygiene -------------------------------------------------------------------
 
     /**
@@ -464,6 +509,7 @@ class ScaleFactoryTest {
             "chipsea.ble",
             "cult.smart_scale_pro",
             "digoo.dg-so38h",
+            "dr_trust.ssw526",
             "dr_trust.ssw532",
             "ebelter.body_fat-b2",
             "eebbl.p1",
@@ -534,6 +580,7 @@ class ScaleFactoryTest {
             "renpho.es-26bb-b",
             "renpho.es-cs20m",
             "renpho.es-wbe28",
+            "renpho.es-wbe28_qn",
             "renpho.r-a012",
             "renpho.r-a020",
             "robi.s9",
@@ -541,6 +588,7 @@ class ScaleFactoryTest {
             "runstar.r6",
             "ryfit.smart_scale",
             "sacoma.ultra",
+            "salente.slimfit",
             "samsung.gp-belad001bp0",
             "sanitas.sbf70",
             "sanitas.sbf72",
@@ -549,6 +597,7 @@ class ScaleFactoryTest {
             "senssun.fat",
             "sinocare.weight_scale",
             "soehnle.shape",
+            "swan.deci_kg",
             "swan.mgb",
             "taylor.5331891",
             "trisa.body_analyze_4.0",

@@ -91,6 +91,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
+import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
@@ -169,6 +170,8 @@ fun MeasurementDetailScreen(
     val allMeasurementTypes by sharedViewModel.measurementTypes.collectAsState()
     val lastMeasurementToPreloadFrom by sharedViewModel.lastMeasurementOfSelectedUser.collectAsState()
     val loadedData by sharedViewModel.currentMeasurementWithValues.collectAsState()
+    val editedSource: MeasurementSource =
+        if (currentMeasurementDbId == 0) MeasurementSource.Manual else loadedData?.measurement?.source ?: MeasurementSource.Unknown
 
     val dateFormat = remember { DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.getDefault()) }
     val timeFormat = remember { DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()) }
@@ -224,6 +227,23 @@ fun MeasurementDetailScreen(
     }
 
     // Set the current measurement ID in ViewModel and update the top bar title.
+    /** Null if plausible; the stored value (e.g. imported) may stay as it is. */
+    fun implausibleMessage(type: MeasurementType, number: Float, source: MeasurementSource): String? {
+        val stored = loadedData?.values?.find { it.type.id == type.id }?.value
+        if (stored != null && (stored.floatValue ?: stored.intValue?.toFloat()) == number) return null
+        val weightType = allMeasurementTypes.firstOrNull { it.key == MeasurementType.WEIGHT }
+        val weightKg = weightType?.let { w -> valuesState[w.id]?.toFloatOrNull()
+            ?.let { ConverterUtils.convertFloatValueUnit(it, w.unit, UnitType.KG) } }
+        if (sharedViewModel.isPlausible(type, number, source, weightKg)) return null
+        val range = sharedViewModel.plausibleRangeFor(type, source, weightKg)?.format(type.unit).orEmpty()
+        return resources.getString(
+            R.string.toast_value_implausible,
+            type.getDisplayName(context),
+            LocaleUtils.formatValueForDisplay(number.toString(), type.unit),
+            range,
+        )
+    }
+
     LaunchedEffect(measurementId) {
         sharedViewModel.setCurrentMeasurementId(measurementId)
         sharedViewModel.setTopBarTitle(
@@ -419,6 +439,16 @@ fun MeasurementDetailScreen(
                             )
                         }
 
+                    // Rechecked here: a changed weight changes the range of masses stored as percentages.
+                    valueList.forEach { v ->
+                        val type = allMeasurementTypes.firstOrNull { it.id == v.typeId } ?: return@forEach
+                        val number = v.floatValue ?: v.intValue?.toFloat() ?: return@forEach
+                        implausibleMessage(type, number, measurementToSave.source)?.let { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            return@TopBarAction
+                        }
+                    }
+
                     // Any conversion error returned early above, so saving is safe here.
                     // Fire-and-forget on the ViewModel's scope → the save completes even though we
                     // navigate away immediately; the result snackbar is shown by the ViewModel
@@ -575,7 +605,10 @@ fun MeasurementDetailScreen(
                             var isValid = false
                             if (currentType.inputType == InputFieldType.FLOAT) {
                                 val floatOrNull = trimmedValue.toFloatOrNull()
-                                if (floatOrNull != null) {
+                                val implausible = floatOrNull?.let { implausibleMessage(currentType, it, editedSource) }
+                                if (implausible != null) {
+                                    Toast.makeText(context, implausible, Toast.LENGTH_LONG).show()
+                                } else if (floatOrNull != null) {
                                     valuesState[currentType.id] = floatOrNull.toString()
                                     isValid = true
                                 } else {
@@ -583,7 +616,10 @@ fun MeasurementDetailScreen(
                                 }
                             } else { // INT
                                 val intOrNull = trimmedValue.toIntOrNull()
-                                if (intOrNull != null) {
+                                val implausible = intOrNull?.let { implausibleMessage(currentType, it.toFloat(), editedSource) }
+                                if (implausible != null) {
+                                    Toast.makeText(context, implausible, Toast.LENGTH_LONG).show()
+                                } else if (intOrNull != null) {
                                     valuesState[currentType.id] = intOrNull.toString()
                                     isValid = true
                                 } else {
