@@ -19,6 +19,7 @@ package com.health.openscale.ui.screen.settings
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.material3.SnackbarDuration
 import androidx.lifecycle.ViewModel
@@ -419,7 +420,7 @@ class SettingsViewModel @Inject constructor(
             _isLoadingRestore.value = true
             try {
                 dataManagementFacade.restoreDatabase(restoreUri, contentResolver).getOrThrow()
-                showSnackbar(R.string.restore_successful)
+                restartApp()
             } catch (e: Exception) {
                 LogManager.e(TAG, "Restore error", e)
                 showSnackbar(R.string.restore_error_generic, listOf(e.localizedMessage ?: "Unknown error"))
@@ -427,6 +428,14 @@ class SettingsViewModel @Inject constructor(
                 _isLoadingRestore.value = false
             }
         }
+    }
+
+    // The singleton Room database stays closed after a restore or wipe; only a fresh process reopens it.
+    private fun restartApp() {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        context.startActivity(intent)
+        Runtime.getRuntime().exit(0)
     }
 
     suspend fun requestReminderReschedule() {
@@ -686,8 +695,7 @@ class SettingsViewModel @Inject constructor(
         _isLoadingEntireDatabaseDeletion.value = true
         try {
             dataManagementFacade.wipeDatabase().getOrThrow()
-
-            showSnackbar(R.string.delete_db_successful, duration = SnackbarDuration.Long)
+            restartApp()
         } catch (e: Exception) {
             LogManager.e(TAG, "Wipe database failed", e)
             showSnackbar(R.string.delete_db_error, duration = SnackbarDuration.Long)

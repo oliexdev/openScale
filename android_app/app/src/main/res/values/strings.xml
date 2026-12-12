@@ -209,6 +209,10 @@
     <string name="measurement_type_segmental_muscle_torso">Muscle (torso)</string>
     <string name="measurement_type_segmental_muscle_left_leg">Muscle (left leg)</string>
     <string name="measurement_type_segmental_muscle_right_leg">Muscle (right leg)</string>
+    <string name="measurement_type_segmental_fat_upper_body">Body fat (upper body)</string>
+    <string name="measurement_type_segmental_fat_lower_body">Body fat (lower body)</string>
+    <string name="measurement_type_segmental_muscle_upper_body">Muscle (upper body)</string>
+    <string name="measurement_type_segmental_muscle_lower_body">Muscle (lower body)</string>
     <string name="s400_bone_formula_label">Bone formula</string>
     <string name="s400_bone_formula_mi_legacy">Impedance-based regression (Legacy)</string>
     <string name="s400_bone_formula_heymsfield">Heymsfield (anthropometric)</string>
@@ -844,9 +848,7 @@
     <string name="restore_error_zip_format">Restore failed: Backup file is not a valid ZIP archive or is corrupted.</string>
     <string name="restore_error_db_files_missing">Restore failed: Essential database files not found in the backup.</string>
     <string name="restore_error_generic">Error during database restore: %1$s</string>
-    <string name="restore_successful">Database successfully restored. Please restart the app.</string>
     <!-- Entire Database Deletion Messages -->
-    <string name="delete_db_successful">Entire database has been deleted.</string>
     <string name="delete_db_error">Error deleting entire database.</string>
     <!-- Evaluation Messages -->
     <string name="eval_no_age_band">No evaluation possible: No matching age band at the time of measurement.</string>
@@ -857,6 +859,23 @@
     <string name="eval_formula_age_bmi_desc">Normal BMI rising with age, from 19–24 to 24–29 from 65 years (NRC); adults only</string>
     <string name="eval_formula_asian_bmi">BMI for Asian populations</string>
     <string name="eval_formula_asian_bmi_desc">Normal BMI 18.5–23 for adults (WHO)</string>
+    <string name="eval_formula_iotf_bmi">BMI for children (IOTF)</string>
+    <string name="eval_formula_iotf_bmi_desc">International cut-offs from 2 years that lead to 18.5–25 at 18 (Cole &amp; Lobstein 2012)</string>
+    <string name="eval_formula_fat_gallagher">Body fat at normal BMI</string>
+    <string name="eval_formula_fat_gallagher_desc">Body fat at a BMI of 18.5–25 for your age and sex (Gallagher 2000); adults only</string>
+    <string name="eval_formula_fat_gallagher_asian">Body fat at normal BMI, Asian populations</string>
+    <string name="eval_formula_fat_gallagher_asian_desc">Body fat at a BMI of 18.5–25 for Asian adults, by age and sex (Gallagher 2000)</string>
+    <string name="eval_formula_water_fat">Water at normal body fat</string>
+    <string name="eval_formula_water_fat_asian">Water at normal body fat, Asian populations</string>
+    <string name="eval_formula_water_fat_desc">73.2 % of the fat-free mass at the normal body fat range (Pace &amp; Rathbun 1945); adults only</string>
+    <string name="eval_formula_lbm_ffmi">Fat-free mass index</string>
+    <string name="eval_formula_lbm_ffmi_desc">Lean mass for an FFMI of 16.7–19.8 (men) or 14.6–16.8 (women) at your height (Kyle 2003); adults only</string>
+    <string name="eval_formula_waist_idf_asian">Waist for Asian populations (IDF)</string>
+    <string name="eval_formula_waist_idf_asian_desc">Below 90 cm for men and 80 cm for women</string>
+    <string name="eval_formula_waist_ncep">Waist (NCEP ATP III)</string>
+    <string name="eval_formula_waist_ncep_desc">Below 102 cm for men and 88 cm for women, used in the USA</string>
+    <string name="eval_formula_whtr_nice">Waist under half your height (NICE)</string>
+    <string name="eval_formula_whtr_nice_desc">Waist-to-height ratio 0.4–0.5 for adults (NICE 2022)</string>
     <string name="toast_value_implausible">%1$s: %2$s is outside the plausible range (%3$s)</string>
     <string name="evaluation_section_title">Evaluation</string>
     <string name="evaluation_standard">Default</string>

@@ -41,6 +41,7 @@ import com.health.openscale.core.bluetooth.scales.ExcelvanCF36xHandler
 import com.health.openscale.core.bluetooth.scales.ExingtechY1Handler
 import com.health.openscale.core.bluetooth.scales.EufyC20Handler
 import com.health.openscale.core.bluetooth.scales.EufyP2Handler
+import com.health.openscale.core.bluetooth.scales.EufyT9140Handler
 import com.health.openscale.core.bluetooth.scales.FacadeDriverSettings
 import com.health.openscale.core.bluetooth.scales.EbelterBodyFatB2Handler
 import com.health.openscale.core.bluetooth.scales.EtekcityESF551Handler
@@ -91,6 +92,7 @@ import com.health.openscale.core.bluetooth.scales.SppScaleAdapter
 import com.health.openscale.core.bluetooth.scales.TaylorBIAHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
+import com.health.openscale.core.bluetooth.scales.SalenteSlimFitHandler
 import com.health.openscale.core.bluetooth.scales.StandardBeurerSanitasHandler
 import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.TuningProfile
@@ -192,6 +194,7 @@ class ScaleFactory @Inject constructor(
             ::VitafitVT701Handler,
             ::EEBBLHandler,
             ::FitTrackDaraHandler,
+            ::EufyT9140Handler,
             ::DrTrustSSW532Handler,
             ::AAAxHandler,
             ::MGBHandler,
@@ -223,6 +226,7 @@ class ScaleFactory @Inject constructor(
             ::BodyConnectHandler,
             ::BodyPod2Handler,
             ::WeightGurusA3Handler,
+            ::SalenteSlimFitHandler,
         )
 
         /** Exposed so the registry can be asserted in unit tests without the Hilt graph (`ScaleFactoryTest`). */
