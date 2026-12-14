@@ -163,6 +163,10 @@ class YunmaiHandler : ScaleDeviceHandler() {
         publish(measurement) // base will take it from here
         lastMeasurement = measurement
         logI("Measurement published: weight=${measurement[MeasurementType.WEIGHT]} kg, fat=${measurement[MeasurementType.BODY_FAT]}")
+
+        if (isMini && measurement[MeasurementType.BODY_FAT] == null) {
+            userInfo(R.string.bt_info_weight_only_measured)
+        }
     }
 
     // --- Packet builders ------------------------------------------------------
@@ -248,6 +252,15 @@ class YunmaiHandler : ScaleDeviceHandler() {
 
             val sexInt = if (user.gender.isMale()) 1 else 0
             val yunmai = YunmaiLib(sexInt, user.bodyHeight, user.activityLevel)
+
+            // Without a resistance the scale could not take a body composition reading (socks,
+            // dry feet, not standing on all four electrodes). The fat field of 0x1E+ frames then
+            // still holds the previous weigh-in's value, so it must not be taken as measured:
+            // publish the weight alone, the way the vendor app keeps a "weight only" record.
+            if (resistance == 0) {
+                logI("No resistance in final frame (prot=$protocolVer): weight-only measurement")
+                return m
+            }
 
             val fatPct: Float = if (protocolVer >= 0x1E) {
                 // Embedded fat percentage (BE u16)/100
