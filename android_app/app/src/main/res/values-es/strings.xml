@@ -1001,4 +1001,8 @@
     <string name="measurement_type_segmental_fat_lower_body">Grasa corporal (tren inferior)</string>
     <string name="measurement_type_segmental_muscle_upper_body">Músculo (tren superior)</string>
     <string name="measurement_type_segmental_muscle_lower_body">Músculo (tren inferior)</string>
+    <string name="comment_tag_training">entrenamiento</string>
+    <string name="comment_tag_sick">enfermo</string>
+    <string name="comment_tag_cycle">ciclo</string>
+    <string name="comment_tag_vacation">vacaciones</string>
 </resources>
