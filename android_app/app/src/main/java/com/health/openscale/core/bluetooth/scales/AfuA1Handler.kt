@@ -20,10 +20,12 @@ package com.health.openscale.core.bluetooth.scales
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.bluetooth.libs.AfuB1Lib
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Ohm
+import com.health.openscale.core.data.Percent
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,9 +50,11 @@ import kotlin.time.Duration.Companion.milliseconds
  *   physical meaning of the individual channels is not documented by the vendor,
  *   so [Frame.Impedance.primaryOhm] is simply the first channel in the human-scale
  *   range 100..1500 Ohm; the remaining channels are kept for logging only.
- * - No body-fat/water/muscle values are computed here. The scale does not send
- *   them in these frames, and the ADC-to-Ohm assumption still needs validation
- *   against real hardware before any derived body-composition value is published.
+ * - The scale does not send body composition directly. When a D6 impedance frame
+ *   is present, [AfuA1Handler] derives the composition from the raw Ohm value with
+ *   the same AFU reference formulas used by the B1 model. A real-device capture
+ *   (71.3 kg, 444 Ohm, male, 29, 168 cm -> 22.4 % body fat) matched the official AFU
+ *   app (21.8 %), so the derived values are published.
  *
  * This object deliberately has no Android dependencies so it can be unit-tested on
  * the JVM.
@@ -72,7 +76,13 @@ internal object AfuA1Lib {
     sealed class Frame {
         data class Weight(
             val weightKg: Float,
-            /** 0x02..0x05 on the wrapped frame, bit 31 on the legacy frame. */
+            /**
+             * Locked/stable weight. On the wrapped 20-byte frame this is bit 7
+             * of byte 2 (0x00 while the reading is still swinging, 0x80 once
+             * locked). Byte 6 is a status field that stays 0x02 for *every*
+             * frame including the swinging ones, so it must NOT be used as a
+             * stability signal. On the legacy frame bit 31 carries the flag.
+             */
             val stable: Boolean,
             val wrapped: Boolean,
         ) : Frame()
@@ -161,7 +171,7 @@ internal object AfuA1Lib {
         }
     }
 
-    /** `AC 27 02 69 40 82 02 ... D5 ..` -> 82.05 kg, stable. */
+    /** `AC 29 80 69 16 84 02 ... D5 ..` -> 71.30 kg, locked (byte 2 bit 7 set). */
     private fun parseWrappedWeight(data: ByteArray): Frame.Weight? {
         if (data.size < 7) return null
         val high = u8(data[3])
@@ -172,9 +182,11 @@ internal object AfuA1Lib {
         // 0 kg is meaningful: it is the frame the scale sends after step-off.
         if (weightKg > 350f) return null
 
-        val status = u8(data[6])
-        if (status > 0x05) return null
-        return Frame.Weight(weightKg, stable = status in 0x02..0x05, wrapped = true)
+        // Bit 7 of byte 2 is the lock flag: 0x00 while the reading swings,
+        // 0x80 once the scale settles. Byte 6 is a constant 0x02 status byte
+        // and must not be treated as the stable signal.
+        val stable = (u8(data[2]) and 0x80) != 0
+        return Frame.Weight(weightKg, stable = stable, wrapped = true)
     }
 
     /** Legacy frame: `D5 <32-bit little-endian payload>`; bit 31 = stable. */
@@ -234,11 +246,20 @@ internal object AfuA1Lib {
  * Both are combined into one measurement. If the user steps off before the D6
  * frame arrives, the stable weight is published on its own.
  *
- * Only weight and the raw impedance are published. Body composition is deliberately
- * withheld until the ADC-to-Ohm assumption is confirmed with a real-device log and
- * a side-by-side comparison against the AFU app; until then no derived (and possibly
- * wrong) composition value is stored permanently. After publishing, the link is
- * released like the other GATT handlers do.
+ * Weight and raw impedance are published along with the body composition derived
+ * from them. A real-device log confirmed the ADC-to-Ohm assumption: 71.3 kg /
+ * 444 Ohm / male / 29 / 168 cm yields ~22.4 % body fat, matching the official AFU
+ * app's 21.8 % (0.6 pp difference).
+ *
+ * After publishing, the link is kept alive for a short idle window so a second
+ * person can step on and be weighed again without paying the scan/connect cost —
+ * this scale stops advertising once connected, so a fresh connection right after
+ * a weigh-in would otherwise fail. A new stable load re-arms the session; when no
+ * frames arrive before the idle timeout, the link is released.
+ *
+ * Stability is taken from bit 7 of byte 2 (0x00 while swinging, 0x80 once locked),
+ * NOT from byte 6, which stays 0x02 for every frame. This prevents a last swinging
+ * reading from being saved when the user steps off before the lock.
  */
 class AfuA1Handler : ScaleDeviceHandler() {
 
@@ -251,11 +272,28 @@ class AfuA1Handler : ScaleDeviceHandler() {
         private const val IMPEDANCE_WAIT_MS = 12_000L
         /** A reading at/below this value means the user stepped off. */
         private const val STEP_OFF_KG = 1.0f
+        /** A new, unstable reading above this value starts the next weigh-in. */
+        private const val NEW_WEIGH_KG = 3.0f
         /** Repeated stable frames within this tolerance are the same weigh-in. */
         private const val STABLE_REPEAT_TOLERANCE_KG = 0.1f
+        /**
+         * After a published weigh-in, a pause in weight frames longer than this
+         * means the user stepped off and back on, even if the 0 kg frame was lost.
+         */
+        private const val NEW_WEIGH_GAP_MS = 1_200L
+        /** A clearly different load also starts a new weigh-in without a pause. */
+        private const val NEW_WEIGH_WEIGHT_DELTA_KG = 0.3f
+        /**
+         * Keep the link alive after publishing so a second weigh-in does not pay
+         * the scan/connect cost: this scale stops advertising while connected, so
+         * disconnecting right after a weigh-in makes the next connection fail.
+         * Any frame resets this timer.
+         */
+        private const val IDLE_DISCONNECT_MS = 60_000L
 
         private val CAPABILITIES = setOf(
             DeviceCapability.LIVE_WEIGHT_STREAM,
+            DeviceCapability.BODY_COMPOSITION, // derived from the raw impedance, see class doc
             DeviceCapability.TIME_SYNC, // the D0 profile command carries the clock
         )
 
@@ -265,6 +303,7 @@ class AfuA1Handler : ScaleDeviceHandler() {
             capabilities = CAPABILITIES,
             implemented = setOf(
                 DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
                 DeviceCapability.TIME_SYNC,
             ),
             // The scale responds quickly; avoid the default 650 ms post-scan delay.
@@ -289,6 +328,16 @@ class AfuA1Handler : ScaleDeviceHandler() {
     private var published = false
 
     private var fallbackJob: Job? = null
+
+    private var idleJob: Job? = null
+
+    /** Last published weight, needed to recognise a second weigh-in. */
+    private var publishedWeightKg: Float? = null
+
+    private var lastWeightFrameAtMs = 0L
+
+    /** Injectable only so the re-arm logic can be tested without real waiting. */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
 
     /**
      * Only the TZ-A1 variant is verified. Accept its exact name prefix outright,
@@ -330,6 +379,8 @@ class AfuA1Handler : ScaleDeviceHandler() {
     override fun onDisconnected() {
         fallbackJob?.cancel()
         fallbackJob = null
+        idleJob?.cancel()
+        idleJob = null
     }
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
@@ -351,12 +402,40 @@ class AfuA1Handler : ScaleDeviceHandler() {
     }
 
     private fun onWeight(weight: AfuA1Lib.Frame.Weight, user: ScaleUser) {
+        val now = clock()
+        val gapMs = if (lastWeightFrameAtMs == 0L) Long.MAX_VALUE else now - lastWeightFrameAtMs
+        lastWeightFrameAtMs = now
+
+        // Any frame from the scale proves it is still connected and in use —
+        // postpone the idle disconnect.
+        scheduleIdleDisconnect()
+
         if (weight.weightKg <= STEP_OFF_KG) {
-            if (stableWeightKg != null && !published) {
-                logI("step-off before D6 — publishing stable weight only")
-                publishNow(user)
+            when {
+                stableWeightKg != null && !published -> {
+                    logI("step-off before D6 — publishing stable weight only")
+                    publishNow(user)
+                }
+                published -> resetSession() // armed for the next weigh-in
             }
             return
+        }
+
+        // A second weigh-in does not always produce a clean 0 kg step-off frame,
+        // and the scale may jump straight to a stable value. Re-arm on an
+        // unstable load, on a pause in weight frames, or on a clearly different load.
+        if (published) {
+            val delta = publishedWeightKg?.let { abs(it - weight.weightKg) } ?: 0f
+            val isNewWeigh = when {
+                !weight.stable && weight.weightKg > NEW_WEIGH_KG -> true
+                weight.stable && gapMs > NEW_WEIGH_GAP_MS -> true
+                weight.stable && delta > NEW_WEIGH_WEIGHT_DELTA_KG -> true
+                else -> false
+            }
+            if (isNewWeigh) {
+                logI("re-arming for a second weigh-in (gap=${gapMs}ms, delta=${delta}kg)")
+                resetSession()
+            }
         }
 
         if (!weight.stable) return
@@ -396,6 +475,7 @@ class AfuA1Handler : ScaleDeviceHandler() {
         if (published) return
         val weight = stableWeightKg ?: return
         published = true
+        publishedWeightKg = weight
         fallbackJob?.cancel()
 
         val measurement = ScaleMeasurement().apply {
@@ -404,24 +484,63 @@ class AfuA1Handler : ScaleDeviceHandler() {
             this[MeasurementType.WEIGHT] = Kg(weight)
             val ohm = pendingImpedanceOhm
             if (ohm != null && ohm > 0f) {
-                // Raw impedance only. Derived body composition is withheld until the
-                // ADC-to-Ohm assumption is validated against the AFU app on real hardware.
                 this[MeasurementType.IMPEDANCE] = Ohm(ohm)
+                // openScale has no generic impedance->composition step: each driver
+                // publishes derived values itself. Reuse the AFU reference formulas
+                // already shipped for the B1 model (validated against the AFU app).
+                val sexFlag = if (user.gender == GenderType.MALE) 1 else 0
+                val bodyFat = AfuB1Lib.bodyFatPercent(
+                    weight.toDouble(), user.bodyHeight.toDouble(), user.age,
+                    sexFlag, ohm.toDouble(),
+                )
+                if (bodyFat != null) {
+                    val comp = AfuB1Lib.bodyComposition(
+                        sexFlag, user.age, user.bodyHeight, weight, bodyFat,
+                    )
+                    if (comp != null) {
+                        this[MeasurementType.BODY_FAT] = Percent(bodyFat)
+                        this[MeasurementType.WATER] = Percent(comp.waterPercent.toFloat())
+                        this[MeasurementType.MUSCLE] = Percent(comp.skeletalMusclePercent.toFloat())
+                        this[MeasurementType.BONE] = Kg(comp.boneMassKg)
+                        this[MeasurementType.VISCERAL_FAT] = comp.visceralFatIndex.toFloat()
+                        this[MeasurementType.PROTEIN] = Percent(comp.proteinPercent.toFloat())
+                        this[MeasurementType.LBM] = Kg(comp.fatFreeMassKg)
+                    }
+                }
             }
         }
         logI(
             "publishing measurement: ${weight}kg" +
-                (pendingImpedanceOhm?.let { ", impedance=${it}Ohm" } ?: "")
+                (pendingImpedanceOhm?.let { ", impedance=${it}Ohm" } ?: "") +
+                (if (pendingImpedanceOhm != null) ", bodyComposition=derived" else "")
         )
         publish(measurement)
-        requestDisconnect()
+
+        // Do not hang up right after a weigh-in: this scale stops advertising
+        // once connected, so a second person must be able to step on and reuse
+        // this link instead of paying the scan/connect cost (which fails while
+        // the scale is not advertising).
+        scheduleIdleDisconnect()
+    }
+
+    private fun scheduleIdleDisconnect() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(IDLE_DISCONNECT_MS.milliseconds)
+            logD("no frames for ${IDLE_DISCONNECT_MS}ms — releasing the link")
+            requestDisconnect()
+        }
     }
 
     private fun resetSession() {
         fallbackJob?.cancel()
         fallbackJob = null
+        idleJob?.cancel()
+        idleJob = null
         stableWeightKg = null
         pendingImpedanceOhm = null
         published = false
+        publishedWeightKg = null
+        lastWeightFrameAtMs = 0L
     }
 }

@@ -37,16 +37,23 @@ import java.util.UUID
  */
 class AfuA1HandlerTest {
 
+    // Matches the real 21:53 weigh-in used for the body-composition cross-check:
+    // male, 29 years old, 168 cm.
     private val user = ScaleUser(
         id = 7,
-        birthday = Calendar.getInstance().apply { add(Calendar.YEAR, -30) }.time,
-        bodyHeight = 170f,
+        birthday = Calendar.getInstance().apply { add(Calendar.YEAR, -29) }.time,
+        bodyHeight = 168f,
         gender = GenderType.MALE,
     )
 
-    private val stableWeight = hex("AC 27 02 69 40 82 02 00 00 00 00 00 00 00 00 00 00 00 D5 00")
-    private val impedance = hex("AC 29 02 00 01 C3 01 9A 01 80 69 5A E0 00 00 00 00 29 D6 04")
-    private val steppedOff = hex("AC 27 02 68 00 00 00 00 00 00 00 00 00 00 00 00 00 00 D5 00")
+    // Locked weight frame: byte 2 = 0x80 (bit 7 set) -> stable.
+    private val stableWeight = hex("AC 29 80 69 16 84 02 00 05 40 00 64 00 00 00 00 00 29 D5 0C") // 71.30 kg
+    // Swinging frame: byte 2 = 0x00, byte 6 still 0x02 -> NOT stable.
+    private val swingingWeight = hex("AC 29 00 69 1D 8C 02 00 05 40 00 64 00 00 00 00 00 29 D5 1B") // 73.10 kg
+    // Real D6 capture from the 21:53 weigh-in: ADCs 444/390 Ohm, frame weight 71.30 kg.
+    private val impedance = hex("AC 29 02 00 01 BC 01 86 01 80 69 16 84 00 00 00 00 29 D6 09")
+    // Real 0 kg step-off frame from the capture (byte 2 = 0x00, byte 6 = 0x02).
+    private val steppedOff = hex("AC 29 00 68 00 00 02 00 05 40 00 64 00 00 00 00 00 29 D5 11")
 
     // ---- Protocol codec ([AfuA1Lib]) -------------------------------------------------------
 
@@ -75,24 +82,36 @@ class AfuA1HandlerTest {
 
     @Test
     fun parseWrappedWeight_decodesBiasedHighByteAndStableFlag() {
-        // 0x69 - 0x68 = 1 -> (1 * 65536 + 0x4082) / 1000 = 82.05 kg, status 0x02.
-        val frame = AfuA1Lib.parse(
-            hex("AC 27 02 69 40 82 02 00 00 00 00 00 00 00 00 00 00 00 D5 00")
-        )
+        // 0x69 - 0x68 = 1 -> (1 * 65536 + 0x1684) / 1000 = 71.30 kg.
+        // byte 2 = 0x80 -> bit 7 set -> locked/stable.
+        val frame = AfuA1Lib.parse(stableWeight)
         assertThat(frame).isInstanceOf(AfuA1Lib.Frame.Weight::class.java)
         val weight = frame as AfuA1Lib.Frame.Weight
-        assertThat(weight.weightKg).isEqualTo(82.05f)
+        assertThat(weight.weightKg).isEqualTo(71.30f)
         assertThat(weight.stable).isTrue()
         assertThat(weight.wrapped).isTrue()
     }
 
     @Test
-    fun parseWrappedWeight_acceptsShortLiveFrameWithoutOpcode() {
-        // Live frames may be only 7 bytes long and carry no opcode at index 18.
-        val frame = AfuA1Lib.parse(hex("AC 27 02 69 40 82 02"))
+    fun parseWrappedWeight_swingingFrameIsNotStableEvenWithByteSixAt02() {
+        // The bug the maintainer found: byte 6 stays 0x02 on every frame, so it
+        // cannot signal stability. Only byte 2 bit 7 can. A swinging 73.1 kg
+        // frame (byte 2 = 0x00) must be reported as not stable.
+        val frame = AfuA1Lib.parse(swingingWeight)
         assertThat(frame).isInstanceOf(AfuA1Lib.Frame.Weight::class.java)
         val weight = frame as AfuA1Lib.Frame.Weight
-        assertThat(weight.weightKg).isEqualTo(82.05f)
+        assertThat(weight.weightKg).isEqualTo(73.10f)
+        assertThat(weight.stable).isFalse()
+    }
+
+    @Test
+    fun parseWrappedWeight_acceptsShortLiveFrameWithoutOpcode() {
+        // Live frames may be only 7 bytes long and carry no opcode at index 18.
+        // byte 2 = 0x80 -> locked.
+        val frame = AfuA1Lib.parse(hex("AC 29 80 69 16 84 02"))
+        assertThat(frame).isInstanceOf(AfuA1Lib.Frame.Weight::class.java)
+        val weight = frame as AfuA1Lib.Frame.Weight
+        assertThat(weight.weightKg).isEqualTo(71.30f)
         assertThat(weight.stable).isTrue()
     }
 
@@ -156,6 +175,18 @@ class AfuA1HandlerTest {
         assertThat(AfuA1Lib.parse(hex("DF 01 02"))).isEqualTo(AfuA1Lib.Frame.Settings)
     }
 
+    @Test
+    fun bodyFatPercent_matchesAfAppForRealWeighIn() {
+        // Male, 29, 168 cm, 71.3 kg, 444 Ohm -> ~22.4%, matching the official
+        // AFU app's 21.8% (0.6 pp difference). This is why BODY_COMPOSITION is
+        // published again.
+        val bodyFat = com.health.openscale.core.bluetooth.libs.AfuB1Lib.bodyFatPercent(
+            71.3, 168.0, 29, 1, 444.0,
+        )
+        assertThat(bodyFat).isNotNull()
+        assertThat(bodyFat!!).isWithin(0.15f).of(22.4f)
+    }
+
     // ---- Session behaviour ([AfuA1Handler]) ------------------------------------------------
 
     @Test
@@ -204,7 +235,7 @@ class AfuA1HandlerTest {
     }
 
     @Test
-    fun stableWeightPlusD6_publishesWeightAndImpedanceOnly_thenDisconnects() {
+    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andKeepsLinkAlive() {
         val setup = attached()
 
         setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
@@ -214,16 +245,20 @@ class AfuA1HandlerTest {
         assertThat(setup.callbacks.published).hasSize(1)
         val measurement = setup.callbacks.published.single()
         assertThat(measurement.userId).isEqualTo(user.id)
-        assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(82.05f)
-        assertThat(measurement[MeasurementType.IMPEDANCE]!!.value).isEqualTo(451f)
-        // No derived composition until the ADC-to-Ohm assumption is validated.
-        assertThat(MeasurementType.BODY_FAT in measurement).isFalse()
-        assertThat(MeasurementType.WATER in measurement).isFalse()
-        assertThat(MeasurementType.MUSCLE in measurement).isFalse()
-        assertThat(MeasurementType.BONE in measurement).isFalse()
-        assertThat(MeasurementType.LBM in measurement).isFalse()
-        // The link is released right after publishing, like the other GATT handlers.
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
+        assertThat(measurement[MeasurementType.IMPEDANCE]!!.value).isEqualTo(444f)
+        // Body composition derived from the real 71.3 kg / 444 Ohm / male / 29 /
+        // 168 cm capture matches the official AFU app (~22.4% vs 21.8%).
+        assertThat(measurement[MeasurementType.BODY_FAT]!!.value).isWithin(0.15f).of(22.4f)
+        assertThat(MeasurementType.WATER in measurement).isTrue()
+        assertThat(MeasurementType.MUSCLE in measurement).isTrue()
+        assertThat(MeasurementType.BONE in measurement).isTrue()
+        assertThat(MeasurementType.LBM in measurement).isTrue()
+        assertThat(MeasurementType.PROTEIN in measurement).isTrue()
+        assertThat(MeasurementType.VISCERAL_FAT in measurement).isTrue()
+        // The link is NOT released right after publishing: this scale stops
+        // advertising while connected, so a second weigh-in must reuse it.
+        assertThat(setup.transport.disconnects).isEqualTo(0)
     }
 
     @Test
@@ -234,10 +269,40 @@ class AfuA1HandlerTest {
         setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, steppedOff)
 
         val measurement = setup.callbacks.published.single()
-        assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(82.05f)
+        assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
         assertThat(MeasurementType.IMPEDANCE in measurement).isFalse()
         assertThat(MeasurementType.BODY_FAT in measurement).isFalse()
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
+    }
+
+    @Test
+    fun swingingFramesBeforeLock_areIgnored_onlyLockedWeightIsSaved() {
+        // Real 21:53:48.896–51.289 frames: byte 2 = 0x00 while the reading swings
+        // (72.5, 73.1, 70.1, ... kg) with byte 6 constantly 0x02. None of these may
+        // be treated as a stable weight. Only the byte-2 = 0x80 frame at 21:53:51.409
+        // (71.3 kg) locks in, and the following D6 supplies 444 Ohm.
+        val setup = attached()
+
+        val swings = listOf(
+            "AC 29 00 69 1B 34 02 00 05 40 00 64 00 00 00 00 00 29 D5 01", // 72.50
+            "AC 29 00 69 1D 8C 02 00 05 40 00 64 00 00 00 00 00 29 D5 1B", // 73.10
+            "AC 29 00 69 11 D4 02 00 05 40 00 64 00 00 00 00 00 29 D5 17", // 70.10
+            "AC 29 00 69 14 C2 02 00 05 40 00 64 00 00 00 00 00 29 D5 08", // 70.85
+        )
+        swings.forEach {
+            setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, hex(it))
+        }
+        // No stable reading seen yet -> nothing published, no fallback arming.
+        assertThat(setup.callbacks.published).isEmpty()
+
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight) // 71.30 locked
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)   // 444 Ohm
+
+        assertThat(setup.callbacks.published).hasSize(1)
+        val m = setup.callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
+        assertThat(m[MeasurementType.IMPEDANCE]!!.value).isEqualTo(444f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isWithin(0.15f).of(22.4f)
     }
 
     @Test
@@ -250,7 +315,36 @@ class AfuA1HandlerTest {
         setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
 
         assertThat(setup.callbacks.published).hasSize(1)
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
+    }
+
+    @Test
+    fun secondWeighIn_reusesLiveLink_andPublishesSecondMeasurement() {
+        // Regression for "second weigh-in cannot connect": the scale stops
+        // advertising once connected, so after the first measurement the driver
+        // must keep the GATT link and re-arm on a new, clearly different load.
+        val setup = attached()
+
+        // First weigh-in: 71.30 kg + 444 Ohm.
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
+        assertThat(setup.callbacks.published).hasSize(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
+
+        // Advance the injectable clock so the new stable load is recognised as a
+        // fresh weigh-in (gap > NEW_WEIGH_GAP_MS and delta > 0.3 kg).
+        setup.handler.clock = { System.currentTimeMillis() + 5_000L }
+
+        // Second weigh-in: a different user steps on, 80.00 kg locked, then D6.
+        val secondWeight = hex("AC 29 80 69 38 80 02 00 05 40 00 64 00 00 00 00 00 29 D5 0C")
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, secondWeight)
+        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
+
+        assertThat(setup.callbacks.published).hasSize(2)
+        assertThat(setup.callbacks.published[1][MeasurementType.WEIGHT]!!.value)
+            .isWithin(0.001f).of(80.00f)
+        // Still one live link — no disconnect between the two weigh-ins.
+        assertThat(setup.transport.disconnects).isEqualTo(0)
     }
 
     @Test
