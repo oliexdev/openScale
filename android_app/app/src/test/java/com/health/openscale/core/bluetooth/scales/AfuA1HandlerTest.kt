@@ -19,6 +19,7 @@ package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.ScaleCatalog.hex
+import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.GenderType
@@ -45,6 +46,10 @@ class AfuA1HandlerTest {
         bodyHeight = 168f,
         gender = GenderType.MALE,
     )
+
+    private val service = uuid16(0xFFB0)
+    private val writeChar = uuid16(0xFFB1)
+    private val notify = uuid16(0xFFB2)
 
     // Locked weight frame: byte 2 = 0x80 (bit 7 set) -> stable.
     private val stableWeight = hex("AC 29 80 69 16 84 02 00 05 40 00 64 00 00 00 00 00 29 D5 0C") // 71.30 kg
@@ -223,11 +228,11 @@ class AfuA1HandlerTest {
         val setup = attached()
 
         assertThat(setup.transport.notifications).containsExactly(
-            AfuA1Handler.SERVICE_UUID to AfuA1Handler.NOTIFY_CHARACTERISTIC
+            service to notify
         )
         val write = setup.transport.writes.single()
-        assertThat(write.service).isEqualTo(AfuA1Handler.SERVICE_UUID)
-        assertThat(write.characteristic).isEqualTo(AfuA1Handler.WRITE_CHARACTERISTIC)
+        assertThat(write.service).isEqualTo(service)
+        assertThat(write.characteristic).isEqualTo(writeChar)
         assertThat(write.payload).hasLength(20)
         assertThat(write.payload[0]).isEqualTo(0xAC.toByte())
         assertThat(write.payload[18]).isEqualTo(0xD0.toByte())
@@ -235,13 +240,13 @@ class AfuA1HandlerTest {
     }
 
     @Test
-    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andKeepsLinkAlive() {
+    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andReleasesLink() {
         val setup = attached()
 
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
+        setup.handler.handleNotification(notify, stableWeight)
         assertThat(setup.callbacks.published).isEmpty() // wait for D6
 
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
+        setup.handler.handleNotification(notify, impedance)
         assertThat(setup.callbacks.published).hasSize(1)
         val measurement = setup.callbacks.published.single()
         assertThat(measurement.userId).isEqualTo(user.id)
@@ -256,23 +261,21 @@ class AfuA1HandlerTest {
         assertThat(MeasurementType.LBM in measurement).isTrue()
         assertThat(MeasurementType.PROTEIN in measurement).isTrue()
         assertThat(MeasurementType.VISCERAL_FAT in measurement).isTrue()
-        // The link is NOT released right after publishing: this scale stops
-        // advertising while connected, so a second weigh-in must reuse it.
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
     fun stepOffBeforeD6_publishesWeightOnly() {
         val setup = attached()
 
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, steppedOff)
+        setup.handler.handleNotification(notify, stableWeight)
+        setup.handler.handleNotification(notify, steppedOff)
 
         val measurement = setup.callbacks.published.single()
         assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
         assertThat(MeasurementType.IMPEDANCE in measurement).isFalse()
         assertThat(MeasurementType.BODY_FAT in measurement).isFalse()
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
@@ -290,13 +293,13 @@ class AfuA1HandlerTest {
             "AC 29 00 69 14 C2 02 00 05 40 00 64 00 00 00 00 00 29 D5 08", // 70.85
         )
         swings.forEach {
-            setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, hex(it))
+            setup.handler.handleNotification(notify, hex(it))
         }
         // No stable reading seen yet -> nothing published, no fallback arming.
         assertThat(setup.callbacks.published).isEmpty()
 
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight) // 71.30 locked
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)   // 444 Ohm
+        setup.handler.handleNotification(notify, stableWeight) // 71.30 locked
+        setup.handler.handleNotification(notify, impedance)   // 444 Ohm
 
         assertThat(setup.callbacks.published).hasSize(1)
         val m = setup.callbacks.published.single()
@@ -310,48 +313,22 @@ class AfuA1HandlerTest {
         val setup = attached()
 
         repeat(4) {
-            setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
+            setup.handler.handleNotification(notify, stableWeight)
         }
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
+        setup.handler.handleNotification(notify, impedance)
+        // The scale repeats D6 after the publish; nothing may be stored twice.
+        setup.handler.handleNotification(notify, impedance)
+        setup.handler.handleNotification(notify, stableWeight)
 
         assertThat(setup.callbacks.published).hasSize(1)
-        assertThat(setup.transport.disconnects).isEqualTo(0)
-    }
-
-    @Test
-    fun secondWeighIn_reusesLiveLink_andPublishesSecondMeasurement() {
-        // Regression for "second weigh-in cannot connect": the scale stops
-        // advertising once connected, so after the first measurement the driver
-        // must keep the GATT link and re-arm on a new, clearly different load.
-        val setup = attached()
-
-        // First weigh-in: 71.30 kg + 444 Ohm.
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, stableWeight)
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
-        assertThat(setup.callbacks.published).hasSize(1)
-        assertThat(setup.transport.disconnects).isEqualTo(0)
-
-        // Advance the injectable clock so the new stable load is recognised as a
-        // fresh weigh-in (gap > NEW_WEIGH_GAP_MS and delta > 0.3 kg).
-        setup.handler.clock = { System.currentTimeMillis() + 5_000L }
-
-        // Second weigh-in: a different user steps on, 80.00 kg locked, then D6.
-        val secondWeight = hex("AC 29 80 69 38 80 02 00 05 40 00 64 00 00 00 00 00 29 D5 0C")
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, secondWeight)
-        setup.handler.handleNotification(AfuA1Handler.NOTIFY_CHARACTERISTIC, impedance)
-
-        assertThat(setup.callbacks.published).hasSize(2)
-        assertThat(setup.callbacks.published[1][MeasurementType.WEIGHT]!!.value)
-            .isWithin(0.001f).of(80.00f)
-        // Still one live link — no disconnect between the two weigh-ins.
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
     fun notificationsOnOtherCharacteristics_areIgnored() {
         val setup = attached()
 
-        setup.handler.handleNotification(AfuA1Handler.WRITE_CHARACTERISTIC, stableWeight)
+        setup.handler.handleNotification(writeChar, stableWeight)
 
         assertThat(setup.callbacks.published).isEmpty()
         assertThat(setup.transport.disconnects).isEqualTo(0)

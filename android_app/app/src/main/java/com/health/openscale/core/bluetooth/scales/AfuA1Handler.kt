@@ -251,11 +251,8 @@ internal object AfuA1Lib {
  * 444 Ohm / male / 29 / 168 cm yields ~22.4 % body fat, matching the official AFU
  * app's 21.8 % (0.6 pp difference).
  *
- * After publishing, the link is kept alive for a short idle window so a second
- * person can step on and be weighed again without paying the scan/connect cost —
- * this scale stops advertising once connected, so a fresh connection right after
- * a weigh-in would otherwise fail. A new stable load re-arms the session; when no
- * frames arrive before the idle timeout, the link is released.
+ * The link is released right after publishing, so every weigh-in gets its own
+ * connection and the profile command of the user it is stored for.
  *
  * Stability is taken from bit 7 of byte 2 (0x00 while swinging, 0x80 once locked),
  * NOT from byte 6, which stays 0x02 for every frame. This prevents a last swinging
@@ -264,32 +261,12 @@ internal object AfuA1Lib {
 class AfuA1Handler : ScaleDeviceHandler() {
 
     companion object {
-        val SERVICE_UUID: UUID = uuid16Compat(0xFFB0)
-        val WRITE_CHARACTERISTIC: UUID = uuid16Compat(0xFFB1)
-        val NOTIFY_CHARACTERISTIC: UUID = uuid16Compat(0xFFB2)
-
         /** Give the scale this long to emit D6 after the weight locks. */
         private const val IMPEDANCE_WAIT_MS = 12_000L
         /** A reading at/below this value means the user stepped off. */
         private const val STEP_OFF_KG = 1.0f
-        /** A new, unstable reading above this value starts the next weigh-in. */
-        private const val NEW_WEIGH_KG = 3.0f
         /** Repeated stable frames within this tolerance are the same weigh-in. */
         private const val STABLE_REPEAT_TOLERANCE_KG = 0.1f
-        /**
-         * After a published weigh-in, a pause in weight frames longer than this
-         * means the user stepped off and back on, even if the 0 kg frame was lost.
-         */
-        private const val NEW_WEIGH_GAP_MS = 1_200L
-        /** A clearly different load also starts a new weigh-in without a pause. */
-        private const val NEW_WEIGH_WEIGHT_DELTA_KG = 0.3f
-        /**
-         * Keep the link alive after publishing so a second weigh-in does not pay
-         * the scan/connect cost: this scale stops advertising while connected, so
-         * disconnecting right after a weigh-in makes the next connection fail.
-         * Any frame resets this timer.
-         */
-        private const val IDLE_DISCONNECT_MS = 60_000L
 
         private val CAPABILITIES = setOf(
             DeviceCapability.LIVE_WEIGHT_STREAM,
@@ -310,12 +287,13 @@ class AfuA1Handler : ScaleDeviceHandler() {
             tuningProfile = TuningProfile.Aggressive,
             linkMode = LinkMode.CONNECT_GATT,
         )
-
-        private fun uuid16Compat(short: Int): UUID =
-            UUID.fromString(String.format("0000%04x-0000-1000-8000-00805f9b34fb", short))
     }
 
     override val models = listOf(SUPPORT)
+
+    private val service = uuid16(0xFFB0)
+    private val writeCharacteristic = uuid16(0xFFB1)
+    private val notifyCharacteristic = uuid16(0xFFB2)
 
     // State is written from the GATT callback and read from the timeout coroutine.
     @Volatile
@@ -329,16 +307,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
 
     private var fallbackJob: Job? = null
 
-    private var idleJob: Job? = null
-
-    /** Last published weight, needed to recognise a second weigh-in. */
-    private var publishedWeightKg: Float? = null
-
-    private var lastWeightFrameAtMs = 0L
-
-    /** Injectable only so the re-arm logic can be tested without real waiting. */
-    internal var clock: () -> Long = { System.currentTimeMillis() }
-
     /**
      * Only the TZ-A1 variant is verified. Accept its exact name prefix outright,
      * and accept shorter `AFU-WL` names only when the subtype-7 service data or
@@ -350,20 +318,20 @@ class AfuA1Handler : ScaleDeviceHandler() {
         val name = device.name.trim().uppercase()
         if (name.startsWith("AFU-WL-TZ-A1")) return SUPPORT
         if (!name.startsWith("AFU-WL")) return null
-        if (uuid16Compat(0x27AC) in device.serviceData) return SUPPORT
-        if (SERVICE_UUID in device.serviceUuids) return SUPPORT
+        if (uuid16(0x27AC) in device.serviceData) return SUPPORT
+        if (service in device.serviceUuids) return SUPPORT
         return null
     }
 
     override fun onConnected(user: ScaleUser) {
         resetSession()
 
-        setNotifyOn(SERVICE_UUID, NOTIFY_CHARACTERISTIC)
+        setNotifyOn(service, notifyCharacteristic)
 
         val now = System.currentTimeMillis()
         writeTo(
-            SERVICE_UUID,
-            WRITE_CHARACTERISTIC,
+            service,
+            writeCharacteristic,
             AfuA1Lib.buildProfileCommand(
                 epochSeconds = now / 1000L,
                 utcOffsetQuarterHours = TimeZone.getDefault().getOffset(now) / 900_000,
@@ -379,12 +347,10 @@ class AfuA1Handler : ScaleDeviceHandler() {
     override fun onDisconnected() {
         fallbackJob?.cancel()
         fallbackJob = null
-        idleJob?.cancel()
-        idleJob = null
     }
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
-        if (characteristic != NOTIFY_CHARACTERISTIC) {
+        if (characteristic != notifyCharacteristic) {
             logD("ignoring notification on $characteristic ${data.toHexPreview(16)}")
             return
         }
@@ -402,40 +368,14 @@ class AfuA1Handler : ScaleDeviceHandler() {
     }
 
     private fun onWeight(weight: AfuA1Lib.Frame.Weight, user: ScaleUser) {
-        val now = clock()
-        val gapMs = if (lastWeightFrameAtMs == 0L) Long.MAX_VALUE else now - lastWeightFrameAtMs
-        lastWeightFrameAtMs = now
-
-        // Any frame from the scale proves it is still connected and in use —
-        // postpone the idle disconnect.
-        scheduleIdleDisconnect()
+        if (published) return
 
         if (weight.weightKg <= STEP_OFF_KG) {
-            when {
-                stableWeightKg != null && !published -> {
-                    logI("step-off before D6 — publishing stable weight only")
-                    publishNow(user)
-                }
-                published -> resetSession() // armed for the next weigh-in
+            if (stableWeightKg != null) {
+                logI("step-off before D6 — publishing stable weight only")
+                publishNow(user)
             }
             return
-        }
-
-        // A second weigh-in does not always produce a clean 0 kg step-off frame,
-        // and the scale may jump straight to a stable value. Re-arm on an
-        // unstable load, on a pause in weight frames, or on a clearly different load.
-        if (published) {
-            val delta = publishedWeightKg?.let { abs(it - weight.weightKg) } ?: 0f
-            val isNewWeigh = when {
-                !weight.stable && weight.weightKg > NEW_WEIGH_KG -> true
-                weight.stable && gapMs > NEW_WEIGH_GAP_MS -> true
-                weight.stable && delta > NEW_WEIGH_WEIGHT_DELTA_KG -> true
-                else -> false
-            }
-            if (isNewWeigh) {
-                logI("re-arming for a second weigh-in (gap=${gapMs}ms, delta=${delta}kg)")
-                resetSession()
-            }
         }
 
         if (!weight.stable) return
@@ -475,7 +415,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
         if (published) return
         val weight = stableWeightKg ?: return
         published = true
-        publishedWeightKg = weight
         fallbackJob?.cancel()
 
         val measurement = ScaleMeasurement().apply {
@@ -515,32 +454,14 @@ class AfuA1Handler : ScaleDeviceHandler() {
                 (if (pendingImpedanceOhm != null) ", bodyComposition=derived" else "")
         )
         publish(measurement)
-
-        // Do not hang up right after a weigh-in: this scale stops advertising
-        // once connected, so a second person must be able to step on and reuse
-        // this link instead of paying the scan/connect cost (which fails while
-        // the scale is not advertising).
-        scheduleIdleDisconnect()
-    }
-
-    private fun scheduleIdleDisconnect() {
-        idleJob?.cancel()
-        idleJob = scope.launch {
-            delay(IDLE_DISCONNECT_MS.milliseconds)
-            logD("no frames for ${IDLE_DISCONNECT_MS}ms — releasing the link")
-            requestDisconnect()
-        }
+        requestDisconnect()
     }
 
     private fun resetSession() {
         fallbackJob?.cancel()
         fallbackJob = null
-        idleJob?.cancel()
-        idleJob = null
         stableWeightKg = null
         pendingImpedanceOhm = null
         published = false
-        publishedWeightKg = null
-        lastWeightFrameAtMs = 0L
     }
 }
