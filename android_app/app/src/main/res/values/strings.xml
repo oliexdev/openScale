@@ -931,7 +931,6 @@
     <string name="saved_measurements_message">Saved %1$d measurements</string>
     <!-- General info -->
     <string name="bt_info_step_on_scale">Please step barefoot on the scale</string>
-    <string name="bt_info_weight_only_measured">Only the weight was measured. Step on the scale barefoot to also measure body composition.</string>
     <!-- Mapping / consent flows -->
     <string name="bt_info_using_existing_mapping">Using existing mapping: app user %1$d ↔ scale slot %2$d.</string>
     <string name="bt_info_consent_needed">Please enter the consent code for slot %1$d.</string>

@@ -18,7 +18,6 @@
 package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
-import com.health.openscale.R
 import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -67,12 +66,10 @@ class YunmaiHandlerTest {
         val socks = attached()
         socks.handler.handleNotification(chrMeas, finalFrame(prot = 0x1F, weightRaw = 8000, resistance = 0, fatRaw = 0))
         assertThat(socks.callbacks.published.single()[MeasurementType.BODY_FAT]).isNull()
-        assertThat(socks.callbacks.infos).contains(R.string.bt_info_weight_only_measured)
 
         val barefoot = attached()
         barefoot.handler.handleNotification(chrMeas, finalFrame(prot = 0x1F, weightRaw = 8000, resistance = 0x1C, fatRaw = 0x0636))
         assertThat(barefoot.callbacks.published.single()[MeasurementType.BODY_FAT]!!.value).isWithin(0.001f).of(15.9f)
-        assertThat(barefoot.callbacks.infos).doesNotContain(R.string.bt_info_weight_only_measured)
     }
 
     @Test
@@ -86,7 +83,6 @@ class YunmaiHandlerTest {
         assertThat(m[MeasurementType.BODY_FAT]!!.value).isWithin(0.001f).of(15.5f)
         assertThat(m[MeasurementType.WATER]).isNotNull()
         assertThat(m[MeasurementType.MUSCLE]).isNotNull()
-        assertThat(setup.callbacks.infos).doesNotContain(R.string.bt_info_weight_only_measured)
     }
 
     @Test
@@ -105,7 +101,6 @@ class YunmaiHandlerTest {
             assertThat(m[type]).isNull()
         }
         assertThat(m[MeasurementType.VISCERAL_FAT]).isNull()
-        assertThat(setup.callbacks.infos).contains(R.string.bt_info_weight_only_measured)
     }
 
     @Test
@@ -118,7 +113,6 @@ class YunmaiHandlerTest {
         val m = setup.callbacks.published.single()
         assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(79.50f)
         assertThat(m[MeasurementType.BODY_FAT]).isNull()
-        assertThat(setup.callbacks.infos).contains(R.string.bt_info_weight_only_measured)
     }
 
     @Test
@@ -166,15 +160,12 @@ class YunmaiHandlerTest {
 
     private class CapturingCallbacks : ScaleDeviceHandler.Callbacks {
         val published = mutableListOf<ScaleMeasurement>()
-        val infos = mutableListOf<Int>()
 
         override fun onPublish(measurement: ScaleMeasurement) {
             published += measurement.snapshot()
         }
 
-        override fun onInfo(resId: Int, vararg args: Any) {
-            infos += resId
-        }
+        override fun onInfo(resId: Int, vararg args: Any) = Unit
 
         override fun resolveString(resId: Int, vararg args: Any) = "res:$resId"
     }

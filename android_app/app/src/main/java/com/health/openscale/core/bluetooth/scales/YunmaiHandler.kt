@@ -163,10 +163,6 @@ class YunmaiHandler : ScaleDeviceHandler() {
         publish(measurement) // base will take it from here
         lastMeasurement = measurement
         logI("Measurement published: weight=${measurement[MeasurementType.WEIGHT]} kg, fat=${measurement[MeasurementType.BODY_FAT]}")
-
-        if (isMini && measurement[MeasurementType.BODY_FAT] == null) {
-            userInfo(R.string.bt_info_weight_only_measured)
-        }
     }
 
     // --- Packet builders ------------------------------------------------------
