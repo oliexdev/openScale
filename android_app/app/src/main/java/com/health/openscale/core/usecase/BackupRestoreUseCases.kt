@@ -346,7 +346,16 @@ class BackupRestoreUseCases @Inject constructor(
     }
 
     private fun isValidOpenScaleMainDb(file: File): Boolean {
-        if (!hasSqliteHeader(file)) return false
+        if (!hasSqliteHeader(file)) {
+            val head = ByteArray(16)
+            val read = if (file.exists()) file.inputStream().use { it.read(head) }.coerceAtLeast(0) else 0
+            LogManager.w(
+                TAG,
+                "Restore: '${file.name}' (${file.length()} bytes) has no SQLite header, starts with " +
+                    head.take(read).joinToString(" ") { "%02X".format(it) }
+            )
+            return false
+        }
 
         return try {
             val database = SQLiteDatabase.openDatabase(
@@ -368,12 +377,15 @@ class BackupRestoreUseCases @Inject constructor(
 
                 // Accept both the current Room schema and the legacy schema that older
                 // openScale backups may still contain.
-                tableNames.containsAll(CURRENT_OPEN_SCALE_TABLES) ||
-                    tableNames.containsAll(LEGACY_OPEN_SCALE_TABLES)
+                (tableNames.containsAll(CURRENT_OPEN_SCALE_TABLES) ||
+                    tableNames.containsAll(LEGACY_OPEN_SCALE_TABLES)).also { valid ->
+                    if (!valid) LogManager.w(TAG, "Restore: '${file.name}' lacks the openScale tables, has $tableNames")
+                }
             } finally {
                 database.close()
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            LogManager.w(TAG, "Restore: '${file.name}' (${file.length()} bytes) could not be opened", e)
             false
         }
     }

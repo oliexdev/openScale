@@ -18,14 +18,20 @@
 package com.health.openscale.ui.screen.dialog
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,9 +48,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementTypeIcon
+import com.health.openscale.core.usecase.MeasurementQueryUseCases
 import com.health.openscale.ui.components.RoundMeasurementIcon
 
 @Composable
@@ -54,15 +67,16 @@ fun TextInputDialog(
     measurementIcon: MeasurementTypeIcon,
     iconBackgroundColor: Color,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    tagSuggestions: List<Pair<String, Int>> = emptyList(),
 ) {
-    var value by remember { mutableStateOf(initialValue) }
+    var value by remember { mutableStateOf(TextFieldValue(initialValue, TextRange(initialValue.length))) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
-                onConfirm(value)
+                onConfirm(value.text)
                 onDismiss()
             }) { Text(stringResource(R.string.dialog_ok)) }
         },
@@ -80,13 +94,58 @@ fun TextInputDialog(
             }
         },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(stringResource(R.string.dialog_title_input_text)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text(stringResource(R.string.dialog_title_input_text)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (tagSuggestions.isNotEmpty()) {
+                    val used = MeasurementQueryUseCases.tagsIn(value.text).map { it.lowercase() }.toSet()
+                    val countColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                    ) {
+                        // Alternating rows keep the most used tags leftmost.
+                        for (row in 0..1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                tagSuggestions.filterIndexed { i, _ -> i % 2 == row }.forEach { (tag, count) ->
+                                    FilterChip(
+                                        selected = tag.lowercase() in used,
+                                        onClick = {
+                                            val text = MeasurementQueryUseCases.toggleTag(value.text, tag)
+                                            value = TextFieldValue(text, TextRange(text.length))
+                                        },
+                                        label = {
+                                            Text(buildAnnotatedString {
+                                                append(tag)
+                                                if (count > 0) withStyle(SpanStyle(color = countColor)) { append(" ($count)") }
+                                            })
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     )
+}
+
+/** [text] with its `#tags` drawn in the primary color. */
+@Composable
+fun highlightTags(text: String): AnnotatedString {
+    val color = MaterialTheme.colorScheme.primary
+    return remember(text, color) {
+        buildAnnotatedString {
+            append(text)
+            MeasurementQueryUseCases.TAG_REGEX.findAll(text).forEach {
+                addStyle(SpanStyle(color = color), it.range.first, it.range.last + 1)
+            }
+        }
+    }
 }
