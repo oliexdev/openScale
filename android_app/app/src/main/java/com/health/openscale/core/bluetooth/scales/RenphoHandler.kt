@@ -81,7 +81,6 @@ class RenphoHandler : ScaleDeviceHandler() {
     private val isQnScale: Boolean
         get() = model == ES_WBE28_QN
     private var pendingWeight: ScaleMeasurement? = null
-    private var pendingLiveTime: Date? = null
     private var weightTimeout: Job? = null
     private var weightPublished = false
 
@@ -159,6 +158,9 @@ class RenphoHandler : ScaleDeviceHandler() {
         weightPublished = false
 
         if (isQnScale) {
+            if (hasCharacteristic(SERV_CUR_TIME, CHAR_CUR_TIME)) {
+                writeTo(SERV_CUR_TIME, CHAR_CUR_TIME, buildCurrentTimePayload())
+            }
             setNotifyOn(SERV_USER_DATA, CHAR_CUSTOM1_NOTIFY)
             writeTo(SERV_USER_DATA, CHAR_CUSTOM1, MAGIC_UCP)
         } else {
@@ -247,22 +249,13 @@ class RenphoHandler : ScaleDeviceHandler() {
             return
         }
         if (weightPublished) return
-        // The scale clock can be hours off. Use phone time from the first measuring
-        // frame (0x4E/0x4F). A final frame (0x2E/0x2F) on its own may be history.
-        val isFinal = (flags and 0x60) == 0x20
-        val liveTime = when {
-            (flags and 0x40) != 0 -> pendingLiveTime ?: Date()
-            isFinal -> pendingLiveTime
-            else -> null
-        }
         val reading = ScaleMeasurement().apply {
             this[MeasurementType.WEIGHT] = if ((flags and 1) == 0) Kg(raw / 20f) else Kg.fromLb(raw / 10f)
-            dateTime = liveTime ?: weightTimestamp(data)
+            dateTime = weightTimestamp(data)
         }
         clearPendingWeight()
         pendingWeight = reading
-        pendingLiveTime = liveTime
-        if (isFinal) {
+        if ((flags and 0x60) == 0x20) {
             publishPendingWeight()
         } else {
             weightTimeout = scope.launch {
@@ -287,7 +280,6 @@ class RenphoHandler : ScaleDeviceHandler() {
         weightTimeout?.cancel()
         weightTimeout = null
         pendingWeight = null
-        pendingLiveTime = null
     }
 
     // Stored readings include a Bluetooth Date Time. An unknown or invalid date is omitted.
