@@ -319,6 +319,10 @@ class AfuA1Handler : ScaleDeviceHandler() {
             // The scale responds quickly; avoid the default 650 ms post-scan delay.
             tuningProfile = TuningProfile.Aggressive,
             linkMode = LinkMode.CONNECT_GATT,
+            // This scale stops advertising while connected and only resumes after ~90 s.
+            // Scanning for it before connecting therefore stalls for 90 s or fails outright.
+            // Connect straight to its known MAC instead (as the vendor app does).
+            connectByMac = true,
         )
     }
 
