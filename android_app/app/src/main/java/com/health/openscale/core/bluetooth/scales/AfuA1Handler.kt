@@ -251,19 +251,8 @@ internal object AfuA1Lib {
  * 444 Ohm / male / 29 / 168 cm yields ~22.4 % body fat, matching the official AFU
  * app's 21.8 % (0.6 pp difference).
  *
- * After publishing, the link is kept alive for a short idle window so a second
- * person can step on and be weighed again without paying the scan/connect cost.
- * This is required on real hardware: the scale stops advertising once connected
- * and only resumes after ~90 s, so disconnecting after every weigh-in makes the
- * next connection take 89 s or fail outright (verified on device).
- *
- * To avoid attributing a second person's weigh-in to the user chosen at connect
- * time, every measurement is assigned by body weight at publish time: among
- * [ScaleDeviceHandler.usersForDevice] the user whose last saved weight is closest
- * to this weigh-in is selected, and the body composition is derived with *that*
- * user's profile (height, age, sex). openScale's own smart user assignment can
- * still move the measurement afterwards. This keeps consecutive weigh-ins fast
- * without mixing up users' body-composition values.
+ * The link is released right after publishing, so every weigh-in gets its own
+ * connection and the profile command of the user it is stored for.
  *
  * Stability is taken from bit 7 of byte 2 (0x00 while swinging, 0x80 once locked),
  * NOT from byte 6, which stays 0x02 for every frame. This prevents a last swinging
@@ -278,28 +267,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
         private const val STEP_OFF_KG = 1.0f
         /** Repeated stable frames within this tolerance are the same weigh-in. */
         private const val STABLE_REPEAT_TOLERANCE_KG = 0.1f
-        /** A new, unstable reading above this value starts the next weigh-in. */
-        private const val NEW_WEIGH_KG = 3.0f
-        /**
-         * After a published weigh-in, a pause in weight frames longer than this
-         * means the user stepped off and back on, even if the 0 kg frame was lost.
-         */
-        private const val NEW_WEIGH_GAP_MS = 1_200L
-        /** A clearly different load also starts a new weigh-in without a pause. */
-        private const val NEW_WEIGH_WEIGHT_DELTA_KG = 0.3f
-        /**
-         * Keep the link alive after publishing so a second weigh-in does not pay
-         * the scan/connect cost: this scale stops advertising while connected and
-         * resumes only after ~90 s, so disconnecting makes the next connect fail.
-         * Any frame resets this timer.
-         */
-        private const val IDLE_DISCONNECT_MS = 60_000L
-        /**
-         * When attributing a weigh-in by weight, only match a user whose last
-         * weight is within this tolerance; otherwise fall back to the user chosen
-         * at connect time. Prevents assigning to a wildly different body weight.
-         */
-        private const val USER_MATCH_TOLERANCE_KG = 6.0f
 
         private val CAPABILITIES = setOf(
             DeviceCapability.LIVE_WEIGHT_STREAM,
@@ -321,7 +288,8 @@ class AfuA1Handler : ScaleDeviceHandler() {
             linkMode = LinkMode.CONNECT_GATT,
             // This scale stops advertising while connected and only resumes after ~90 s.
             // Scanning for it before connecting therefore stalls for 90 s or fails outright.
-            // Connect straight to its known MAC instead (as the vendor app does).
+            // Connect straight to its known MAC address instead (as the vendor app does),
+            // which also keeps the simple disconnect-after-publish behaviour correct.
             connectByMac = true,
         )
     }
@@ -343,16 +311,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
     private var published = false
 
     private var fallbackJob: Job? = null
-
-    private var idleJob: Job? = null
-
-    /** Last published weight, needed to recognise a second weigh-in. */
-    private var publishedWeightKg: Float? = null
-
-    private var lastWeightFrameAtMs = 0L
-
-    /** Injectable only so the re-arm logic can be tested without real waiting. */
-    internal var clock: () -> Long = { System.currentTimeMillis() }
 
     /**
      * Only the TZ-A1 variant is verified. Accept its exact name prefix outright,
@@ -394,8 +352,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
     override fun onDisconnected() {
         fallbackJob?.cancel()
         fallbackJob = null
-        idleJob?.cancel()
-        idleJob = null
     }
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
@@ -417,40 +373,14 @@ class AfuA1Handler : ScaleDeviceHandler() {
     }
 
     private fun onWeight(weight: AfuA1Lib.Frame.Weight, user: ScaleUser) {
-        val now = clock()
-        val gapMs = if (lastWeightFrameAtMs == 0L) Long.MAX_VALUE else now - lastWeightFrameAtMs
-        lastWeightFrameAtMs = now
-
-        // Any frame from the scale proves it is still connected and in use —
-        // postpone the idle disconnect.
-        scheduleIdleDisconnect()
+        if (published) return
 
         if (weight.weightKg <= STEP_OFF_KG) {
-            when {
-                stableWeightKg != null && !published -> {
-                    logI("step-off before D6 — publishing stable weight only")
-                    publishNow(user)
-                }
-                published -> resetSession() // armed for the next weigh-in
+            if (stableWeightKg != null) {
+                logI("step-off before D6 — publishing stable weight only")
+                publishNow(user)
             }
             return
-        }
-
-        // A second weigh-in does not always produce a clean 0 kg step-off frame,
-        // and the scale may jump straight to a stable value. Re-arm on an
-        // unstable load, on a pause in weight frames, or on a clearly different load.
-        if (published) {
-            val delta = publishedWeightKg?.let { abs(it - weight.weightKg) } ?: 0f
-            val isNewWeigh = when {
-                !weight.stable && weight.weightKg > NEW_WEIGH_KG -> true
-                weight.stable && gapMs > NEW_WEIGH_GAP_MS -> true
-                weight.stable && delta > NEW_WEIGH_WEIGHT_DELTA_KG -> true
-                else -> false
-            }
-            if (isNewWeigh) {
-                logI("re-arming for a second weigh-in (gap=${gapMs}ms, delta=${delta}kg)")
-                resetSession()
-            }
         }
 
         if (!weight.stable) return
@@ -486,46 +416,14 @@ class AfuA1Handler : ScaleDeviceHandler() {
         if (stableWeightKg != null && !published) publishNow(user)
     }
 
-    /**
-     * Pick the user whose last saved weight is closest to [weight]. This is what
-     * keeps a second person's weigh-in from being attributed to the user selected
-     * at connect time (the maintainer's objection to keeping the link alive).
-     * Falls back to [connectedUser] when no user has history within tolerance.
-     */
-    internal fun userForWeight(weight: Float, connectedUser: ScaleUser): ScaleUser {
-        var best: ScaleUser? = null
-        var bestDelta = Float.MAX_VALUE
-        for (candidate in usersForDevice()) {
-            val last = lastMeasurementFor(candidate.id)
-                ?.get(MeasurementType.WEIGHT)?.value ?: continue
-            val delta = abs(last - weight)
-            if (delta <= USER_MATCH_TOLERANCE_KG && delta < bestDelta) {
-                best = candidate
-                bestDelta = delta
-            }
-        }
-        return if (best != null) {
-            logI("weigh-in ${weight}kg matched user ${best.id} (${best.userName}), " +
-                "last weight delta=${bestDelta}kg (connected user was ${connectedUser.id})")
-            best
-        } else {
-            logI("weigh-in ${weight}kg: no close user history, keeping connected user ${connectedUser.id}")
-            connectedUser
-        }
-    }
-
     private fun publishNow(user: ScaleUser) {
         if (published) return
         val weight = stableWeightKg ?: return
         published = true
-        publishedWeightKg = weight
         fallbackJob?.cancel()
 
-        // Attribute by body weight so consecutive weigh-ins by different people
-        // get the correct user id AND the correct profile-derived body composition.
-        val targetUser = userForWeight(weight, user)
         val measurement = ScaleMeasurement().apply {
-            userId = targetUser.id
+            userId = user.id
             dateTime = Date()
             this[MeasurementType.WEIGHT] = Kg(weight)
             val ohm = pendingImpedanceOhm
@@ -534,15 +432,14 @@ class AfuA1Handler : ScaleDeviceHandler() {
                 // openScale has no generic impedance->composition step: each driver
                 // publishes derived values itself. Reuse the AFU reference formulas
                 // already shipped for the B1 model (validated against the AFU app).
-                // Use targetUser's profile, not the one selected at connect time.
-                val sexFlag = if (targetUser.gender == GenderType.MALE) 1 else 0
+                val sexFlag = if (user.gender == GenderType.MALE) 1 else 0
                 val bodyFat = AfuB1Lib.bodyFatPercent(
-                    weight.toDouble(), targetUser.bodyHeight.toDouble(), targetUser.age,
+                    weight.toDouble(), user.bodyHeight.toDouble(), user.age,
                     sexFlag, ohm.toDouble(),
                 )
                 if (bodyFat != null) {
                     val comp = AfuB1Lib.bodyComposition(
-                        sexFlag, targetUser.age, targetUser.bodyHeight, weight, bodyFat,
+                        sexFlag, user.age, user.bodyHeight, weight, bodyFat,
                     )
                     if (comp != null) {
                         this[MeasurementType.BODY_FAT] = Percent(bodyFat)
@@ -557,36 +454,19 @@ class AfuA1Handler : ScaleDeviceHandler() {
             }
         }
         logI(
-            "publishing measurement: ${weight}kg, userId=${targetUser.id}" +
+            "publishing measurement: ${weight}kg" +
                 (pendingImpedanceOhm?.let { ", impedance=${it}Ohm" } ?: "") +
                 (if (pendingImpedanceOhm != null) ", bodyComposition=derived" else "")
         )
         publish(measurement)
-
-        // Do NOT hang up right after a weigh-in: this scale stops advertising once
-        // connected and resumes only after ~90 s, so the next weigh-in would fail.
-        // Keep the link briefly; any frame postpones the release.
-        scheduleIdleDisconnect()
-    }
-
-    private fun scheduleIdleDisconnect() {
-        idleJob?.cancel()
-        idleJob = scope.launch {
-            delay(IDLE_DISCONNECT_MS.milliseconds)
-            logD("no frames for ${IDLE_DISCONNECT_MS}ms — releasing link")
-            requestDisconnect()
-        }
+        requestDisconnect()
     }
 
     private fun resetSession() {
         fallbackJob?.cancel()
         fallbackJob = null
-        idleJob?.cancel()
-        idleJob = null
         stableWeightKg = null
         pendingImpedanceOhm = null
         published = false
-        publishedWeightKg = null
-        lastWeightFrameAtMs = 0L
     }
 }

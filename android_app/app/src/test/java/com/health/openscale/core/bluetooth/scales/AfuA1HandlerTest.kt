@@ -23,7 +23,6 @@ import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.GenderType
-import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.CoroutineScope
@@ -241,7 +240,7 @@ class AfuA1HandlerTest {
     }
 
     @Test
-    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andKeepsLinkAlive() {
+    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andReleasesLink() {
         val setup = attached()
 
         setup.handler.handleNotification(notify, stableWeight)
@@ -262,8 +261,7 @@ class AfuA1HandlerTest {
         assertThat(MeasurementType.LBM in measurement).isTrue()
         assertThat(MeasurementType.PROTEIN in measurement).isTrue()
         assertThat(MeasurementType.VISCERAL_FAT in measurement).isTrue()
-        // Link is kept alive so a second person can step on without a 90 s reconnect.
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
@@ -277,7 +275,7 @@ class AfuA1HandlerTest {
         assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
         assertThat(MeasurementType.IMPEDANCE in measurement).isFalse()
         assertThat(MeasurementType.BODY_FAT in measurement).isFalse()
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
@@ -323,7 +321,7 @@ class AfuA1HandlerTest {
         setup.handler.handleNotification(notify, stableWeight)
 
         assertThat(setup.callbacks.published).hasSize(1)
-        assertThat(setup.transport.disconnects).isEqualTo(0)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
     }
 
     @Test
@@ -334,57 +332,6 @@ class AfuA1HandlerTest {
 
         assertThat(setup.callbacks.published).isEmpty()
         assertThat(setup.transport.disconnects).isEqualTo(0)
-    }
-
-    @Test
-    fun secondWeighInOnOneLink_publishesBoth_toMatchingUsers() {
-        // The maintainer's objection to keep-alive: a second person stepping on
-        // within the idle window gets the first user's profile. Our fix attributes
-        // every weigh-in by body weight, so both are stored correctly on ONE link.
-        val user2 = ScaleUser(
-            id = 9,
-            birthday = Calendar.getInstance().apply { add(Calendar.YEAR, -40) }.time,
-            bodyHeight = 175f,
-            gender = GenderType.FEMALE,
-        )
-        val handler = AfuA1Handler()
-        val transport = RecordingTransport()
-        val callbacks = CapturingCallbacks()
-        handler.attach(
-            transport,
-            callbacks,
-            InMemorySettings(),
-            FixedDataProvider(
-                user,
-                users = listOf(user, user2),
-                lastWeights = mapOf(user.id to 71.3f, user2.id to 78.0f),
-            ),
-            CoroutineScope(Dispatchers.Unconfined),
-        )
-        handler.handleConnected(user)
-
-        // Weigh-in 1: 71.30 kg -> belongs to user (last 71.3).
-        handler.clock = { 1_000L }
-        handler.handleNotification(notify, stableWeight)
-        handler.handleNotification(notify, impedance)
-        // Weigh-in 2: 78.15 kg -> belongs to user2 (last 78.0), no reconnect.
-        val secondWeight = hex("AC 29 80 69 31 46 02 00 05 40 00 64 00 00 00 00 00 29 D5 09")
-        handler.clock = { 6_000L } // gap > NEW_WEIGH_GAP_MS triggers re-arm
-        handler.handleNotification(notify, secondWeight)
-        handler.handleNotification(notify, impedance)
-
-        assertThat(callbacks.published).hasSize(2)
-        assertThat(callbacks.published[0].userId).isEqualTo(user.id)
-        assertThat(callbacks.published[1].userId).isEqualTo(user2.id)
-        assertThat(callbacks.published[1][MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.15f)
-        // One link throughout: no disconnect between the two weigh-ins.
-        assertThat(transport.disconnects).isEqualTo(0)
-    }
-
-    @Test
-    fun userForWeight_fallsBackToConnectedWhenNoHistoryClose() {
-        val setup = attached() // provider returns null history -> no close match
-        assertThat(setup.handler.userForWeight(71.3f, user)).isEqualTo(user)
     }
 
     private fun attached(): Setup {
@@ -453,18 +400,9 @@ class AfuA1HandlerTest {
         override fun remove(key: String) = Unit
     }
 
-    private class FixedDataProvider(
-        private val user: ScaleUser,
-        private val users: List<ScaleUser> = listOf(user),
-        private val lastWeights: Map<Int, Float> = emptyMap(),
-    ) : ScaleDeviceHandler.DataProvider {
+    private class FixedDataProvider(private val user: ScaleUser) : ScaleDeviceHandler.DataProvider {
         override fun currentUser(): ScaleUser = user
-        override fun usersForDevice(): List<ScaleUser> = users
-        override fun lastMeasurementFor(userId: Int): ScaleMeasurement? =
-            lastWeights[userId]?.let { w ->
-                ScaleMeasurement().apply {
-                    this[MeasurementType.WEIGHT] = Kg(w)
-                }
-            }
+        override fun usersForDevice(): List<ScaleUser> = listOf(user)
+        override fun lastMeasurementFor(userId: Int): ScaleMeasurement? = null
     }
 }
