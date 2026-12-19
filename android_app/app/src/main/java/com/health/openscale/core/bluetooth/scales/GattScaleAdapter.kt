@@ -28,7 +28,6 @@ import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.LogManager
-import com.welie.blessed.AddressType
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
 import com.welie.blessed.BluetoothPeripheral
@@ -64,8 +63,7 @@ class GattScaleAdapter(
     measurementFacade: MeasurementFacade,
     userFacade: UserFacade,
     handler: ScaleDeviceHandler,
-    profile: TuningProfile = TuningProfile.Balanced,
-    private val connectByMac: Boolean = false,
+    profile: TuningProfile = TuningProfile.Balanced
 ) : ModernScaleAdapter(context, settingsFacade, measurementFacade, userFacade, handler) {
 
     private val tuning: BleGattTuning = profile.forGatt()
@@ -163,7 +161,7 @@ class GattScaleAdapter(
                     connectAttempts = nextTry
                     delay(tuning.common.retryBackoffMs.milliseconds)
                     runCatching { central.stopScan() }
-                    startConnection(peripheral.address)
+                    central.scanForPeripheralsWithAddresses(setOf(peripheral.address))
                     _isConnecting.value = true
                 } else {
                     _events.tryEmit(BluetoothEvent.ConnectionFailed(peripheral.address, status.toString()))
@@ -389,29 +387,6 @@ class GattScaleAdapter(
     // -------------------------------------------------------------------------------------------------
     // Connection management
     // -------------------------------------------------------------------------------------------------
-
-    /**
-     * Starts one connection attempt to [address].
-     *
-     * Normal scales are discovered by their advertisement first (scanForPeripheralsWithAddresses)
-     * and connected in onDiscovered(). A few devices stop advertising the moment they connect and
-     * only resume after ~90 s; for those [connectByMac] is true and we connect straight to the
-     * known MAC address via BluetoothDevice.connectGatt (as the vendor app does), never waiting
-     * for an advertisement that may not come.
-     */
-    private suspend fun startConnection(address: String) {
-        if (connectByMac) {
-            // Give the BLE chip time to leave scanning before connectGatt, otherwise
-            // Android may reject the connection with Status 133 (GATT_ERROR).
-            delay(300)
-            val peripheral = central.getPeripheral(address, AddressType.PUBLIC)
-            LogManager.i(TAG, "Direct-connecting to $address by MAC (no advertisement scan)")
-            central.connect(peripheral, peripheralCallback)
-        } else {
-            central.scanForPeripheralsWithAddresses(setOf(address))
-        }
-    }
-
     override fun doConnect(address: String, selectedUser: ScaleUser) {
         if (!::central.isInitialized) {
             central = BluetoothCentralManager(context, centralCallback, mainHandler)
@@ -431,7 +406,7 @@ class GattScaleAdapter(
         inSession {
             if (waitMs > 0) delay(waitMs.milliseconds)
             try {
-                startConnection(address)
+                central.scanForPeripheralsWithAddresses(setOf(address))
             } catch (e: Exception) {
                 LogManager.e(TAG, "Failed to start scan/connect: ${e.message}", e)
                 _events.tryEmit(

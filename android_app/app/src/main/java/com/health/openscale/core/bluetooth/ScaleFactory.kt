@@ -278,8 +278,7 @@ class ScaleFactory @Inject constructor(
                     measurementFacade,
                     userFacade,
                     handler,
-                    effectiveTuning,
-                    connectByMac = support.connectByMac,
+                    effectiveTuning
                 )
 
             LinkMode.BROADCAST_ONLY ->

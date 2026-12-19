@@ -70,13 +70,6 @@ data class DeviceSupport(
     val implemented: Set<DeviceCapability>,
     val tuningProfile: TuningProfile = TuningProfile.Balanced,
     val linkMode: LinkMode = LinkMode.CONNECT_GATT,
-    /**
-     * True when the device stops advertising after a connection and only resumes after a long
-     * delay, so scanning for its advertisement before connecting would stall. Such devices must
-     * be connected directly by their known MAC address (BluetoothDevice.connectGatt), like the
-     * vendor app does. Default false keeps the normal scan-then-connect path for every other scale.
-     */
-    val connectByMac: Boolean = false,
     val measurementTypes: List<MeasurementType.Key<*>> = emptyList(),
 )
 

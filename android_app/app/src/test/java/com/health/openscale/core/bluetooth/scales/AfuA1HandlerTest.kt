@@ -240,7 +240,7 @@ class AfuA1HandlerTest {
     }
 
     @Test
-    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andReleasesLink() {
+    fun stableWeightPlusD6_publishesWeightImpedanceAndBodyComposition_andKeepsLink() {
         val setup = attached()
 
         setup.handler.handleNotification(notify, stableWeight)
@@ -261,7 +261,7 @@ class AfuA1HandlerTest {
         assertThat(MeasurementType.LBM in measurement).isTrue()
         assertThat(MeasurementType.PROTEIN in measurement).isTrue()
         assertThat(MeasurementType.VISCERAL_FAT in measurement).isTrue()
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
     }
 
     @Test
@@ -275,7 +275,7 @@ class AfuA1HandlerTest {
         assertThat(measurement[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.30f)
         assertThat(MeasurementType.IMPEDANCE in measurement).isFalse()
         assertThat(MeasurementType.BODY_FAT in measurement).isFalse()
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
     }
 
     @Test
@@ -321,7 +321,49 @@ class AfuA1HandlerTest {
         setup.handler.handleNotification(notify, stableWeight)
 
         assertThat(setup.callbacks.published).hasSize(1)
-        assertThat(setup.transport.disconnects).isEqualTo(1)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
+    }
+
+    @Test
+    fun secondWeighInOnSameConnection_isPublishedOnce() {
+        // Real frames from one connection: 71.40 kg + D6, then a second weigh-in
+        // that starts with unlocked frames and locks at 78.15 kg + D6.
+        val setup = attached()
+        val lock1 = hex("AC 29 80 69 16 E8 02 00 05 40 00 64 00 00 00 00 00 29 D5 10")
+        val d6First = hex("AC 29 02 00 02 05 01 CD 01 80 69 16 E8 00 00 00 00 29 D6 1E")
+        val swing2 = listOf(
+            "AC 29 00 68 BF 04 02 00 05 40 00 64 00 00 00 00 00 29 D5 14",
+            "AC 29 00 69 32 A4 02 00 05 40 00 64 00 00 00 00 00 29 D5 08",
+            "AC 29 00 69 31 46 02 00 05 40 00 64 00 00 00 00 00 29 D5 09",
+        )
+        val lock2 = hex("AC 29 80 69 31 46 02 00 05 40 00 64 00 00 00 00 00 29 D5 09")
+        val d6Second = hex("AC 29 02 00 02 01 01 C9 01 80 69 31 46 00 00 00 00 29 D6 0F")
+
+        repeat(3) { setup.handler.handleNotification(notify, lock1) }
+        repeat(4) { setup.handler.handleNotification(notify, d6First) }
+        swing2.forEach { setup.handler.handleNotification(notify, hex(it)) }
+        repeat(3) { setup.handler.handleNotification(notify, lock2) }
+        repeat(2) { setup.handler.handleNotification(notify, d6Second) }
+
+        val published = setup.callbacks.published
+        assertThat(published).hasSize(2)
+        assertThat(published[0][MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(71.40f)
+        assertThat(published[0][MeasurementType.IMPEDANCE]!!.value).isEqualTo(517f)
+        assertThat(published[1][MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(78.15f)
+        assertThat(published[1][MeasurementType.IMPEDANCE]!!.value).isEqualTo(513f)
+        assertThat(setup.transport.disconnects).isEqualTo(0)
+    }
+
+    @Test
+    fun stepOffAfterPublish_doesNotPublishAgain() {
+        val setup = attached()
+
+        setup.handler.handleNotification(notify, stableWeight)
+        setup.handler.handleNotification(notify, impedance)
+        setup.handler.handleNotification(notify, steppedOff)
+        setup.handler.handleNotification(notify, steppedOff)
+
+        assertThat(setup.callbacks.published).hasSize(1)
     }
 
     @Test

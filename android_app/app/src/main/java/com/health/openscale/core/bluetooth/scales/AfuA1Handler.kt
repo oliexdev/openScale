@@ -251,8 +251,10 @@ internal object AfuA1Lib {
  * 444 Ohm / male / 29 / 168 cm yields ~22.4 % body fat, matching the official AFU
  * app's 21.8 % (0.6 pp difference).
  *
- * The link is released right after publishing, so every weigh-in gets its own
- * connection and the profile command of the user it is stored for.
+ * The link stays open after publishing and the scale ends it when it goes to sleep.
+ * An app-side disconnect makes the scale invisible to scans for ~90 s, which would
+ * block a second weigh-in right after the first. The first unlocked weight frame
+ * after a publish starts the next weigh-in on the same connection.
  *
  * Stability is taken from bit 7 of byte 2 (0x00 while swinging, 0x80 once locked),
  * NOT from byte 6, which stays 0x02 for every frame. This prevents a last swinging
@@ -286,11 +288,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
             // The scale responds quickly; avoid the default 650 ms post-scan delay.
             tuningProfile = TuningProfile.Aggressive,
             linkMode = LinkMode.CONNECT_GATT,
-            // This scale stops advertising while connected and only resumes after ~90 s.
-            // Scanning for it before connecting therefore stalls for 90 s or fails outright.
-            // Connect straight to its known MAC address instead (as the vendor app does),
-            // which also keeps the simple disconnect-after-publish behaviour correct.
-            connectByMac = true,
         )
     }
 
@@ -373,7 +370,11 @@ class AfuA1Handler : ScaleDeviceHandler() {
     }
 
     private fun onWeight(weight: AfuA1Lib.Frame.Weight, user: ScaleUser) {
-        if (published) return
+        if (published) {
+            // Locked frames and D6 repeats still belong to the published weigh-in.
+            if (weight.stable) return
+            resetSession()
+        }
 
         if (weight.weightKg <= STEP_OFF_KG) {
             if (stableWeightKg != null) {
@@ -403,6 +404,7 @@ class AfuA1Handler : ScaleDeviceHandler() {
     }
 
     private fun onImpedance(frame: AfuA1Lib.Frame.Impedance, user: ScaleUser) {
+        if (published) return
         val ohm = frame.primaryOhm
         if (ohm == null) {
             logW("D6 carried no ADC in 100..1500 Ohm: ${frame.adcs}")
@@ -459,7 +461,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
                 (if (pendingImpedanceOhm != null) ", bodyComposition=derived" else "")
         )
         publish(measurement)
-        requestDisconnect()
     }
 
     private fun resetSession() {
