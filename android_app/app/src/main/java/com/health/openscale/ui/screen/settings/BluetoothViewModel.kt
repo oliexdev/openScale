@@ -171,6 +171,7 @@ class BluetoothViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        bt.close()
+        bt.stopScan()
+        bt.disconnect()
     }
 }

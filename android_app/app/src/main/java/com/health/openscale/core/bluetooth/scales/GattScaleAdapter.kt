@@ -37,6 +37,10 @@ import com.welie.blessed.GattStatus
 import com.welie.blessed.HciStatus
 import com.welie.blessed.WriteType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,6 +84,14 @@ class GattScaleAdapter(
 
     private var connectAttempts = 0
 
+    // One connection attempt. Cancelling it stops a pending connect, the scan cooldown and any
+    // retry backoff; a link that still comes up afterwards is dropped.
+    @Volatile private var session: Job? = null
+
+    private fun inSession(block: suspend CoroutineScope.() -> Unit) {
+        session?.takeIf { it.isActive }?.let { scope.launch(it, block = block) }
+    }
+
     init {
         // Worker coroutine processes queued BLE operations sequentially
         scope.launch {
@@ -110,17 +122,23 @@ class GattScaleAdapter(
     // -------------------------------------------------------------------------------------------------
     private val centralCallback = object : BluetoothCentralManagerCallback() {
         override fun onDiscovered(peripheral: BluetoothPeripheral, scanResult: ScanResult) {
-            if (peripheral.address != targetAddress) return
+            if (peripheral.address != targetAddress || session?.isActive != true) return
             LogManager.i(TAG, "Found $targetAddress → stop scan + connect")
             central.stopScan()
             handler.advertised(scanResult)
-            scope.launch {
+            currentPeripheral = peripheral
+            inSession {
                 if (tuning.connectAfterScanDelayMs > 0) delay(tuning.connectAfterScanDelayMs.milliseconds)
                 central.connect(peripheral, peripheralCallback)
             }
         }
 
         override fun onConnected(peripheral: BluetoothPeripheral) {
+            if (session?.isActive != true) {
+                LogManager.w(TAG, "Link to ${peripheral.address} came up after disconnect → dropping it")
+                runCatching { central.cancelConnection(peripheral) }
+                return
+            }
             scope.launch {
                 currentPeripheral = peripheral
                 _isConnected.value = true
@@ -130,7 +148,7 @@ class GattScaleAdapter(
         }
 
         override fun onConnectionFailed(peripheral: BluetoothPeripheral, status: HciStatus) {
-            scope.launch {
+            inSession {
                 LogManager.e(TAG, "Connection failed ${peripheral.address}: $status")
                 if (connectAttempts < tuning.common.maxRetries) {
                     val nextTry = connectAttempts + 1
@@ -172,6 +190,7 @@ class GattScaleAdapter(
     private val peripheralCallback = object : BluetoothPeripheralCallback() {
         override fun onServicesDiscovered(peripheral: BluetoothPeripheral) {
             LogManager.d(TAG, "Services discovered for ${peripheral.address}")
+            if (session?.isActive != true) return
             currentPeripheral = peripheral
 
             if (tuning.requestHighConnectionPriority) runCatching { peripheral.requestConnectionPriority(ConnectionPriority.HIGH) }
@@ -181,13 +200,7 @@ class GattScaleAdapter(
                 central.cancelConnection(peripheral); return
             }
 
-            val driverSettings = FacadeDriverSettings(
-                facade = settingsFacade,
-                scope = scope,
-                handlerNamespace = handler::class.simpleName ?: "Handler"
-            )
-
-            handler.attach(transport, appCallbacks, driverSettings, dataProvider, scope)
+            handler.attach(transport, appCallbacks, dataProvider, scope)
             handler.handleConnected(user)
         }
 
@@ -388,7 +401,9 @@ class GattScaleAdapter(
 
         runCatching { central.stopScan() }
 
-        scope.launch {
+        session?.cancel()
+        session = SupervisorJob(scope.coroutineContext.job)
+        inSession {
             if (waitMs > 0) delay(waitMs.milliseconds)
             try {
                 central.scanForPeripheralsWithAddresses(setOf(address))
@@ -406,17 +421,26 @@ class GattScaleAdapter(
     }
 
     override fun doDisconnect() {
-        runCatching { if (::central.isInitialized) central.stopScan() }
-        currentPeripheral?.let { runCatching { central.cancelConnection(it) } }
-        currentPeripheral = null
+        releaseLink()
     }
 
     override fun close() {
+        // Blessed's close() does not disconnect; without this the link outlives the adapter.
+        releaseLink()
         // Stop accepting new BLE operations and release the Blessed central
         // (its broadcast receivers) before the base cancels the coroutine scope,
         // which terminates the busy-waiting op-queue worker.
         runCatching { opQueue.close() }
         runCatching { if (::central.isInitialized) central.close() }
         super.close()
+    }
+
+    private fun releaseLink() {
+        session?.cancel()
+        session = null
+        if (!::central.isInitialized) return
+        runCatching { central.stopScan() }
+        currentPeripheral?.let { runCatching { central.cancelConnection(it) } }
+        currentPeripheral = null
     }
 }

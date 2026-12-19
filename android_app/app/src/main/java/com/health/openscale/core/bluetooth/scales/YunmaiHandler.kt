@@ -132,14 +132,14 @@ class YunmaiHandler : ScaleDeviceHandler() {
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
         if (characteristic != CHR_MEAS) return
 
-        // Yunmai marks final frame with data[3] == 0x02
-        if (data[3] != ResponseType.MEASURED.toByte()) {
-            // live/unstable updates – ignore for now
+        if (data.size < 18) {
+            // logD("Unexpected short frame: ${data.size} bytes")
             return
         }
 
-        if (data.size < 18) {
-            // logD("Unexpected short frame: ${data.size} bytes")
+        // Yunmai marks final frame with data[3] == 0x02
+        if (data[3] != ResponseType.MEASURED.toByte()) {
+            // live/unstable updates – ignore for now
             return
         }
 
@@ -249,7 +249,17 @@ class YunmaiHandler : ScaleDeviceHandler() {
             val sexInt = if (user.gender.isMale()) 1 else 0
             val yunmai = YunmaiLib(sexInt, user.bodyHeight, user.activityLevel)
 
-            val fatPct: Float = if (protocolVer >= 0x1E) {
+            // Without a resistance the scale could not take a body composition reading (socks,
+            // dry feet, not standing on all four electrodes). The fat field of 0x1E+ frames is then
+            // usually 0 but has also been seen holding the previous weigh-in's value, and before
+            // 0x1E a fat calculated from resistance 0 is made up. Publish the weight alone, the
+            // way the vendor app keeps a "weight only" record.
+            if (resistance == 0) {
+                logI("No resistance in final frame (prot=$protocolVer): weight-only measurement")
+                return m
+            }
+
+            val fatPct: Float = if (protocolVer >= 0x1E && frame.size >= 19) {
                 // Embedded fat percentage (BE u16)/100
                 ConverterUtils.fromUnsignedInt16Be(frame, 17) / 100.0f
             } else {

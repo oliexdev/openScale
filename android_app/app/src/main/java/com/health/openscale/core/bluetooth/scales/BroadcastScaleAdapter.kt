@@ -143,12 +143,7 @@ class BroadcastScaleAdapter(
 
     private fun ensureAttached(address: String) {
         if (broadcastAttached) return
-        val driverSettings = FacadeDriverSettings(
-            facade = settingsFacade,
-            scope = scope,
-            handlerNamespace = handler::class.simpleName ?: "Handler"
-        )
-        handler.attach(noopTransport, appCallbacks, driverSettings, dataProvider, scope)
+        handler.attach(noopTransport, appCallbacks, dataProvider, scope)
         broadcastAttached = true
         _events.tryEmit(BluetoothEvent.Listening(address))
     }
@@ -176,6 +171,8 @@ class BroadcastScaleAdapter(
             delay(tuning.maxScanMs.milliseconds)
             if (!isScanning) return@launch
             LogManager.w(TAG, "Broadcast scan timed out for $address")
+            // stopScanInternal() must not cancel this job, or the retries below never run
+            scanTimeoutJob = null
             stopScanInternal()
 
             attempt++
@@ -183,6 +180,12 @@ class BroadcastScaleAdapter(
                 delay(tuning.common.retryBackoffMs.milliseconds)
                 startScanAttempt(address)
             } else {
+                _events.tryEmit(
+                    BluetoothEvent.ConnectionFailed(
+                        address,
+                        context.getString(R.string.bt_error_no_device_found)
+                    )
+                )
                 cleanup()
                 // keep attached? we detach to be consistent with failure
                 runCatching { handler.handleDisconnected() }
@@ -239,6 +242,12 @@ class BroadcastScaleAdapter(
 
         attempt = 0
         startScanAttempt(address)
+    }
+
+    override fun close() {
+        stopScanInternal()
+        runCatching { if (::central.isInitialized) central.close() }
+        super.close()
     }
 
     override fun doDisconnect() {
