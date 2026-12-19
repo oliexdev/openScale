@@ -35,6 +35,10 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Ohm
@@ -108,7 +112,9 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
     private var authCode: ByteArray = ByteArray(0)
     private var triesAuth = 0
     private var authorised = false
-    private var userInfoRetries = 0
+    private var userInfoAcked = false
+    private var userInfoRetryJob: Job? = null
+    private var heartbeatJob: Job? = null
     private var lastWeightTenthKg: Int = -1
 
     private var pendingType: Byte = 0x00
@@ -140,6 +146,10 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
     private val CMD_FAT_ACK     = 19.toByte()
     private val CMD_AUTH        = 36.toByte()
     private val CMD_BIND        = 37.toByte()
+    private val CMD_HEARTBEAT   = 0x20.toByte()
+
+    private val HEARTBEAT_IDLE_MS = 2_000L
+    private val USER_INFO_ACK_TIMEOUT_MS = 1_000L
 
     // --- Lifecycle ------------------------------------------------------------
 
@@ -148,7 +158,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
         setNotifyOn(SERVICE, CHAR_RX)
         triesAuth = 0
         authorised = false
-        userInfoRetries = 0
+        stopTimers()
         pendingType = 0x00
         pendingFirst = null
         userInfo(R.string.bt_info_step_on_scale)
@@ -170,8 +180,8 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
                     sendPlain(CMD_SET_UNIT, byteArrayOf(0x01))
                     sendSetTime()
                     sendUserInfo(user, lastWeightTenthKg.takeIf { it > 0 })
+                    scheduleUserInfoRetry(user)
                     sendPlain(CMD_GET_VERSION, byteArrayOf())
-                    userInfoRetries = 0
                     userInfo(R.string.bt_info_step_on_scale)
                 } else {
                     if (triesAuth++ < 2) sendPlain(CMD_AUTH, authCode)
@@ -180,8 +190,11 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
             }
 
             OP_USER_CHANGED -> {
-                if (userInfoRetries++ < 5) {
-                    sendUserInfo(user, lastWeightTenthKg.takeIf { it > 0 })
+                // Acknowledges USER_INFO; resending it would loop (#1652).
+                if (authorised && !userInfoAcked) {
+                    userInfoAcked = true
+                    userInfoRetryJob?.cancel()
+                    armHeartbeat()
                 }
             }
 
@@ -204,10 +217,41 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
 
             OP_HIST_DONE -> { /* history upload complete */ }
 
-            OP_UNITS_SET, OP_CLOCK, OP_VERSION, OP_SLEEP, OP_BIND_OK -> { /* ack */ }
+            OP_SLEEP -> stopTimers()
+
+            OP_UNITS_SET, OP_CLOCK, OP_VERSION, OP_BIND_OK -> { /* ack */ }
 
             else -> logD("Unhandled op 0x%02X".format(op))
         }
+    }
+
+    override fun onDisconnected() = stopTimers()
+
+    private fun scheduleUserInfoRetry(user: ScaleUser) {
+        userInfoAcked = false
+        userInfoRetryJob?.cancel()
+        userInfoRetryJob = scope.launch {
+            delay(USER_INFO_ACK_TIMEOUT_MS.milliseconds)
+            if (!userInfoAcked) sendUserInfo(user, lastWeightTenthKg.takeIf { it > 0 })
+        }
+    }
+
+    /** Heartbeat after [HEARTBEAT_IDLE_MS] without an outgoing command. */
+    private fun armHeartbeat() {
+        if (!userInfoAcked) return
+        heartbeatJob?.cancel()
+        heartbeatJob = scope.launch {
+            delay(HEARTBEAT_IDLE_MS.milliseconds)
+            sendPlain(CMD_HEARTBEAT, byteArrayOf())
+        }
+    }
+
+    private fun stopTimers() {
+        userInfoRetryJob?.cancel()
+        userInfoRetryJob = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        userInfoAcked = false
     }
 
     // --- Measurement decryption & parsing ------------------------------------
@@ -339,8 +383,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
 
     /**
      * Body weight in kg for the USER_INFO record, never 0 — same reasoning as the
-     * AH100/CH100 sibling handler: the scale re-requests a weightless record in a
-     * USER_CHANGED loop. Prefers the last stored measurement, then the profile
+     * AH100/CH100 sibling handler. Prefers the last stored measurement, then the profile
      * weight, then a BMI-22 estimate from body height.
      */
     private fun profileWeightKg(user: ScaleUser): Float {
@@ -355,6 +398,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
     private fun sendPlain(cmd: Byte, payload: ByteArray) {
         val header = byteArrayOf(0xDB.toByte(), payload.size.toByte(), cmd)
         writeTo(SERVICE, CHAR_TX, concat(header, macXor(payload)), withResponse = true)
+        armHeartbeat()
     }
 
     private fun sendEncrypted(cmd: Byte, payload: ByteArray) {
@@ -364,6 +408,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
         }
         val header = byteArrayOf(0xDC.toByte(), payload.size.toByte(), cmd)
         writeTo(SERVICE, CHAR_TX, concat(header, enc), withResponse = true)
+        armHeartbeat()
     }
 
     // --- Crypto ---------------------------------------------------------------
