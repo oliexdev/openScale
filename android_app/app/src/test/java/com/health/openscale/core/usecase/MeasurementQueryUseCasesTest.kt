@@ -84,6 +84,27 @@ class MeasurementQueryUseCasesTest {
         assertThat(match.measurement.id).isEqualTo(2)
     }
 
+    // ---- tags (pure) -------------------------------------------------------------------------
+
+    @Test
+    fun tagsIn_findsUnicodeTags_butNotHashesInsideWords() {
+        assertThat(MeasurementQueryUseCases.tagsIn("#Training nach C#-Kurs, #müde #2kg"))
+            .containsExactly("#Training", "#müde", "#2kg").inOrder()
+    }
+
+    @Test
+    fun toggleTag_appendsMissingTag() {
+        assertThat(MeasurementQueryUseCases.toggleTag("schlecht geschlafen", "#abends"))
+            .isEqualTo("schlecht geschlafen #abends")
+        assertThat(MeasurementQueryUseCases.toggleTag("", "#abends")).isEqualTo("#abends")
+    }
+
+    @Test
+    fun toggleTag_removesPresentTag_caseInsensitive_keepsOtherText() {
+        assertThat(MeasurementQueryUseCases.toggleTag("#Training heute #abends", "#training"))
+            .isEqualTo("heute #abends")
+    }
+
     // ---- getMeasurementsForUser (DB) --------------------------------------------------------
 
     @Test

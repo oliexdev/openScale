@@ -23,6 +23,7 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.ValidRange
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
@@ -48,7 +49,8 @@ import java.util.Date
  *
  * Absence is absence: a quantity the scale did not report is simply not in the map — there
  * is no 0f sentinel. [set] therefore drops values that never describe a real measurement
- * (non-finite or non-positive numbers, blank text), which keeps [mergeWith]'s
+ * (numbers outside the key's [MeasurementType.Key.validRange], by default non-positive ones,
+ * and blank text), which keeps [mergeWith]'s
  * first-value-wins semantics sound without every handler guarding its writes.
  */
 class ScaleMeasurement(
@@ -66,15 +68,31 @@ class ScaleMeasurement(
      */
     operator fun <T : Any> set(key: MeasurementType.Key<T>, value: T) {
         val usable = when (value) {
-            is UnitValue -> value.value.isFinite() && value.value > 0f
-            is Float -> value.isFinite() && value > 0f
-            is Bpm -> value.value > 0
-            is Int -> value > 0
+            is UnitValue -> value.value in key.validRange
+            is Float -> value in key.validRange
+            is Bpm -> value.value.toFloat() in key.validRange
+            is Int -> value.toFloat() in key.validRange
             is String -> value.isNotBlank()
             is Date -> true
             else -> false   // Unit (the USER column key) carries no value
         }
         if (usable) values[key] = value
+    }
+
+    /** Removes numbers outside [rangeFor] of their key and returns them. */
+    fun removeOutOfRange(rangeFor: (MeasurementType.Key<*>) -> ValidRange): Map<MeasurementType.Key<*>, Any> {
+        val removed = values.filter { (key, value) ->
+            val number = when (value) {
+                is UnitValue -> value.value
+                is Float -> value
+                is Bpm -> value.value.toFloat()
+                is Int -> value.toFloat()
+                else -> return@filter false
+            }
+            number !in rangeFor(key)
+        }
+        removed.keys.forEach { values.remove(it) }
+        return removed
     }
 
     /** Reads a value back, typed as the key declared it; null = not reported. */

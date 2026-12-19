@@ -33,6 +33,10 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
@@ -147,6 +151,9 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
     private var scaleAwake = false
     private var scaleBound = false
     private var lastMeasuredWeightTenthKg: Int = -1
+    private var userInfoAcked = false
+    private var userInfoRetryJob: Job? = null
+    private var heartbeatJob: Job? = null
 
     // First half of an encrypted measurement, awaiting its 0x8E/0x90 sibling.
     private var pendingFirst: ByteArray? = null
@@ -163,6 +170,7 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
         magicKey = null
         pendingFirst = null
         pendingType = 0x00
+        stopTimers()
 
         setNotifyOn(SERVICE, CHAR_RX)
         userInfo(R.string.bt_info_step_on_scale)
@@ -191,6 +199,7 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
                     sendSetUnit()
                     sendSetTime()
                     sendUserInfo(user, lastMeasuredWeightTenthKg.takeIf { it > 0 })
+                    scheduleUserInfoRetry(user)
                     sendGetVersion()
                     userInfo(R.string.bt_info_step_on_scale)
                 } else {
@@ -212,10 +221,11 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
             NTFY_UNITS_SET,
             NTFY_SCALE_CLOCK,
             NTFY_SCALE_VERSION,
-            NTFY_HISTORY_UPLOAD_DONE,
-            NTFY_GO_SLEEP -> {
+            NTFY_HISTORY_UPLOAD_DONE -> {
                 // benign acks / state transitions
             }
+
+            NTFY_GO_SLEEP -> stopTimers()
 
             // First halves of two-part encrypted measurement / history frame.
             NTFY_MEASUREMENT, NTFY_HISTORY_RECORD -> {
@@ -251,18 +261,46 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
             }
 
             NTFY_USER_CHANGED -> {
-                // Scale asks for user info again (e.g. after restart). The
-                // payload is AES-encrypted with magicKey, so this is only
-                // meaningful after AUTH succeeded; ignore otherwise.
-                if (authorised) {
-                    sendUserInfo(user, lastMeasuredWeightTenthKg.takeIf { it > 0 })
-                } else {
-                    logD("NTFY_USER_CHANGED received before auth; ignoring")
+                // Acknowledges USER_INFO. Answering it with another USER_INFO
+                // makes the scale ack again and loops until a measurement (#1449, #1652).
+                if (authorised && !userInfoAcked) {
+                    userInfoAcked = true
+                    userInfoRetryJob?.cancel()
+                    armHeartbeat()
                 }
             }
 
             else -> logD("Unhandled op 0x%02X".format(op.toInt() and 0xFF))
         }
+    }
+
+    override fun onDisconnected() = stopTimers()
+
+    private fun scheduleUserInfoRetry(user: ScaleUser) {
+        userInfoAcked = false
+        userInfoRetryJob?.cancel()
+        userInfoRetryJob = scope.launch {
+            delay(USER_INFO_ACK_TIMEOUT_MS.milliseconds)
+            if (!userInfoAcked) sendUserInfo(user, lastMeasuredWeightTenthKg.takeIf { it > 0 })
+        }
+    }
+
+    /** Heartbeat after [HEARTBEAT_IDLE_MS] without an outgoing command, as v2.5.4 did. */
+    private fun armHeartbeat() {
+        if (!userInfoAcked) return
+        heartbeatJob?.cancel()
+        heartbeatJob = scope.launch {
+            delay(HEARTBEAT_IDLE_MS.milliseconds)
+            sendCmd(CMD_HEARTBEAT, byteArrayOf())
+        }
+    }
+
+    private fun stopTimers() {
+        userInfoRetryJob?.cancel()
+        userInfoRetryJob = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        userInfoAcked = false
     }
 
     private fun tryDecodeFirstHalfImmediately(type: Byte) {
@@ -383,9 +421,8 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
     /**
      * Body weight in kg for the USER_INFO record, never 0.
      *
-     * A zero weight is not "unknown" on the wire, it is a wrong value: the scale
-     * re-requests the record in a USER_CHANGED loop, and firmware that derives body
-     * composition from the pushed profile computes it against that. Prefers the last
+     * A zero weight is not "unknown" on the wire, it is a wrong value: firmware that
+     * derives body composition from the pushed profile computes it against that. Prefers the last
      * stored measurement, then the profile weight, then a BMI-22 estimate from body
      * height — wrong but physiologically sane, and replaced by the first real reading.
      */
@@ -419,6 +456,7 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
         val frame = buildPlainCommand(cmd, payload, macBytes())
         logD("→ CMD 0x%02X len=%d (plain)".format(cmd.toInt() and 0xFF, payload.size))
         writeTo(SERVICE, CHAR_TX, frame, withResponse = true)
+        armHeartbeat()
     }
 
     /** Send an AES-CTR encrypted command (USER_INFO). */
@@ -440,6 +478,7 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
             )
         )
         writeTo(SERVICE, CHAR_TX, frame, withResponse = true)
+        armHeartbeat()
     }
 
     // --- Misc helpers ------------------------------------------------------
@@ -636,11 +675,15 @@ class HuaweiAhCh100Handler : ScaleDeviceHandler() {
         const val CMD_GET_RECORD: Byte = 11
         const val CMD_GET_VERSION: Byte = 12
         const val CMD_FAT_RESULT_ACK: Byte = 19
+        const val CMD_HEARTBEAT: Byte = 0x20
         const val CMD_AUTH: Byte = 36
         const val CMD_BIND_USER: Byte = 37
 
         /** Bytes of the USER_INFO payload that are sent but not counted in the length byte. */
         const val USER_INFO_TRAILER = 2
+
+        const val HEARTBEAT_IDLE_MS = 2_000L
+        const val USER_INFO_ACK_TIMEOUT_MS = 1_000L
 
         // ---------- Primitives -----------------------------------------------
 

@@ -231,14 +231,14 @@ private suspend fun loadDisplayData(
     val valuesDesc = all.mapNotNull { mwv ->
         val v   = mwv.values.firstOrNull { it.type.id == targetType.id } ?: return@mapNotNull null
         val num = v.value.floatValue ?: v.value.intValue?.toFloat() ?: return@mapNotNull null
-        mwv.measurement.timestamp to num
-    }.sortedByDescending { it.first }
+        mwv to num
+    }.sortedByDescending { it.first.measurement.timestamp }
 
     if (valuesDesc.isEmpty()) return null
 
     val current   = valuesDesc[0].second
     val previous  = valuesDesc.getOrNull(1)?.second
-    val timestamp = valuesDesc[0].first
+    val latest    = valuesDesc[0].first
 
     val valueWithUnit = LocaleUtils.formatValueForDisplay(
         value = current.toString(),
@@ -248,15 +248,13 @@ private suspend fun loadDisplayData(
     // Evaluate against clinical reference bands when context is available
     val evalResult = if (userEvalContext != null) {
         runCatching {
-            measurementFacade.evaluate(targetType, current, userEvalContext, timestamp)
+            measurementFacade.evaluate(targetType, current, userEvalContext, latest)
         }.getOrNull()
     } else null
 
     // Match Overview flagging logic exactly
-    val noAgeBand = evalResult?.let { it.lowLimit < 0f || it.highLimit < 0f } ?: false
-    val plausible = measurementFacade.plausiblePercentRangeFor(targetType.key)
-    val outOfPlausibleRange = plausible?.let { current < it.start || current > it.endInclusive }
-        ?: (targetType.unit == UnitType.PERCENT && (current < 0f || current > 100f))
+    val noAgeBand = evalResult?.state == EvaluationState.UNDEFINED
+    val outOfPlausibleRange = measurementFacade.plausibleRangeFor(targetType, latest)?.let { current !in it } == true
 
     val flagged   = noAgeBand || outOfPlausibleRange
     val evalState = evalResult?.state ?: EvaluationState.UNDEFINED

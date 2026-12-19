@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.bluetooth.scales
 
+import android.os.SystemClock
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
@@ -47,12 +48,18 @@ import com.health.openscale.core.data.Percent
  *      C0 … -> muscle & bone
  *      D0 … -> kcal (ignored for publishing)
  *      BE … -> fat-test error (disconnect)
+ *  - The scale ACKs a command with A5 <cmd> 00 00 00 00 <cmd> but sometimes drops one despite a
+ *    successful GATT write. A lost user-data command shows as stable weight frames that keep
+ *    coming without a fat test, so the user data is re-sent while that lasts.
  *
  * When all 4 value groups are available (bitmask == 0b1111), a measurement is published.
  */
 class SenssunHandler : ScaleDeviceHandler() {
 
     companion object {
+        private const val CMD_USER_DATA: Byte = 0x10
+        private const val USER_DATA_RESEND_MS = 500L
+
         private val SENSSUN_FAT = DeviceSupport(
             id = "senssun.fat",
             displayName = "Senssun Fat",
@@ -109,6 +116,10 @@ class SenssunHandler : ScaleDeviceHandler() {
     // Bitmask: 1=weight, 2=fat/water, 4=muscle/bone, 8=kcal
     private var valuesMask = 0
 
+    // The fat test starts once the scale has the user data; until then it repeats the stable weight.
+    private var userDataConfirmed = false
+    private var userDataSentAtMs = 0L
+
     override fun onConnected(user: ScaleUser) {
         // Subscribe to both models; the one that exists will work, the other will just warn once.
         setNotifyOn(SVC_A, CHR_A_NOTIFY)
@@ -158,14 +169,27 @@ class SenssunHandler : ScaleDeviceHandler() {
     // --------------------------------------------------------------------------------------------
 
     private fun parseMeasurement(frame: ByteArray, user: ScaleUser) {
-        // frame[5]: 0xA0 live, 0xAA stable
+        // frame[5]: 0xA0 live, 0xAA stable, 0x00 command ACK
         when (frame.getOrNull(5)) {
+            0x00.toByte() -> if (frame[1] == CMD_USER_DATA) userDataConfirmed = true
+
             0xAA.toByte(), 0xA0.toByte() -> {
                 if (!stepMessageDisplayed) {
                     userInfo(R.string.bt_info_step_on_scale, 0)
                     stepMessageDisplayed = true
                 }
-                if (weightStabilized) return
+                if (weightStabilized) {
+                    if (frame[5] == 0xA0.toByte()) {
+                        // Live frames after the stable weight are the fat test, whatever the ACK said
+                        userDataConfirmed = true
+                    } else if (!userDataConfirmed &&
+                        SystemClock.elapsedRealtime() - userDataSentAtMs >= USER_DATA_RESEND_MS
+                    ) {
+                        logW("Stable weight but no fat test yet, re-sending user data")
+                        sendUserData(user)
+                    }
+                    return
+                }
 
                 weightStabilized = (frame[5] == 0xAA.toByte())
                 lastWeight = ((frame[1].toInt() and 0xFF) shl 8) or (frame[2].toInt() and 0xFF)
@@ -173,7 +197,7 @@ class SenssunHandler : ScaleDeviceHandler() {
                 if (weightStabilized) {
                     valuesMask = valuesMask or 0x01
                     userInfo(R.string.bluetooth_scale_info_measuring_weight, lastWeight / 10.0f)
-                    synchroniseUser(user)
+                    sendUserData(user)
                 }
             }
 
@@ -183,6 +207,7 @@ class SenssunHandler : ScaleDeviceHandler() {
             }
 
             0xB0.toByte() -> {
+                userDataConfirmed = true
                 lastFat = ((frame[1].toInt() and 0xFF) shl 8) or (frame[2].toInt() and 0xFF)
                 lastHydration = ((frame[3].toInt() and 0xFF) shl 8) or (frame[4].toInt() and 0xFF)
                 valuesMask = valuesMask or 0x02
@@ -288,7 +313,14 @@ class SenssunHandler : ScaleDeviceHandler() {
         writeTo(SVC_B, CHR_B_WRITE, bytes, withResponse = true)
     }
 
+    private fun sendUserData(user: ScaleUser) {
+        userDataSentAtMs = SystemClock.elapsedRealtime()
+        synchroniseUser(user)
+    }
+
     private fun resetState() {
+        userDataConfirmed = false
+        userDataSentAtMs = 0L
         lastWeight = 0
         lastFat = 0
         lastHydration = 0
