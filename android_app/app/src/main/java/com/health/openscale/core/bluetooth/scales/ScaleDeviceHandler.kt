@@ -127,6 +127,15 @@ abstract class ScaleDeviceHandler {
     abstract val models: List<DeviceSupport>
 
     /**
+     * True only for scales that stop advertising right after a connection and resume only after a
+     * long delay (e.g. the AFU A1, ~90 s). When true the link layer connects straight to the known
+     * MAC instead of waiting for an advertisement that may not come. Default false keeps the normal
+     * scan-then-connect path for every other scale. Override inside the specific handler so the
+     * decision stays local to the device that needs it.
+     */
+    internal open val connectByMac: Boolean = false
+
+    /**
      * Returns the entry of [models] the scanned [device] is, or `null` if this handler does not
      * support it. Must not store anything: it runs for every scan result on a shared instance. The
      * instance that talks to a paired scale learns the device only through [model], [address] and

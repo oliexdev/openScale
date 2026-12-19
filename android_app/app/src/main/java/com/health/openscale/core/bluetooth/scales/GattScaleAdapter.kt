@@ -28,6 +28,7 @@ import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.LogManager
+import com.welie.blessed.AddressType
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
 import com.welie.blessed.BluetoothPeripheral
@@ -161,7 +162,7 @@ class GattScaleAdapter(
                     connectAttempts = nextTry
                     delay(tuning.common.retryBackoffMs.milliseconds)
                     runCatching { central.stopScan() }
-                    central.scanForPeripheralsWithAddresses(setOf(peripheral.address))
+                    startConnection(peripheral.address)
                     _isConnecting.value = true
                 } else {
                     _events.tryEmit(BluetoothEvent.ConnectionFailed(peripheral.address, status.toString()))
@@ -387,6 +388,28 @@ class GattScaleAdapter(
     // -------------------------------------------------------------------------------------------------
     // Connection management
     // -------------------------------------------------------------------------------------------------
+
+    /**
+     * Starts one connection attempt to [address].
+     *
+     * By default a scale is discovered by its advertisement first and connected in onDiscovered().
+     * Handlers whose device stops advertising while connected (=> [ScaleDeviceHandler.connectByMac])
+     * are connected straight to their known MAC via getPeripheral(...).connect(), like the vendor
+     * app does, so we never wait for an advertisement that may take ~90 s to reappear.
+     */
+    private suspend fun startConnection(address: String) {
+        if (handler.connectByMac) {
+            // Let the BLE chip finish scanning first; connecting too soon can yield Android
+            // Status 133 (GATT_ERROR).
+            delay(300)
+            val peripheral = central.getPeripheral(address, AddressType.PUBLIC)
+            LogManager.i(TAG, "Direct-connecting to $address by MAC (no advertisement scan)")
+            central.connect(peripheral, peripheralCallback)
+        } else {
+            central.scanForPeripheralsWithAddresses(setOf(address))
+        }
+    }
+
     override fun doConnect(address: String, selectedUser: ScaleUser) {
         if (!::central.isInitialized) {
             central = BluetoothCentralManager(context, centralCallback, mainHandler)
@@ -406,7 +429,7 @@ class GattScaleAdapter(
         inSession {
             if (waitMs > 0) delay(waitMs.milliseconds)
             try {
-                central.scanForPeripheralsWithAddresses(setOf(address))
+                startConnection(address)
             } catch (e: Exception) {
                 LogManager.e(TAG, "Failed to start scan/connect: ${e.message}", e)
                 _events.tryEmit(
