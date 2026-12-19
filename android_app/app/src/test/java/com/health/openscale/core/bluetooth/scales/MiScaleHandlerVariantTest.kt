@@ -23,6 +23,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.util.Calendar
@@ -157,6 +158,25 @@ class MiScaleHandlerVariantTest {
         assertThat(setup.callbacks.published).hasSize(1)
 
         setup.handler.handleDisconnected()
+    }
+
+    @Test
+    fun `sync never requests all records, even without a count response`() = runTest {
+        val setup = attachedHandler(gatt = setOf(serviceBodyComp to charMiHistory), scope = this)
+        setup.handler.supportFor(device("MIBFS", serviceMiCfg))
+        setup.handler.handleConnected(syntheticUser())
+
+        advanceUntilIdle()
+
+        // An ALL request makes the scale replay its whole memory (#1633).
+        assertThat(setup.transport.allRecordsRequests()).isEmpty()
+
+        setup.handler.handleDisconnected()
+    }
+
+    private fun CapturingTransport.allRecordsRequests() = writes.filter {
+        it.characteristic == charMiHistory && it.payload.size == 5 &&
+            it.payload[0] == 0x01.toByte() && it.payload[1] == 0x00.toByte() && it.payload[2] == 0x00.toByte()
     }
 
     // ----- Harness (same pattern as KeepS3HandlerTest) -----
