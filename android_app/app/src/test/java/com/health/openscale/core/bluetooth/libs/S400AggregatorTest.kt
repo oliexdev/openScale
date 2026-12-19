@@ -108,6 +108,36 @@ class S400AggregatorTest {
     }
 
     @Test
+    fun earlierWeighingThatLostPacketB_doesNotCutTheNextOneShort() {
+        val agg = S400Aggregator()
+
+        agg.ingest(mac, packetA(weight = 69.9f, lo = 543.2f), nowMs = 1_000)
+
+        val laterStart = 1_000L + S400Aggregator.DEFAULT_SESSION_TIMEOUT_MS + 1
+        val first = agg.ingest(mac, packetA(weight = 70.1f, lo = 540.0f), nowMs = laterStart)
+        assertThat(first).isInstanceOf(S400Aggregator.Outcome.Pending::class.java)
+
+        val done = agg.ingest(mac, packetB(hi = 495.0f), nowMs = laterStart + 1_000)
+            as S400Aggregator.Outcome.Finalized
+        assertThat(done.weightKg).isWithin(0.01f).of(70.1f)
+        assertThat(done.impedanceLow).isWithin(0.01f).of(540.0f)
+        assertThat(done.impedanceHigh!!).isWithin(0.01f).of(495.0f)
+        assertThat(done.timedOut).isFalse()
+    }
+
+    @Test
+    fun earlierWeighingThatLostPacketA_doesNotLendItsHighBandToTheNextOne() {
+        val agg = S400Aggregator()
+
+        agg.ingest(mac, packetB(hi = 497.6f), nowMs = 1_000)
+
+        val laterStart = 1_000L + S400Aggregator.DEFAULT_SESSION_TIMEOUT_MS + 1
+        val first = agg.ingest(mac, packetA(weight = 70.1f, lo = 540.0f), nowMs = laterStart)
+
+        assertThat(first).isInstanceOf(S400Aggregator.Outcome.Pending::class.java)
+    }
+
+    @Test
     fun sessionsIsolatedByMac() {
         val agg = S400Aggregator()
         val otherMac = "AA:BB:CC:DD:EE:FF"

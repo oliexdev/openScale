@@ -18,8 +18,14 @@
 package com.health.openscale.core.bluetooth.libs
 
 import com.google.common.truth.Truth.assertThat
+import org.bouncycastle.crypto.engines.AESEngine
+import org.bouncycastle.crypto.modes.CCMBlockCipher
+import org.bouncycastle.crypto.params.AEADParameters
+import org.bouncycastle.crypto.params.KeyParameter
 import org.junit.Test
 import com.health.openscale.core.bluetooth.ScaleCatalog.hex
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Unit tests for [S400Decryptor].
@@ -171,6 +177,38 @@ class S400DecryptorTest {
         assertThat(result.impedanceHigh).isNotNull()
         assertThat(result.impedanceHigh!!).isWithin(0.05f).of(497.6f)
         assertThat(result.heartRate).isNull()
+    }
+
+    @Test
+    fun decrypt_s400ProImpedanceOnlyPacket_returnsHighFrequencyImpedance() {
+        // The S400 Pro sets all weight bits (0x7FF) in its impedance-only packet.
+        val mac = "AA:BB:CC:DD:EE:FF"
+        val key = "000102030405060708090a0b0c0d0e0f"
+        val word = (4800 shl 18) or 0x7FF
+        val data = encryptObject(word, mac, key)
+
+        val result = S400Decryptor.decrypt(data, mac, key)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.weightKg).isEqualTo(0f)
+        assertThat(result.impedanceLow).isNull()
+        assertThat(result.impedanceHigh!!).isWithin(0.05f).of(480.0f)
+        assertThat(result.heartRate).isNull()
+    }
+
+    /** Builds a 24-byte S400 Pro service-data frame around one measurement word. */
+    private fun encryptObject(word: Int, mac: String, key: String): ByteArray {
+        val header = hex("4859054b01")
+        val extCounter = hex("000000")
+        val plain = hex("6e160901") +
+            ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(word).array() +
+            hex("00000000")
+        val nonce = hex(mac.replace(":", "")).reversedArray() + header.copyOfRange(2, 5) + extCounter
+        val ccm = CCMBlockCipher.newInstance(AESEngine.newInstance())
+        ccm.init(true, AEADParameters(KeyParameter(hex(key)), 32, nonce, byteArrayOf(0x11)))
+        val out = ByteArray(ccm.getOutputSize(plain.size))
+        ccm.doFinal(out, ccm.processBytes(plain, 0, plain.size, out, 0))
+        return header + out.copyOfRange(0, plain.size) + extCounter + out.copyOfRange(plain.size, out.size)
     }
 
     @Test
