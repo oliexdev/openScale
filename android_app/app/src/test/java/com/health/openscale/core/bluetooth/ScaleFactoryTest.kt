@@ -491,6 +491,7 @@ class ScaleFactoryTest {
             "aaa.broadcast_scale",
             "active_era.bf-06",
             "afu.bh-tz-b1",
+            "afu.wl-tz-a1",
             "ailink.body_fat_scale_broadcast",
             "alpha.smart_scale_pro_3",
             "and.uc-352ble",
