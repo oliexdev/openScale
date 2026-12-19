@@ -63,6 +63,7 @@ class ScaleupHandler : ScaleDeviceHandler() {
         private const val FLAG_MEASURING  = 0xD0
         private const val FLAG_STABLE     = 0xE0
         private const val MIN_DATA_LEN    = 9
+        private const val IDX_MAC         = 3
         private const val WEIGHT_MIN_KG   = 0.5f
         private const val WEIGHT_MAX_KG   = 300f
     }
@@ -79,15 +80,24 @@ class ScaleupHandler : ScaleDeviceHandler() {
             return SCALE_UP
         }
 
+        val mac = device.address.split(':').map { it.toIntOrNull(16) ?: return null }
+        if (mac.size != 6) return null
+
         val m = device.manufacturerData ?: return null
         for (i in 0 until m.size()) {
-            val key = m.keyAt(i)
-            val flag = key and 0xFF
-            if (flag == FLAG_MEASURING || flag == FLAG_STABLE) {
-                return SCALE_UP
-            }
+            val flag = m.keyAt(i) and 0xFF
+            if (flag != FLAG_MEASURING && flag != FLAG_STABLE) continue
+            // The flag alone also matches unrelated vendors (e.g. company ids 0x06D0, 0x07D0).
+            if (embedsMac(m.valueAt(i) ?: continue, mac)) return SCALE_UP
         }
         return null
+    }
+
+    /** True if bytes 3..8 carry [mac], in either byte order (no capture pins it down). */
+    private fun embedsMac(data: ByteArray, mac: List<Int>): Boolean {
+        if (data.size < MIN_DATA_LEN) return false
+        val embedded = (IDX_MAC until IDX_MAC + 6).map { data[it].toInt() and 0xFF }
+        return embedded == mac || embedded == mac.reversed()
     }
 
     // ── GATT hooks (intentional no-ops) ──────────────────────────────────────

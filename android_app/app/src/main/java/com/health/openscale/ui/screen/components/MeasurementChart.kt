@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.R
-import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.SmoothingAlgorithm
@@ -68,14 +67,11 @@ import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.ui.shared.SharedViewModel
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.Zoom
-import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
-import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelComponent
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
-import com.patrykandpatrick.vico.compose.common.Insets
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -210,7 +206,16 @@ fun MeasurementChart(
     // Unwrap AggregatedMeasurement → EnrichedMeasurement for chart rendering
     val allEnrichedData: List<EnrichedMeasurement> = remember(screenState) {
         when (val s = screenState) {
-            is SharedViewModel.UiState.Success -> s.data.map { it.enriched }
+            // An aggregate stands for its whole period; plotting it at the period start puts it
+            // on the date tick of that week, month or year.
+            is SharedViewModel.UiState.Success -> s.data.map { agg ->
+                val mwv = agg.enriched.measurementWithValues
+                agg.enriched.copy(
+                    measurementWithValues = mwv.copy(
+                        measurement = mwv.measurement.copy(timestamp = agg.periodStartMillis),
+                    ),
+                )
+            }
             else -> emptyList()
         }
     }
@@ -461,30 +466,16 @@ fun MeasurementChart(
                     ) { CircularProgressIndicator() }
                 } else {
                 val scrollState = rememberVicoScrollState()
-                val zoomState   = rememberVicoZoomState(zoomEnabled = true, initialZoom = Zoom.Content)
-
-                val xAxis = if (targetMeasurementTypeId == null) {
-                    HorizontalAxis.rememberBottom(
-                        // Vico sizes the label spacing from a few sample dates only; the extra
-                        // padding leaves room for wider ones (e.g. "17 May") instead of truncating them.
-                        label = rememberAxisLabelComponent(padding = Insets(horizontal = 8.dp, vertical = 4.dp)),
-                        valueFormatter = rememberXAxisValueFormatter(chartSeries, activeAggregationLevel),
-                        itemPlacer = remember(activeAggregationLevel) {
-                            val spacing = when (activeAggregationLevel) {
-                                AggregationLevel.NONE    -> 1
-                                AggregationLevel.DAY   -> 1
-                                AggregationLevel.WEEK  -> 7
-                                AggregationLevel.MONTH -> 30
-                                AggregationLevel.YEAR  -> 365
-                            }
-                            HorizontalAxis.ItemPlacer.aligned(
-                                spacing = { spacing },
-                                addExtremeLabelPadding = true,
-                            )
-                        },
-                        guideline = null,
+                val zoomState = if (targetMeasurementTypeId == null) {
+                    rememberVicoZoomState(
+                        initialZoom = Zoom.Content,
+                        maxZoom = remember { Zoom.max(Zoom.Content, Zoom.x(7.0)) },
                     )
-                } else null
+                } else {
+                    rememberVicoZoomState(initialZoom = Zoom.Content)
+                }
+
+                val xAxis = if (targetMeasurementTypeId == null) rememberChartDateAxis(activeAggregationLevel) else null
 
                 val startYAxis = if (showYAxis)
                     VerticalAxis.rememberStart(valueFormatter = CartesianValueFormatter.decimal())
@@ -512,6 +503,8 @@ fun MeasurementChart(
 
                 val chart = rememberCartesianChart(
                     layers                   = layers.toTypedArray(),
+                    // Keep the zoom limits in days, even when plotted points are months or years apart.
+                    getXStep                 = { _, _, _ -> 1.0 },
                     startAxis                = startYAxis,
                     bottomAxis               = xAxis,
                     endAxis                  = endYAxis,

@@ -256,5 +256,4 @@ class BroadcastScaleAdapter(
         runCatching { handler.detach() }
         broadcastAttached = false
     }
-
 }

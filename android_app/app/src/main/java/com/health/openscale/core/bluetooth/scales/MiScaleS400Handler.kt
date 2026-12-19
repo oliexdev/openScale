@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.validRange
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
@@ -109,7 +110,9 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
         /** [S400HydrationShift] against the user's previous weighing; |value| >= 3 % is a warning. */
         val HYDRATION_SHIFT = MeasurementType.devicePercent(
             "hydration_shift", R.string.measurement_type_hydration_shift,
-            icon = MeasurementTypeIcon.IC_M_WATER_DROP, color = 0xFF26A69A.toInt()
+            icon = MeasurementTypeIcon.IC_M_WATER_DROP, color = 0xFF26A69A.toInt(),
+            // Signed; beyond ±20 % (~80 SD of day-to-day noise) it is a contact failure.
+            validRange = validRange(-20f..20f),
         )
 
         private val S400 = DeviceSupport(
@@ -404,14 +407,14 @@ class MiScaleS400Handler : ScaleDeviceHandler() {
             this[MeasurementType.IMPEDANCE_LOW] = Ohm(finalized.impedanceLow)
             finalized.impedanceHigh?.let { this[MeasurementType.IMPEDANCE] = Ohm(it) }
 
-            this[MeasurementType.BODY_FAT] = Percent(composition.bfPct ?: 0f)
-            this[MeasurementType.WATER] = Percent(composition.tbwPct ?: 0f)
-            this[MeasurementType.MUSCLE] = Percent(composition.smmPct ?: 0f)
-            this[MeasurementType.BONE] = Kg(composition.boneKg ?: 0f)
-            this[MeasurementType.LBM] = Kg(composition.ffmKg ?: 0f)
-            this[MeasurementType.VISCERAL_FAT] = composition.vfi ?: 0f
-            this[MeasurementType.BMR] = Kcal(composition.bmrKcal ?: 0f)
-            this[MeasurementType.PROTEIN] = Percent(composition.proteinPct ?: 0f)
+            composition.bfPct?.let { this[MeasurementType.BODY_FAT] = Percent(it) }
+            composition.tbwPct?.let { this[MeasurementType.WATER] = Percent(it) }
+            composition.smmPct?.let { this[MeasurementType.MUSCLE] = Percent(it) }
+            composition.boneKg?.let { this[MeasurementType.BONE] = Kg(it) }
+            composition.ffmKg?.let { this[MeasurementType.LBM] = Kg(it) }
+            composition.vfi?.let { this[MeasurementType.VISCERAL_FAT] = it }
+            composition.bmrKcal?.let { this[MeasurementType.BMR] = Kcal(it) }
+            composition.proteinPct?.let { this[MeasurementType.PROTEIN] = Percent(it) }
 
             // Dual-frequency BIA outputs, contributed as device values: the S400 is the
             // only scale in the catalogue measuring at two frequencies, and a future one

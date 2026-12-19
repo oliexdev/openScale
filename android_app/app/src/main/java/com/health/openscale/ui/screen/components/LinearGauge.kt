@@ -37,10 +37,11 @@ import kotlin.math.ceil
 
 @Composable
 fun LinearGauge(
-    value: Float,
+    value: Float?,
     lowLimit: Float?,
     highLimit: Float,
     modifier: Modifier = Modifier,
+    scale: ClosedFloatingPointRange<Float>? = null,
     labelProvider: (Float) -> String = { "%.1f".format(it) }
 ) {
     val barHeight = 10f
@@ -57,6 +58,8 @@ fun LinearGauge(
     var hi = highLimit
     if (hasFirst && lo > hi) hi = lo
 
+    val marked = value
+    val value = value ?: lo ?: hi
     var span = if (hasFirst) (hi - lo) / 2f else 0.3f * hi
     val margin = 0.05f * span
     span = when {
@@ -71,9 +74,9 @@ fun LinearGauge(
         else         -> 5.0 * ceil(span / 5.0)
     }.toFloat().let { if (it <= EPS) 1f else it }
 
-    val minV = if (lo == null && value >= 0f && hi >= 0f) 0f
+    val minV = scale?.start ?: if (lo == null && value >= 0f && hi >= 0f) 0f
     else ((lo ?: hi) - span).coerceAtLeast(0f)
-    val maxV = (hi + span).let { if (it <= minV + EPS) minV + 1f else it }
+    val maxV = (scale?.endInclusive ?: (hi + span)).let { if (it <= minV + EPS) minV + 1f else it }
     val denom = (maxV - minV).let { if (it <= EPS) 1f else it }
 
     fun frac(v: Float) = ((v - minV) / denom).coerceIn(0f, 1f)
@@ -125,7 +128,7 @@ fun LinearGauge(
         }
 
         // ----- Bar + guides + indicator -----
-        Box(Modifier.fillMaxWidth().height(42.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (marked == null) 24.dp else 42.dp)) {
             val density = LocalDensity.current
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
@@ -170,6 +173,7 @@ fun LinearGauge(
                 drawGuide(xHigh)
                 drawGuide(w)
 
+                if (marked == null) return@Canvas
                 // Bigger indicator triangle
                 val triH = 26f
                 val triW = 24f
@@ -186,7 +190,7 @@ fun LinearGauge(
         }
 
         // ----- Current value label centered under marker -----
-        ConstraintLayout(
+        if (marked != null) ConstraintLayout(
             Modifier
                 .fillMaxWidth()
                 .height(20.dp)
