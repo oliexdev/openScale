@@ -293,12 +293,6 @@ class AfuA1Handler : ScaleDeviceHandler() {
 
     override val models = listOf(SUPPORT)
 
-    // The A1 stops advertising the moment it connects and only resumes after ~90 s. Scanning for
-    // its advertisement before connecting therefore stalls (or fails) on every reconnect, so this
-    // one device connects straight to its known MAC instead. Kept local to this handler; every
-    // other scale inherits the default `false` and keeps the normal scan-then-connect path.
-    override val connectByMac = true
-
     private val service = uuid16(0xFFB0)
     private val writeCharacteristic = uuid16(0xFFB1)
     private val notifyCharacteristic = uuid16(0xFFB2)
