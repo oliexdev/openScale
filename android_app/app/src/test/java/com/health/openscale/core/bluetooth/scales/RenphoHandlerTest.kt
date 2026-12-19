@@ -11,10 +11,12 @@ import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.utils.ConverterUtils
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
 import com.welie.blessed.BluetoothPeripheral
 import java.time.ZoneId
+import java.util.Calendar
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,6 +68,16 @@ class RenphoHandlerTest {
     }
 
     @Test
+    fun `scale clock is set on connect when the current time service exists`() = runTest {
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        val time = connect(this).writes.single { it.first == uuid16(0x2A2B) }.second
+        assertThat(ConverterUtils.fromUnsignedInt16Le(time, 0)).isEqualTo(year)
+
+        assertThat(connect(this, hasCurrentTime = false).writes.map { it.first })
+            .doesNotContain(uuid16(0x2A2B))
+    }
+
+    @Test
     fun `weight alone in pounds is saved after silence`() = runTest {
         val link = connect(this)
         link.handler.handleNotification(weight, hex("4fdc05"))
@@ -74,8 +86,8 @@ class RenphoHandlerTest {
         assertThat(link.saved.single()[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(68.039f)
     }
 
-    private fun connect(scope: CoroutineScope): TestLink {
-        val link = TestLink(central.getPeripheral(scale.address))
+    private fun connect(scope: CoroutineScope, hasCurrentTime: Boolean = true): TestLink {
+        val link = TestLink(central.getPeripheral(scale.address), hasCurrentTime)
         val model = link.handler.supportFor(scale)
         assertThat(model?.displayName).isEqualTo("RENPHO ES-WBE28 (QN-Scale)")
         link.handler.select(model!!)
@@ -84,19 +96,26 @@ class RenphoHandlerTest {
         return link
     }
 
-    private class TestLink(private val peripheral: BluetoothPeripheral) :
+    private class TestLink(
+        private val peripheral: BluetoothPeripheral,
+        private val hasCurrentTime: Boolean,
+    ) :
         ScaleDeviceHandler.Transport, ScaleDeviceHandler.Callbacks,
         ScaleDeviceHandler.DataProvider, ScaleDeviceHandler.DriverSettings {
         val handler = RenphoHandler()
         val saved = mutableListOf<ScaleMeasurement>()
         val subscriptions = mutableListOf<Pair<UUID, UUID>>()
+        val writes = mutableListOf<Pair<UUID, ByteArray>>()
         private val user = ScaleUser(bodyHeight = 173f)
         override fun getPeripheral() = peripheral
         override fun setNotifyOn(service: UUID, characteristic: UUID) { subscriptions += service to characteristic }
-        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) = Unit
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) {
+            writes += characteristic to payload
+        }
         override fun read(service: UUID, characteristic: UUID) = Unit
         override fun disconnect() = Unit
-        override fun hasCharacteristic(service: UUID, characteristic: UUID) = true
+        override fun hasCharacteristic(service: UUID, characteristic: UUID) =
+            hasCurrentTime || characteristic != uuid16(0x2A2B)
         override fun onPublish(measurement: ScaleMeasurement) { saved += measurement.snapshot() }
         override fun onError(resId: Int, t: Throwable?, vararg args: Any) { throw AssertionError(t) }
         override fun resolveString(resId: Int, vararg args: Any) = resId.toString()
