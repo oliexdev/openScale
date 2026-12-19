@@ -421,7 +421,7 @@ class BleConnector(
         scaleId: String?,
     ) {
         val currentAppUserId = getCurrentUserId()
-        if (currentAppUserId == 0) {
+        if (currentAppUserId == null || currentAppUserId == 0) {
             LogManager.e(TAG, "($deviceName): No App User ID to save measurement.")
             _snackbarEvents.tryEmit(
                 SnackbarEvent(
@@ -436,10 +436,14 @@ class BleConnector(
         // Perform DB work on IO dispatcher.
         scope.launch(Dispatchers.IO) {
             val newDbMeasurement = Measurement(
-                userId = currentAppUserId ?: 0,
+                userId = currentAppUserId,
                 timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis(),
                 source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )
+
+            // The model's declared range also applies when the handler wrote through a key without it.
+            measurementData.removeOutOfRange { key -> measurementFacade.validRangeFor(key, newDbMeasurement.source) }
+                .forEach { (key, value) -> LogManager.w(TAG, "($deviceName): Dropping implausible ${key.identity} = $value.") }
 
             // Load all measurement types once: predefined ones are resolved from this
             // snapshot, device-contributed ones are created on first use.

@@ -171,14 +171,21 @@ class BroadcastScaleAdapter(
             delay(tuning.maxScanMs.milliseconds)
             if (!isScanning) return@launch
             LogManager.w(TAG, "Broadcast scan timed out for $address")
-            // This job is the timeout itself: cancelling it here would end the retry below.
-            stopScanInternal(cancelTimeout = false)
+            // stopScanInternal() must not cancel this job, or the retries below never run
+            scanTimeoutJob = null
+            stopScanInternal()
 
             attempt++
             if (attempt <= tuning.common.maxRetries) {
                 delay(tuning.common.retryBackoffMs.milliseconds)
                 startScanAttempt(address)
             } else {
+                _events.tryEmit(
+                    BluetoothEvent.ConnectionFailed(
+                        address,
+                        context.getString(R.string.bt_error_no_device_found)
+                    )
+                )
                 cleanup()
                 // keep attached? we detach to be consistent with failure
                 runCatching { handler.handleDisconnected() }
@@ -188,8 +195,8 @@ class BroadcastScaleAdapter(
         }
     }
 
-    private fun stopScanInternal(cancelTimeout: Boolean = true) {
-        if (cancelTimeout) { scanTimeoutJob?.cancel(); scanTimeoutJob = null }
+    private fun stopScanInternal() {
+        scanTimeoutJob?.cancel(); scanTimeoutJob = null
         runCatching { if (::central.isInitialized) central.stopScan() }
         isScanning = false
         lastDisconnectAtMs = now()

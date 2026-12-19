@@ -275,11 +275,19 @@ object LocaleUtils {
      * date is not in the current one, where leaving it off would be ambiguous.
      */
     @JvmStatic
-    fun formatCompactDate(date: LocalDate): String {
-        val locale = effectiveLocale()
-        val skeleton = if (date.year == LocalDate.now().year) "dMMM" else "dMMMy"
-        val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-        return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+    fun formatCompactDate(date: LocalDate): String =
+        date.format(dateFormatter(if (date.year == LocalDate.now().year) "dMMM" else "dMMMy"))
+
+    /** A formatter for a date skeleton such as "dMMM", in the app locale's field order. */
+    @JvmStatic
+    fun dateFormatter(skeleton: String): DateTimeFormatter {
+        // LocalDate is Gregorian; a locale calendar such as "zh-CN-u-ca-chinese" yields pattern
+        // fields DateTimeFormatter rejects.
+        val locale = Locale.Builder()
+            .setLocale(effectiveLocale())
+            .setUnicodeLocaleKeyword("ca", "gregory")
+            .build()
+        return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
     }
 
     /** A bare localized day count, e.g. "45 days". */

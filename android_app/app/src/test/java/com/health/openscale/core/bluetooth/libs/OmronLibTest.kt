@@ -34,6 +34,45 @@ import com.health.openscale.core.bluetooth.ScaleCatalog.hex
  */
 class OmronBodyCompositionLibTest {
 
+    // --- HN-300T2: plain record layout and session token -----------------------------------
+
+    @Test
+    fun `decodes an HN-300T2 record`() {
+        // 0x03E0 from a weigh-in capture: weight 06 40 (1600 x 50 g), 2026-11-04 03:17:34.
+        val record = OmronBodyCompositionLib.decodeRecord(
+            hex("06 40 1a 0b 04 03 11 22 00 00 00 00 00 00 00 00"),
+            OmronBodyCompositionLib.PROFILE_HN_300T2
+        )!!
+        assertThat(record.weightKg).isWithin(1e-4f).of(80.0f)
+        val calendar = Calendar.getInstance().apply { time = record.timestamp }
+        assertThat(calendar.get(Calendar.YEAR)).isEqualTo(2026)
+        assertThat(calendar.get(Calendar.MONTH)).isEqualTo(Calendar.NOVEMBER)
+        assertThat(calendar.get(Calendar.DAY_OF_MONTH)).isEqualTo(4)
+        assertThat(calendar.get(Calendar.HOUR_OF_DAY)).isEqualTo(3)
+        assertThat(calendar.get(Calendar.MINUTE)).isEqualTo(17)
+        assertThat(calendar.get(Calendar.SECOND)).isEqualTo(34)
+        assertThat(record.bodyFatPercent).isNull()
+    }
+
+    @Test
+    fun `rejects erased and impossible HN-300T2 records`() {
+        val profile = OmronBodyCompositionLib.PROFILE_HN_300T2
+        assertThat(OmronBodyCompositionLib.decodeRecord(ByteArray(16) { 0xFF.toByte() }, profile)).isNull()
+        assertThat(OmronBodyCompositionLib.decodeRecord(hex("06 40 1a 0d 04 03 11 22 00 00 00 00 00 00 00 00"), profile)).isNull()
+        assertThat(OmronBodyCompositionLib.decodeRecord(hex("00 00 1a 0b 04 03 11 22 00 00 00 00 00 00 00 00"), profile)).isNull()
+    }
+
+    @Test
+    fun `HN-300T2 session token frame and echo`() {
+        val token = hex("da c7 4a 42")
+        val frame = OmronWlpFrame.sessionToken(token)
+        assertThat(frame.size).isEqualTo(20)
+        assertThat(frame.copyOfRange(0, 5)).isEqualTo(hex("11 da c7 4a 42"))
+        assertThat(OmronWlpFrame.sessionEchoMatches(hex("91 00 da c7 4a 42 00 00"), token)).isTrue()
+        assertThat(OmronWlpFrame.sessionEchoMatches(hex("91 00 5d 22 47 21 00 00"), token)).isFalse()
+        assertThat(OmronWlpFrame.sessionEchoMatches(hex("91 00"), token)).isFalse()
+    }
+
 
     /** 48-byte HBF-702T record; visceral fat is stored in half levels (raw 16 → level 8.0). */
     private val record702t = hex(

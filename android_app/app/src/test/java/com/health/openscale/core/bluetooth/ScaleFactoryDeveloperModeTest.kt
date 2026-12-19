@@ -67,7 +67,7 @@ class ScaleFactoryDeveloperModeTest {
         val repo = RoomTestSupport.repositoryFor(RoomTestSupport.inMemory(app))
         val facades = RoomTestSupport.facadesFor(app, repo, settings)
 
-        return ScaleFactory(app, settings, facades.measurementFacade, facades.userFacade) to settings
+        return ScaleFactory(app, settings, facades.measurementFacade, facades.userFacade, ScaleRegistry()) to settings
     }
 
     private fun ScaleFactory.adapterFor(name: String): String? =

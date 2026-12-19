@@ -27,6 +27,7 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.core.model.MeasurementInsight
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.service.MeasurementEnricher
@@ -87,6 +88,8 @@ class MeasurementFacade @Inject constructor(
 
     fun getMeasurementsForUser(userId: Int): Flow<List<MeasurementWithValues>> =
         query.getMeasurementsForUser(userId)
+
+    fun recentTags(userId: Int): Flow<List<Pair<String, Int>>> = query.recentTags(userId)
 
     suspend fun recalculateDerivedValuesForMeasurement(measurementId: Int) =
         crud.recalculateDerivedValuesForMeasurement(measurementId)
@@ -358,11 +361,23 @@ class MeasurementFacade @Inject constructor(
         type: MeasurementType,
         value: Float,
         userEvaluationContext: UserEvaluationContext,
-        measuredAtMillis: Long,
-    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measuredAtMillis)
+        measurement: MeasurementWithValues,
+        weightKg: Float? = weightKgOf(measurement),
+    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement, weightKg)
 
-    fun plausiblePercentRangeFor(key: MeasurementType.Key<*>?) =
-        evaluationUseCases.plausiblePercentRangeFor(key)
+    fun weightKgOf(measurement: MeasurementWithValues) = MeasurementEvaluationUseCases.weightKgOf(measurement)
+
+    fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
+        evaluationUseCases.plausibleRangeFor(type, measurement)
+
+    fun plausibleRangeFor(type: MeasurementType, source: MeasurementSource?, weightKg: Float?) =
+        evaluationUseCases.plausibleRangeFor(type, source, weightKg)
+
+    fun isPlausible(type: MeasurementType, value: Float, source: MeasurementSource?, weightKg: Float?) =
+        evaluationUseCases.isPlausible(type, value, source, weightKg)
+
+    fun validRangeFor(key: MeasurementType.Key<*>, source: MeasurementSource?) =
+        evaluationUseCases.validRangeFor(key, source)
 
     // -------------------------------------------------------------------------
     // Selection helper

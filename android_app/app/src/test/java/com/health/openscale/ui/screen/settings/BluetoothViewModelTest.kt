@@ -161,4 +161,14 @@ class BluetoothViewModelTest {
         assertThat(received.map { it.messageResId })
             .contains(R.string.bluetooth_must_be_enabled_for_scan)
     }
+
+    @Test
+    fun onCleared_stopsScanAndDisconnectsWithoutClosingSingletonFacade() {
+        val onCleared = vm.javaClass.getDeclaredMethod("onCleared").apply { isAccessible = true }
+        onCleared.invoke(vm)
+
+        assertThat(fake.stopScanCalled).isTrue()
+        assertThat(fake.disconnectCalled).isTrue()
+        assertThat(fake.closeCalled).isFalse()
+    }
 }

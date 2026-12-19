@@ -21,6 +21,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.model.MeasurementWithValues
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
@@ -91,5 +92,43 @@ class MeasurementQueryUseCases @Inject constructor(
         }
 
         return best?.let { it.index to it.value }
+    }
+
+    /**
+     * The `#tags` used in the user's comments with their use count, most frequent first (ties: most
+     * recently used), case-insensitively distinct in the spelling used most recently.
+     */
+    fun recentTags(userId: Int, limit: Int = 50): Flow<List<Pair<String, Int>>> =
+        getMeasurementsForUser(userId).map { measurements ->
+            measurements
+                .flatMap { mwv ->
+                    tagsIn(mwv.values.firstOrNull { it.type.key == MeasurementType.COMMENT }?.value?.textValue)
+                }
+                .withIndex()
+                .groupBy { it.value.lowercase() }
+                .values
+                .sortedWith(compareByDescending<List<IndexedValue<String>>> { it.size }.thenBy { it.first().index })
+                .take(limit)
+                .map { it.first().value to it.size }
+        }
+
+    companion object {
+        /** A `#` not preceded by a letter or digit, followed by letters, digits, `_` or `-`. */
+        val TAG_REGEX = Regex("""(?<![\p{L}\p{N}_])#[\p{L}\p{N}_-]+""")
+
+        fun tagsIn(text: String?): List<String> =
+            text?.let { TAG_REGEX.findAll(it).map { m -> m.value }.toList() }.orEmpty()
+
+        /** [text] with [tag] appended, or with every occurrence of it removed if already present. */
+        fun toggleTag(text: String, tag: String): String {
+            val present = tagsIn(text).any { it.equals(tag, ignoreCase = true) }
+            return if (present) {
+                TAG_REGEX.replace(text) { if (it.value.equals(tag, ignoreCase = true)) "" else it.value }
+                    .replace(Regex("""\s{2,}"""), " ")
+                    .trim()
+            } else {
+                listOf(text.trimEnd(), tag).filter { it.isNotEmpty() }.joinToString(" ")
+            }
+        }
     }
 }

@@ -1,0 +1,7 @@
+* New scale support: Eufy T9140, Wyze Scale X, Salente SlimFit, SWAN, Dr. Trust SSW526, Sacoma Ultra, Meditive UIP-50, BENBO AM-D6 and more.
+* Normal ranges based on cited studies, refined per scale.
+* Each measurement shows where it came from; carried-over values are marked.
+* Selectable BMR formula.
+* Chart: double-tap shows aggregated entries with drill-down.
+* Fixes for Soehnle, Senssun, Mi Scale, Eufy C20 and Renpho.
+* Dutch and Hungarian translations.

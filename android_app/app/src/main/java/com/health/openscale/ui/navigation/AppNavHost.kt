@@ -65,6 +65,7 @@ import com.health.openscale.ui.screen.settings.ChartSettingsScreen
 import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
 import com.health.openscale.ui.screen.settings.GeneralSettingsScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
+import com.health.openscale.ui.screen.settings.MeasurementTypeEvaluationScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeSettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsViewModel
@@ -275,6 +276,20 @@ fun AppNavHost(
                     typeId = typeId,
                     sharedViewModel = sharedViewModel,
                     settingsViewModel = settingsViewModel
+                )
+            }
+            composable(
+                route = "${Routes.MEASUREMENT_TYPE_EVALUATION}?id={id}&unit={unit}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("unit") { type = NavType.StringType; defaultValue = "" },
+                )
+            ) { backStackEntry ->
+                MeasurementTypeEvaluationScreen(
+                    navController = navController,
+                    typeId = backStackEntry.arguments?.getInt("id") ?: -1,
+                    unitName = backStackEntry.arguments?.getString("unit").orEmpty(),
+                    sharedViewModel = sharedViewModel,
                 )
             }
             composable(Routes.BLUETOOTH_DETAIL) {

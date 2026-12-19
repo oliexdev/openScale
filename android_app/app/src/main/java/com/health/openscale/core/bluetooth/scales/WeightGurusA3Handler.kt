@@ -58,21 +58,31 @@ import com.health.openscale.core.data.Percent
  * 0x51 to that slot corrects it.
  *
  * Protocol reference: `docs/misc/weight_gurus_a3_protocol.md`.
+ *
+ * Terraillon Smart Connect (ref. 14754, vendor app MyHealth) runs the same protocol with these
+ * differences: service 0x7892; the challenge password is a stored 0xA0 one, else the scale's MAC
+ * address, low four bytes reversed; the session is 0xA1 -> 0x20, 0x02, then 0x22 on the 0xC0
+ * echo, with no pairing flow and no profile; bone mass arrives in kg.
  */
 class WeightGurusA3Handler : ScaleDeviceHandler() {
 
-    override val models = listOf(WEIGHT_GURUS_0376)
+    override val models = listOf(WEIGHT_GURUS_0376, TERRAILLON_SMART_CONNECT)
 
-    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
+    override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? = when {
         // The scale renames itself between sessions: "10376B" while it is waiting to be
         // paired, "00376B<serial>" once it is. Both carry the Transtek model code 0376B.
-        if (!NAME_PATTERN.matches(device.name)) return null
-        return WEIGHT_GURUS_0376
+        NAME_PATTERN.matches(device.name) -> WEIGHT_GURUS_0376
+        TERRAILLON_NAME_PATTERN.matches(device.name) -> TERRAILLON_SMART_CONNECT
+        else -> null
     }
+
+    private val isTerraillon: Boolean
+        get() = model == TERRAILLON_SMART_CONNECT
 
     // --- UUIDs ----------------------------------------------------------------
 
-    private val SVC: UUID = UUID.fromString("0d005750-c36b-11e3-9c1a-0800200c9a66")
+    private val SVC: UUID
+        get() = if (isTerraillon) SVC_TERRAILLON else SVC_WEIGHT_GURUS
     private val CHR_WEIGHT = uuid16(0x8A24) // device → host, weight
     private val CHR_APPEND = uuid16(0x8A22) // device → host, body composition
     private val CHR_DNLD   = uuid16(0x8A81) // host → device, commands
@@ -106,6 +116,9 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
     private val TS_OFFSET = 1262304000L
 
     // --- Session state --------------------------------------------------------
+
+    private val passwordKey: String
+        get() = if (isTerraillon) KEY_PASSWORD_TERRAILLON else KEY_PASSWORD
 
     private var password: ByteArray? = null
 
@@ -143,9 +156,9 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
         setNotifyOn(SVC, CHR_APPEND)
 
         // Some firmware in this family will not finalise pairing until these have been read.
-        DIS_CHARS.forEach { readFrom(DIS, it) }
+        if (!isTerraillon) DIS_CHARS.forEach { readFrom(DIS, it) }
 
-        password = settingsGetString(KEY_PASSWORD)?.let(::hexToBytes)
+        password = settingsGetString(passwordKey)?.let(::hexToBytes)
         pendingWeight = null
         pendingTimestamp = null
         publishedAtMs.clear()
@@ -198,7 +211,11 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
         }
         val pw = data.copyOfRange(1, 5)
         password = pw
-        settingsPutString(KEY_PASSWORD, bytesToHex(pw))
+        settingsPutString(passwordKey, bytesToHex(pw))
+        if (isTerraillon) {
+            logI("Scale handed out a password; stored for later sessions")
+            return
+        }
         userInfo(R.string.bluetooth_scale_trisa_success_pairing)
 
         // Claiming an account ID is what completes pairing on the scale's side.
@@ -228,7 +245,7 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
             logW("Random frame too short: ${data.size}b")
             return
         }
-        val pw = password ?: run {
+        val pw = password ?: (if (isTerraillon) passwordFromMac(address) else null) ?: run {
             userWarn(R.string.bluetooth_scale_trisa_message_not_paired_instruction)
             requestDisconnect()
             return
@@ -237,6 +254,18 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
 
         // Answered in every session, pairing included; the scale waits for it before committing.
         writeCommand(CMD_VERIFICATION, xor(pw, random))
+
+        if (isTerraillon) {
+            writeCommand(CMD_TIME, ConverterUtils.toInt32Le(javaTimeToDevice(System.currentTimeMillis()).toLong()))
+            // The stored readings only flow after 0x22, which follows the profile echo; send it
+            // anyway should the echo never come.
+            scope.launch {
+                delay(PROFILE_ECHO_FALLBACK_MS)
+                if (!setupFinished) logW("No profile echo; finishing setup anyway")
+                finishSetup()
+            }
+            return
+        }
 
         // During pairing both are issued from the slot handler instead. Resending the profile
         // here carries a changed height or age to the scale without re-pairing.
@@ -344,7 +373,8 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
     private fun onProfileEcho() {
         logD("Profile echo - the scale accepted the user profile")
         // Only the pairing flow ends with 0x22; sending it mid-session would cut the sync short.
-        if (pairing) finishSetup()
+        // The Terraillon waits for it after the echo in every session.
+        if (pairing || isTerraillon) finishSetup()
     }
 
     /** Tells the scale the host is done configuring it; sent once per session. */
@@ -482,8 +512,12 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
         }
         if (flags and 0x40 != 0) {
             if (off + 2 > data.size) return
-            // The scale sends bone as a percentage, but openScale stores it as a mass in kg.
-            measurement[MeasurementType.BONE] = Kg(bonePercentToKg(sfloatFrom16(data, off), (measurement[MeasurementType.WEIGHT]?.value ?: 0f)))
+            // The Weight Gurus sends bone as a percentage, but openScale stores it as a mass in kg.
+            val bone = sfloatFrom16(data, off)
+            measurement[MeasurementType.BONE] = Kg(
+                if (isTerraillon) bone
+                else bonePercentToKg(bone, measurement[MeasurementType.WEIGHT]?.value ?: 0f)
+            )
             off += 2
         }
 
@@ -596,8 +630,31 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
             linkMode = LinkMode.CONNECT_GATT
         )
 
+        private val TERRAILLON_SMART_CONNECT = DeviceSupport(
+            id = "terraillon.smart_connect",
+            displayName = "Terraillon Smart Connect",
+            capabilities = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ
+            ),
+            implemented = setOf(
+                DeviceCapability.BODY_COMPOSITION,
+                DeviceCapability.TIME_SYNC,
+                DeviceCapability.HISTORY_READ
+            ),
+            linkMode = LinkMode.CONNECT_GATT
+        )
+
+        private val SVC_WEIGHT_GURUS: UUID = UUID.fromString("0d005750-c36b-11e3-9c1a-0800200c9a66")
+        private val SVC_TERRAILLON: UUID = UUID.fromString("00007892-0000-1000-8000-00805f9b34fb")
+
         private val NAME_PATTERN = Regex("^[01]0376B.*")
+
+        /** "0" + Transtek model code "1376" + serial; the first digit is the pairing flag. */
+        private val TERRAILLON_NAME_PATTERN = Regex("^[01]1376\\d+$")
         private const val KEY_PASSWORD = "weightgurus/password"
+        private const val KEY_PASSWORD_TERRAILLON = "terraillon/password"
         private const val KEY_SLOT = "weightgurus/slot"
 
         /** The scale reports eight user slots, numbered from one. */
@@ -624,6 +681,16 @@ class WeightGurusA3Handler : ScaleDeviceHandler() {
          * this backstop only fires if it never does, so it is deliberately generous.
          */
         private const val PAIRING_COMMIT_FALLBACK_MS = 15_000L
+
+        /** How long the Terraillon gets to echo its profile before 0x22 is sent regardless. */
+        private const val PROFILE_ECHO_FALLBACK_MS = 1_500L
+
+        /** "AA:BB:CC:DD:EE:FF" -> ff ee dd cc, the Terraillon's challenge password. */
+        fun passwordFromMac(address: String): ByteArray? {
+            val parts = address.split(":")
+            if (parts.size != 6) return null
+            return runCatching { ByteArray(4) { parts[5 - it].toInt(16).toByte() } }.getOrNull()
+        }
 
         /** The 18-byte, space-padded ASCII name that follows the slot number in an 0x83 frame. */
         fun decodeSlotName(frame: ByteArray): String {
