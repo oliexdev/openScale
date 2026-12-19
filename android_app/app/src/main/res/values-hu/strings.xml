@@ -1004,4 +1004,13 @@
     <string name="report_share_action">Megosztás</string>
     <string name="report_save">Mentés</string>
     <string name="report_error">Nem sikerült létrehozni a jelentést.</string>
+    <string name="tuya_ble_config_description">Ennek a Tuya alapú mérlegnek szüksége van a device_id, az uuid és a local_key értékekre (a Tuya felhőből). Az értékek az egyes illesztőprogramok alkalmazásbeállításaiban kerülnek tárolásra.</string>
+    <string name="tuya_ble_device_id_label">Device ID</string>
+    <string name="tuya_ble_uuid_label">UUID</string>
+    <string name="tuya_ble_local_key_label">Local Key</string>
+    <string name="tuya_ble_sec_key_label">Security Key (opcionális)</string>
+    <string name="tuya_ble_field_too_short">Legalább %1$d karakter</string>
+    <string name="tuya_ble_config_missing">A Device ID, az UUID és a Local Key nincs beállítva. Nyissa meg a mérleg illesztőprogramjának beállításait, és először adja meg a Tuya hozzáférési adatokat.</string>
+    <string name="tuya_ble_config_invalid">Érvénytelen Tuya hitelesítő adatok: %1$s</string>
+    <string name="tuya_ble_handshake_failed">A kapcsolatfelvétel a mérleggel sikertelen volt: %1$s</string>
 </resources>
