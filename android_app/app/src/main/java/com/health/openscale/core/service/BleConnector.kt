@@ -421,7 +421,7 @@ class BleConnector(
         scaleId: String?,
     ) {
         val currentAppUserId = getCurrentUserId()
-        if (currentAppUserId == 0) {
+        if (currentAppUserId == null || currentAppUserId == 0) {
             LogManager.e(TAG, "($deviceName): No App User ID to save measurement.")
             _snackbarEvents.tryEmit(
                 SnackbarEvent(
@@ -436,7 +436,7 @@ class BleConnector(
         // Perform DB work on IO dispatcher.
         scope.launch(Dispatchers.IO) {
             val newDbMeasurement = Measurement(
-                userId = currentAppUserId ?: 0,
+                userId = currentAppUserId,
                 timestamp = measurementData.dateTime?.time ?: System.currentTimeMillis(),
                 source = scaleId?.let(MeasurementSource::Ble) ?: MeasurementSource.Unknown,
             )

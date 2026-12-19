@@ -132,14 +132,14 @@ class YunmaiHandler : ScaleDeviceHandler() {
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
         if (characteristic != CHR_MEAS) return
 
-        // Yunmai marks final frame with data[3] == 0x02
-        if (data[3] != ResponseType.MEASURED.toByte()) {
-            // live/unstable updates – ignore for now
+        if (data.size < 18) {
+            // logD("Unexpected short frame: ${data.size} bytes")
             return
         }
 
-        if (data.size < 18) {
-            // logD("Unexpected short frame: ${data.size} bytes")
+        // Yunmai marks final frame with data[3] == 0x02
+        if (data[3] != ResponseType.MEASURED.toByte()) {
+            // live/unstable updates – ignore for now
             return
         }
 
@@ -259,7 +259,7 @@ class YunmaiHandler : ScaleDeviceHandler() {
                 return m
             }
 
-            val fatPct: Float = if (protocolVer >= 0x1E) {
+            val fatPct: Float = if (protocolVer >= 0x1E && frame.size >= 19) {
                 // Embedded fat percentage (BE u16)/100
                 ConverterUtils.fromUnsignedInt16Be(frame, 17) / 100.0f
             } else {
