@@ -387,6 +387,13 @@ object ScaleCatalog {
             name = "OMIYA-C39-HW",
             manufacturerData = listOf(0x4AC0 to hex("02BC 1194 0000 21 C0FFEE123456")),
         ) claimedBy OkOkHandler::class.java,
+        // "tzc" scales (Leaone TZC4/QJ-J family, #1616): the same 13-byte C0 frame with the
+        // advertiser's own MAC in bytes 7..12, so the embedded-MAC check claims them. The state
+        // byte (kg/10, kg/100 or lb) falls in OkOkHandler's attrib space and decodes the same way.
+        advertisement(
+            name = "tzc",
+            manufacturerData = listOf(0x0FC0 to hex("02BC 1388 0002 21 C0FFEE123456")),
+        ) claimedBy OkOkHandler::class.java,
         // Chipsea-BLE: connectable GATT scale (service 0xFFF0), claimed by its exact name —
         // not by the service, which is Chipsea's generic UART service.
         device("Chipsea-BLE", uuid16(0xFFF0)) claimedBy ChipseaBleHandler::class.java,
