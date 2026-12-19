@@ -267,6 +267,7 @@ object ScaleCatalog {
         device("eufy T9146") claimedBy OneByoneHandler::class.java,
         device("eufy T9147") claimedBy OneByoneHandler::class.java,
         device("eufy T9120") claimedBy OneByoneHandler::class.java,
+        device("DZC-D18E3") claimedBy OneByoneHandler::class.java,
         device("1byone scale") claimedBy OneByoneNewHandler::class.java,
         device("XMTZC14HM") claimedBy MiScaleS400Handler::class.java,
         device("MIJIA SCALE S800") claimedBy XiaomiS800Handler::class.java,

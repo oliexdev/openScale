@@ -84,9 +84,13 @@ class OneByoneHandler : ScaleDeviceHandler() {
     private val isOneByoneClassic: Boolean
         get() = model == ONEBYONE_CLASSIC
 
+    /** True while connected to the iHome Smart Scale -- see [isIHomeDzcName] for its rules. */
+    private val isIHomeDzc: Boolean
+        get() = model == IHOME_DZC
+
     // --- Capability declaration -----------------------------------------------
 
-    override val models = listOf(EUFY_C1, EUFY_P1, EUFY_A1, ONEBYONE_CLASSIC)
+    override val models = listOf(EUFY_C1, EUFY_P1, EUFY_A1, ONEBYONE_CLASSIC, IHOME_DZC)
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.lowercase()
@@ -96,6 +100,7 @@ class OneByoneHandler : ScaleDeviceHandler() {
             "t9147" in name -> EUFY_P1
             "t9120" in name -> EUFY_A1
             isOneByoneClassicName(name) -> ONEBYONE_CLASSIC
+            isIHomeDzcName(name) -> IHOME_DZC
             else -> null
         }
     }
@@ -112,7 +117,7 @@ class OneByoneHandler : ScaleDeviceHandler() {
         promptedForMeasurement = false
         publishedLive = false
 
-        logD("Connected to ${if (isOneByoneClassic) MODEL_1BYONE_DISPLAY else "an Eufy model"}")
+        logD("Connected to ${model.displayName}")
 
         // 1) Subscribe to notifications on 0xFFF4
         setNotifyOn(SVC_FFF0, CHR_FFF4)
@@ -269,6 +274,15 @@ class OneByoneHandler : ScaleDeviceHandler() {
             }
             // Impedance 0 means the bioimpedance run failed (socks, shoes, poor foot contact).
             // The weight is still good, so publish it and skip only the body composition.
+        } else if (isIHomeDzc) {
+            // iHome DZC: byte 9 is 0x01 while settling and 0xA0 once locked -- both captured on
+            // the physical scale. Like the 1byone, a settled frame may carry zero impedance
+            // (socks weigh-ins, captured via a history read), so weight-only frames are kept and
+            // only the body composition is skipped.
+            if (!isHistoric && !isIHomeFinalReading(bytes)) {
+                logD("Ignoring in-progress frame (status=0x%02X, %.2f kg)".format(status, weightKg))
+                return
+            }
         } else {
             // Pre-existing Eufy behaviour, unchanged: b9 == 1 is the sole "not settled" marker,
             // and a frame without impedance is discarded rather than saved as a bare weight.
@@ -410,6 +424,12 @@ class OneByoneHandler : ScaleDeviceHandler() {
         /** Display name for that model. */
         const val MODEL_1BYONE_DISPLAY = "1byone (classic)"
 
+        /** Advertised-name prefix of the iHome Smart Scale, lowercased. */
+        private const val MODEL_IHOME_DZC_PREFIX = "dzc-"
+
+        /** Display name for that model. */
+        const val MODEL_IHOME_DZC_DISPLAY = "iHome Smart Scale"
+
         private val CAPS = setOf(
             DeviceCapability.BODY_COMPOSITION,
             DeviceCapability.TIME_SYNC,
@@ -445,6 +465,13 @@ class OneByoneHandler : ScaleDeviceHandler() {
             implemented  = CAPS,
             linkMode = LinkMode.CONNECT_GATT
         )
+        private val IHOME_DZC = DeviceSupport(
+            id = "ihome.dzc",
+            displayName = MODEL_IHOME_DZC_DISPLAY,
+            capabilities = CAPS,
+            implemented  = CAPS,
+            linkMode = LinkMode.CONNECT_GATT
+        )
 
         /**
          * True when [name] is the 1byone "Health Scale" rather than one of the Eufy models.
@@ -452,6 +479,30 @@ class OneByoneHandler : ScaleDeviceHandler() {
          */
         fun isOneByoneClassicName(name: String): Boolean =
             MODEL_1BYONE_NAME in name.lowercase()
+
+        /**
+         * True when [name] is an iHome Smart Scale (the Wi-Fi + BLE model sold as "Smart Wi-Fi
+         * Scale", retail model 521ISWWM1BL). It advertises as `DZC-` plus what appears to be a
+         * per-device suffix (captured: "DZC-D18E3"), so only the prefix is matched.
+         *
+         * The scale speaks this handler's 0xFFF0 protocol with its own status semantics, all
+         * captured on the physical scale: byte 9 is 0x01 while a weigh-in is in progress and
+         * [IHOME_SETTLED_STATUS] (0xA0) once locked. A barefoot weigh-in delivers the settled
+         * frame live with the impedance in bytes 1..2 (duplicated in bytes 5..6); a socks
+         * weigh-in settles with zero impedance and is recorded to the scale's history, which the
+         * F2 read delivers with valid timestamps. Weight-only frames are therefore kept, like on
+         * the 1byone -- see the model branch in [parseMeasurementFrame].
+         */
+        fun isIHomeDzcName(name: String): Boolean =
+            name.lowercase().startsWith(MODEL_IHOME_DZC_PREFIX)
+
+        /** Settled lock-status value of the iHome Smart Scale (captured; 0x01 = in progress). */
+        const val IHOME_SETTLED_STATUS = 0xA0
+
+        /** True when byte 9 marks the reading as settled, iHome DZC semantics. */
+        fun isIHomeFinalReading(bytes: ByteArray): Boolean =
+            bytes.size >= LIVE_FRAME_LEN &&
+                (bytes[9].toInt() and 0xFF) == IHOME_SETTLED_STATUS
 
         fun xorChecksum(b: ByteArray, len: Int): Byte {
             var x = 0
