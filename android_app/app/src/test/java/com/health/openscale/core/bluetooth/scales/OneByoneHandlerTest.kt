@@ -163,6 +163,84 @@ class OneByoneHandlerTest {
         assertThat(impedanceOhm(barefootCoalesced)).isWithin(1e-3f).of(351.0f)
     }
 
+    /**
+     * Vectors captured verbatim from an iHome Smart Scale (Wi-Fi + BLE model, advertised name
+     * "DZC-D18E3") over a BlueZ GATT session speaking this handler's command sequence. The scale
+     * uses the Eufy status semantics, not the 1byone whitelist: byte 9 is 0x01 while the weigh-in
+     * is in progress and 0xA0 on the settled frame, which carries the impedance in bytes 1..2
+     * (duplicated in bytes 5..6).
+     */
+    private val ihomeRamp    = hex("CF 00 00 73 0A 00 00 00 00 01 B7")
+    private val ihomeHeld    = hex("CF 00 00 A0 19 00 00 00 00 01 77")
+    private val ihomeSettled = hex("CF 87 13 A0 19 87 13 00 00 A0 D6")
+
+    @Test
+    fun `iHome DZC frames carry valid checksums and decode with the family layout`() {
+        for (frame in listOf(ihomeRamp, ihomeHeld, ihomeSettled)) {
+            assertThat(OneByoneHandler.isLiveFrame(frame)).isTrue()
+            assertThat(OneByoneHandler.hasHistoryTimestamp(frame)).isFalse()
+        }
+        assertThat(weightKg(ihomeRamp)).isWithin(1e-3f).of(26.75f)
+        assertThat(weightKg(ihomeHeld)).isWithin(1e-3f).of(65.60f)
+        assertThat(weightKg(ihomeSettled)).isWithin(1e-3f).of(65.60f)
+
+        assertThat(impedanceOhm(ihomeRamp)).isEqualTo(0f)
+        assertThat(impedanceOhm(ihomeHeld)).isEqualTo(0f)
+        assertThat(impedanceOhm(ihomeSettled)).isWithin(1e-3f).of(499.9f)
+    }
+
+    /**
+     * The iHome settled status (0xA0) is outside the 1byone whitelist and would be discarded by
+     * it, so the model carries its own settled rule. If the 1byone whitelist ever claimed these
+     * frames, every iHome weigh-in would be recorded mid-ramp or dropped.
+     */
+    @Test
+    fun `iHome DZC frames are settled by their own status rule not the 1byone whitelist`() {
+        assertThat(OneByoneHandler.isFinalReading(ihomeSettled)).isFalse()
+
+        assertThat(OneByoneHandler.isIHomeFinalReading(ihomeSettled)).isTrue()
+        assertThat(OneByoneHandler.isIHomeFinalReading(ihomeRamp)).isFalse()
+        assertThat(OneByoneHandler.isIHomeFinalReading(ihomeHeld)).isFalse()
+        assertThat(OneByoneHandler.isIHomeFinalReading(ByteArray(4))).isFalse()
+    }
+
+    /**
+     * An iHome history entry, captured via the F2 read: a socks weigh-in the scale recorded while
+     * disconnected. It settled (status 0xA0) with **zero impedance**, which is why the iHome
+     * model must keep weight-only frames: requiring impedance would silently drop every socks
+     * weigh-in, live and historic. Byte 10 doubles as a valid live checksum here, so this vector
+     * also exercises the checksum-collision path of history detection (byte 11 is the year's
+     * high byte, not another 0xCF).
+     */
+    private val ihomeSocksHistory = hex("CF 00 00 F0 19 00 00 00 00 A0 86 07 EA 0C 13 0A 25 1D")
+
+    @Test
+    fun `iHome DZC socks history entries settle with zero impedance and a valid timestamp`() {
+        assertThat(OneByoneHandler.hasHistoryTimestamp(ihomeSocksHistory)).isTrue()
+        assertThat(OneByoneHandler.isIHomeFinalReading(ihomeSocksHistory)).isTrue()
+
+        assertThat(weightKg(ihomeSocksHistory)).isWithin(1e-3f).of(66.40f)
+        assertThat(impedanceOhm(ihomeSocksHistory)).isEqualTo(0f)
+
+        // Timestamp bytes 11..17: uint16 BE year, then month/day/time -- 2026-12-19 10:37:29.
+        val year = ((ihomeSocksHistory[11].toInt() and 0xFF) shl 8) or
+            (ihomeSocksHistory[12].toInt() and 0xFF)
+        assertThat(year).isEqualTo(2026)
+        assertThat(ihomeSocksHistory[13].toInt()).isEqualTo(12)
+        assertThat(ihomeSocksHistory[14].toInt()).isEqualTo(19)
+    }
+
+    @Test
+    fun `only DZC-prefixed names are claimed as the iHome model`() {
+        for (name in listOf("DZC-D18E3", "dzc-d18e3", "DZC-00000")) {
+            assertThat(OneByoneHandler.isIHomeDzcName(name)).isTrue()
+            assertThat(OneByoneHandler.isOneByoneClassicName(name)).isFalse()
+        }
+        for (name in listOf("Health Scale", "eufy T9146", "eufy T9147", "eufy T9120", "", "ADZC-1")) {
+            assertThat(OneByoneHandler.isIHomeDzcName(name)).isFalse()
+        }
+    }
+
     @Test
     fun `rejects truncated and corrupted frames`() {
         assertThat(OneByoneHandler.isLiveFrame(hex("CF 50 0F B0 27"))).isFalse()

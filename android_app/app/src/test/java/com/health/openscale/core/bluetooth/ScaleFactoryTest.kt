@@ -543,6 +543,7 @@ class ScaleFactoryTest {
             "ihealth.hs2s",
             "ihealth.hs2s_pro",
             "ihealth.hs3",
+            "ihome.dzc",
             "inlife.fatscale",
             "keep.s3",
             "lescale.f4p",
