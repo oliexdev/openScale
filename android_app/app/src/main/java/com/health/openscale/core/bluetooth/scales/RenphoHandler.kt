@@ -158,6 +158,9 @@ class RenphoHandler : ScaleDeviceHandler() {
         weightPublished = false
 
         if (isQnScale) {
+            if (hasCharacteristic(SERV_CUR_TIME, CHAR_CUR_TIME)) {
+                writeTo(SERV_CUR_TIME, CHAR_CUR_TIME, buildCurrentTimePayload())
+            }
             setNotifyOn(SERV_USER_DATA, CHAR_CUSTOM1_NOTIFY)
             writeTo(SERV_USER_DATA, CHAR_CUSTOM1, MAGIC_UCP)
         } else {
