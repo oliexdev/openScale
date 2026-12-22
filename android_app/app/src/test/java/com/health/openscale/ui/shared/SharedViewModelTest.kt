@@ -21,6 +21,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,6 +77,7 @@ class SharedViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var repo: DatabaseRepository
     private lateinit var vm: SharedViewModel
+    private lateinit var scope: CoroutineScope
 
     private fun user(name: String) = User(
         name = name, birthDate = 0L, gender = GenderType.MALE, heightCm = 175f,
@@ -85,7 +88,7 @@ class SharedViewModelTest {
     fun setUp() {
         db = RoomTestSupport.inMemory(app)
         repo = RoomTestSupport.repositoryFor(db)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val settings = RoomTestSupport.settingsFacadeFor(
             scope, File(app.cacheDir, "shared-${System.nanoTime()}.preferences_pb")
         )
@@ -99,6 +102,9 @@ class SharedViewModelTest {
 
     @After
     fun tearDown() {
+        // Leaked coroutines would touch Dispatchers.Main while the next test's rule swaps it.
+        vm.viewModelScope.cancel()
+        scope.cancel()
         db.close()
     }
 
