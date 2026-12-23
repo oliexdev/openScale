@@ -113,11 +113,11 @@ class MeasurementCrudUseCasesTest {
     private suspend fun valuesOf(id: Int, typeId: Int) =
         repo.getValuesForMeasurement(id).first().filter { it.typeId == typeId }
 
-    /** Saves [weightKg] as a new measurement, then corrects it to [correctedKg] like the edit dialog does. */
-    private suspend fun saveThenCorrectWeight(weightKg: Float, correctedKg: Float): Int {
+    /** Saves [weightKg] and [others], then corrects the weight to [correctedKg] like the edit dialog does. */
+    private suspend fun saveThenCorrectWeight(weightKg: Float, correctedKg: Float, vararg others: MeasurementValue): Int {
         val id = crud.saveMeasurement(
             Measurement(userId = userId, timestamp = 1_700_000_000_000L),
-            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = weightKg)),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = weightKg), *others),
         ).getOrThrow()
         val weightRow = repo.getValuesForMeasurement(id).first().single { it.typeId == weightId }
         crud.saveMeasurement(
@@ -181,6 +181,18 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
+    fun saveMeasurement_update_bmrUsesLeanBodyMass_evenIfDisabled() = runBlocking {
+        settings.setSelectedBmrFormula(BmrFormulaOption.KATCH_MCARDLE)
+        val bmrId = typeId(MeasurementType.BMR)
+        val lbm = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.LBM }
+        repo.updateMeasurementType(lbm.copy(isEnabled = false))
+
+        val id = saveThenCorrectWeight(80f, 90f, MeasurementValue(measurementId = 0, typeId = lbm.id, floatValue = 60f))
+
+        assertThat(valuesOf(id, bmrId).single().floatValue!!).isWithin(0.05f).of(370f + 21.6f * 60f)
+    }
+
+    @Test
     fun saveMeasurement_update_appliesValueDiff() = runBlocking {
         // initial: WEIGHT + WAIST
         val id = crud.saveMeasurement(
@@ -205,6 +217,16 @@ class MeasurementCrudUseCasesTest {
         assertThat(after.none { it.typeId == waistId }).isTrue()                       // deleted
         assertThat(after.first { it.typeId == weightId }.floatValue).isWithin(1e-3f).of(72f) // updated
         assertThat(after.any { it.typeId == neckId && it.floatValue == 38f }).isTrue()  // inserted
+    }
+
+    @Test
+    fun saveMeasurement_update_keepsTheValueOfADisabledType() = runBlocking {
+        val impedanceId = typeId(MeasurementType.IMPEDANCE) // disabled by default, so not in the edit dialog
+        val impedance = MeasurementValue(measurementId = 0, typeId = impedanceId, floatValue = 512f)
+
+        val id = saveThenCorrectWeight(80f, 90f, impedance)
+
+        assertThat(valuesOf(id, impedanceId).singleOrNull()?.floatValue).isEqualTo(512f)
     }
 
     @Test
@@ -366,6 +388,22 @@ class MeasurementCrudUseCasesTest {
         ).getOrThrow()
 
         assertThat(photoExists(photo)).isFalse()
+    }
+
+    @Test
+    fun saveMeasurement_update_keepsThePhotoOfADisabledType() = runBlocking {
+        val photoType = insertPhotoType()
+        val photo = createPhoto()
+        val id = saveWithPhoto(photoType.id, photo)
+        repo.updateMeasurementType(photoType.copy(isEnabled = false))
+
+        crud.saveMeasurement(
+            Measurement(id = id, userId = userId, timestamp = 5_000L),
+            listOf(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f)),
+        ).getOrThrow()
+
+        assertThat(valuesOf(id, photoType.id).singleOrNull()?.textValue).isEqualTo(photo)
+        assertThat(photoExists(photo)).isTrue()
     }
 
     @Test

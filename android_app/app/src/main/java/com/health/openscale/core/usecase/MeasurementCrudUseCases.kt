@@ -58,7 +58,7 @@ class MeasurementCrudUseCases @Inject constructor(
      * Rules:
      * - If `measurement.id == 0`: insert measurement, then insert all values for the new id.
      * - If `measurement.id != 0`: update measurement, then
-     *   - delete values that no longer exist in [values],
+     *   - delete values that no longer exist in [values], unless their type is disabled,
      *   - update values that exist (by id),
      *   - insert values that are new (id == 0).
      *
@@ -71,7 +71,13 @@ class MeasurementCrudUseCases @Inject constructor(
         values: List<MeasurementValue>
     ): Result<Int> = runCatching {
         val correctedValues = transformation.applyAmputationCorrection(measurement, values)
-        val finalValues : List<MeasurementValue> = transformation.applySelectedFormulasForMeasurement(measurement, correctedValues)
+        // The edit form does not show disabled types (e.g. the raw impedance), so their stored
+        // values are missing from the list but were not removed. Keep them, also as formula input.
+        val hiddenValues = databaseRepository.getMeasurementWithValuesById(measurement.id).first()
+            ?.values.orEmpty()
+            .filter { !it.type.isEnabled && !it.type.isDerived && values.none { v -> v.typeId == it.type.id } }
+            .map { it.value }
+        val finalValues : List<MeasurementValue> = transformation.applySelectedFormulasForMeasurement(measurement, correctedValues + hiddenValues)
 
         if (measurement.id == 0) {
             // Insert path
