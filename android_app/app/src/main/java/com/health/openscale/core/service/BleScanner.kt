@@ -256,9 +256,12 @@ class BluetoothScannerManager(
     @SuppressLint("MissingPermission") // Permissions are expected to be checked by the calling ViewModel.
     private fun addPairedServerScales() {
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter
-        runCatching { adapter?.bondedDevices.orEmpty() }.getOrDefault(emptySet()).forEach { bonded ->
+        val paired = runCatching { adapter?.bondedDevices.orEmpty() }
+            .onFailure { LogManager.w(TAG, "Android refused the list of paired devices: ${it.message}", it) }
+            .getOrDefault(emptySet())
+        paired.forEach { bonded ->
             val device = ScannedDeviceInfo(
-                name = bonded.name ?: return@forEach,
+                name = bonded.name ?: bonded.alias ?: return@forEach,
                 address = bonded.address,
                 rssi = 0,
                 serviceUuids = emptyList(),
@@ -270,6 +273,7 @@ class BluetoothScannerManager(
             device.scaleId = model.id
             deviceMap[device.address] = device
         }
+        LogManager.i(TAG, "${paired.size} paired devices, ${deviceMap.size} of them scales that connect by themselves")
         if (deviceMap.isNotEmpty()) emitDevices()
     }
 

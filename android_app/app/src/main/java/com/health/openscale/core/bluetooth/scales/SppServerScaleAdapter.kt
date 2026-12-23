@@ -18,11 +18,18 @@
 package com.health.openscale.core.bluetooth.scales
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.content.getSystemService
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
@@ -39,6 +46,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -61,6 +69,11 @@ class SppServerScaleAdapter(
     private companion object {
         const val SERVICE_NAME = "openScale"
         const val IDLE_TIMEOUT_MS = 15_000L
+        const val BOND_SETTLE_MS = 10_000L
+        const val BOND_POLL_MS = 250L
+        const val HEARTBEAT_MS = 30_000L
+
+        fun hex(bytes: ByteArray, n: Int = bytes.size) = bytes.take(n).joinToString(" ") { "%02x".format(it) }
     }
 
     private val writeMutex = Mutex()
@@ -80,16 +93,30 @@ class SppServerScaleAdapter(
         releaseSockets()
         sessionJob = scope.launch(Dispatchers.IO) {
             var reason = "session finished"
+            val watcher = watchDevice(address)
+            var heartbeat: Job? = null
             try {
+                describe(adapter, address, "Starting")
+                pairIfNeeded(adapter, address)
+                if (!isActive) return@launch
                 @SuppressLint("MissingPermission")
                 val listening = adapter.listenUsingInsecureRfcommWithServiceRecord(SERVICE_NAME, uuid)
                 server = listening
                 if (!isActive) return@launch
                 LogManager.i(TAG, "Waiting for the scale to connect")
+                LogManager.d(TAG, "Offering service $uuid as \"$SERVICE_NAME\"")
                 _isConnecting.value = false
                 _events.tryEmit(BluetoothEvent.Listening(address))
+                val since = SystemClock.elapsedRealtime()
+                heartbeat = scope.launch {
+                    while (isActive) {
+                        delay(HEARTBEAT_MS.milliseconds)
+                        describe(adapter, address, "Still waiting after ${(SystemClock.elapsedRealtime() - since) / 1000} s")
+                    }
+                }
 
                 val link = acceptFrom(listening, address)
+                heartbeat.cancel()
                 socket = link
                 // One scale, one session: stop offering the service while it is connected.
                 runCatching { listening.close() }
@@ -100,6 +127,8 @@ class SppServerScaleAdapter(
                 reason = t.message ?: reason
                 LogManager.d(TAG, "Session ended: $reason")
             } finally {
+                heartbeat?.cancel()
+                watcher?.let { runCatching { context.unregisterReceiver(it) } }
                 releaseSockets()
                 runCatching { handler.handleDisconnected() }
                 runCatching { handler.detach() }
@@ -110,10 +139,85 @@ class SppServerScaleAdapter(
         }
     }
 
+    /** One debug line with everything Android knows about the scale's pairing. */
+    @SuppressLint("MissingPermission")
+    private fun describe(adapter: BluetoothAdapter, address: String, what: String) = runCatching {
+        val device = adapter.getRemoteDevice(address)
+        LogManager.d(
+            TAG,
+            "$what: bluetooth=${adapter.isEnabled} state=${adapter.state} bond=${device.bondState} " +
+                "type=${device.type} class=${device.bluetoothClass} name=${device.name} " +
+                "uuids=${device.uuids?.joinToString()} bondedTotal=${adapter.bondedDevices.size}"
+        )
+    }.onFailure { LogManager.w(TAG, "$what: cannot read the device state: ${it.message}") }
+
+    /** Logs what Android reports about the scale (pairing steps, link up and down) during a session. */
+    private fun watchDevice(address: String): BroadcastReceiver? {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                if (device != null && !device.address.equals(address, ignoreCase = true)) return
+                val extras = intent.extras?.let { e ->
+                    e.keySet().filter { it != BluetoothDevice.EXTRA_DEVICE }.joinToString { k ->
+                        @Suppress("DEPRECATION") val v = e.get(k)
+                        "${k.substringAfterLast('.')}=${if (v is Array<*>) v.joinToString() else v}"
+                    }
+                }
+                LogManager.d(TAG, "Android: ${intent.action?.substringAfterLast('.')} $extras")
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothDevice.ACTION_UUID)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        return runCatching {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            receiver
+        }.onFailure { LogManager.w(TAG, "Cannot watch the scale's Bluetooth state: ${it.message}") }.getOrNull()
+    }
+
+    /**
+     * Pairs the scale over Bluetooth Classic if it is not paired yet. A dual-mode scale may get paired
+     * over LE from Android's settings, which fails or is useless here; a secure RFCOMM connection
+     * always pairs over Classic. Failing is not fatal: waiting goes on, and the user is told.
+     */
+    @SuppressLint("MissingPermission")
+    private suspend fun pairIfNeeded(adapter: BluetoothAdapter, address: String) {
+        val uuid = handler.classicPairingUuid ?: return
+        val device = adapter.getRemoteDevice(address)
+        if (device.bondState == BluetoothDevice.BOND_BONDED) return
+        LogManager.i(TAG, "Scale is not paired, pairing over Bluetooth Classic")
+        runCatching { adapter.cancelDiscovery() }
+        val link = device.createRfcommSocketToServiceRecord(uuid)
+        socket = link
+        val started = SystemClock.elapsedRealtime()
+        runCatching { link.connect() }
+            .onSuccess { LogManager.d(TAG, "Pairing connection opened after ${SystemClock.elapsedRealtime() - started} ms") }
+            .onFailure { LogManager.w(TAG, "Pairing connection ended after ${SystemClock.elapsedRealtime() - started} ms: $it") }
+        // The bond can complete slightly after the connection attempt returns.
+        withTimeoutOrNull(BOND_SETTLE_MS.milliseconds) {
+            while (device.bondState == BluetoothDevice.BOND_BONDING) delay(BOND_POLL_MS.milliseconds)
+        }
+        runCatching { link.close() }
+        socket = null
+        describe(adapter, address, "After pairing")
+        if (device.bondState == BluetoothDevice.BOND_BONDED) {
+            LogManager.i(TAG, "Scale paired")
+        } else {
+            LogManager.w(TAG, "Scale is still not paired (state ${device.bondState})")
+            _events.tryEmit(BluetoothEvent.DeviceMessage(context.getString(R.string.bt_scale_not_paired), address))
+        }
+    }
+
     /** Blocks until the scale at [address] connects; anything else is turned away. */
     private fun acceptFrom(listening: BluetoothServerSocket, address: String): BluetoothSocket {
         while (true) {
             val candidate = listening.accept()
+            LogManager.d(TAG, "Incoming connection from ${candidate.remoteDevice.address}")
             if (candidate.remoteDevice.address.equals(address, ignoreCase = true)) return candidate
             LogManager.w(TAG, "Rejected a connection from another device")
             runCatching { candidate.close() }
@@ -146,6 +250,7 @@ class SppServerScaleAdapter(
             while (true) {
                 val n = link.inputStream.read(buffer)
                 if (n < 0) break
+                LogManager.d(TAG, "RX $n bytes: ${hex(buffer, n)}")
                 lastRxMs = SystemClock.elapsedRealtime()
                 handler.handleNotification(ScaleDeviceHandler.CLASSIC_DATA_UUID, buffer.copyOf(n))
             }
@@ -175,6 +280,7 @@ class SppServerScaleAdapter(
             val link = socket ?: return
             scope.launch(Dispatchers.IO) {
                 writeMutex.withLock {
+                    LogManager.d(TAG, "TX ${payload.size} bytes: ${hex(payload)}")
                     runCatching {
                         link.outputStream.write(payload)
                         link.outputStream.flush()

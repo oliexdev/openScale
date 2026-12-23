@@ -91,6 +91,17 @@ android {
         }
     }
 
+    // Personal build of this fork. The key lives outside the repository.
+    val withingsSigning = rootProject.file("../../openScale_withings.keystore").takeIf { it.isFile }?.let { propertiesFile ->
+        val properties = Properties().apply { FileInputStream(propertiesFile).use { load(it) } }
+        signingConfigs.create("withings") {
+            storeFile = file(properties.getProperty("releaseKeyStore"))
+            keyAlias = properties.getProperty("releaseKeyAlias")
+            keyPassword = properties.getProperty("releaseKeyPassword")
+            storePassword = properties.getProperty("releaseStorePassword")
+        }
+    }
+
     buildTypes {
         configureEach {
             buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
@@ -122,6 +133,14 @@ android {
             manifestPlaceholders["appName"] = "openScale beta"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_beta"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_beta_round"
+        }
+
+        create("withings") {
+            initWith(getByName("release"))
+            signingConfig = withingsSigning
+            applicationIdSuffix = ".withings"
+            versionNameSuffix = "-withings"
+            manifestPlaceholders["appName"] = "openScale Withings"
         }
 
         create("oss") {

@@ -144,6 +144,12 @@ abstract class ScaleDeviceHandler {
     /** Service the scale looks for on the phone; required for [LinkMode.CLASSIC_SPP_SERVER]. */
     open val classicServiceUuid: UUID? = null
 
+    /**
+     * Service such a scale itself offers over Bluetooth Classic while it can be paired. Connecting to
+     * it is how openScale pairs a scale that Android's settings would try to pair over LE.
+     */
+    open val classicPairingUuid: UUID? = null
+
     /** The model this session talks to. */
     protected val model: DeviceSupport
         get() = _model ?: error("ScaleDeviceHandler.model accessed before select()")

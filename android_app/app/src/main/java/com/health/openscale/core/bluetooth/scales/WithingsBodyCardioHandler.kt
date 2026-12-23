@@ -83,6 +83,9 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler() {
 
     override val classicServiceUuid: UUID = UUID.fromString("00000001-e1ba-dfb7-c7f0-da2b149de289")
 
+    /** Offered while the display says "start app", after holding the button for about 3 seconds. */
+    override val classicPairingUuid: UUID = UUID.fromString("00000000-deca-fade-deca-deafdecacaff")
+
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
         SUPPORT.takeIf { device.name.trim().startsWith("Body Cardio", ignoreCase = true) }
 
@@ -143,6 +146,7 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler() {
     }
 
     private fun onFrame(command: Int, fields: List<Pair<Int, ByteArray>>) {
+        logD("Frame ${"%04x".format(command)} with fields ${fields.joinToString { "%04x(%d)".format(it.first, it.second.size) }}")
         when (command) {
             CMD_HELLO -> requestList(0)
             CMD_LIST -> {

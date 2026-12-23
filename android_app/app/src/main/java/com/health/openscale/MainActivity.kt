@@ -17,6 +17,12 @@
  */
 package com.health.openscale
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import com.health.openscale.core.service.BackgroundScaleListener
+import com.health.openscale.core.service.ScaleListenerService
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -53,9 +59,19 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settingsFacade: SettingsFacade
 
+    @Inject
+    lateinit var backgroundScaleListener: BackgroundScaleListener
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Android only lets a visible app start this service, so it is (re)started from here.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                backgroundScaleListener.wanted.collect { if (it) ScaleListenerService.start(this@MainActivity) }
+            }
+        }
 
         setContent {
             // The main UI of the app.
