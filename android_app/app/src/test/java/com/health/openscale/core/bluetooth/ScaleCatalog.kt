@@ -93,6 +93,7 @@ import com.health.openscale.core.bluetooth.scales.TaylorBIAHandler
 import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
+import com.health.openscale.core.bluetooth.scales.WithingsBodyCardioHandler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.libs.WyzeScaleXLib
 import com.health.openscale.core.bluetooth.scales.SalenteSlimFitHandler
@@ -312,6 +313,7 @@ object ScaleCatalog {
         device("BS44x", uuid16(0x78B2)) claimedBy MedisanaBs44xHandler::class.java,
         device("000fatscale01") claimedBy InlifeHandler::class.java,
         device("IHEALTH HS3") claimedBy IHealthHS3Handler::class.java,
+        device("Body Cardio F2") claimedBy WithingsBodyCardioHandler::class.java,
         device("WHSCL1") claimedBy IHealthHs2sHandler::class.java,
         device("WHSCL1", IHealthHs2sLib.Variant.WYZE_WHSCL1.service) claimedBy IHealthHs2sHandler::class.java,
         device("HS2S PRO", IHealthHs2sLib.Variant.HS2S_PRO.service) claimedBy IHealthHs2sHandler::class.java,
@@ -481,6 +483,7 @@ object ScaleCatalog {
         // SPP runs over RFCOMM on Bluetooth Classic (BR/EDR), not over BLE — the distinction
         // matters to users because those scales pair differently.
         LinkMode.CLASSIC_SPP -> "Classic SPP"
+        LinkMode.CLASSIC_SPP_SERVER -> "Classic SPP (scale connects)"
     }
 
     /** The capability columns, in the order they appear in the table. */

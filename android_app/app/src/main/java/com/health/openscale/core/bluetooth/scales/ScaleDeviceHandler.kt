@@ -91,7 +91,14 @@ enum class DeviceCapability(
  * Defines whether a device communicates via a GATT connection
  * or only via broadcast advertisements.
  */
-enum class LinkMode { CONNECT_GATT, BROADCAST_ONLY, CLASSIC_SPP }
+enum class LinkMode {
+    CONNECT_GATT,
+    BROADCAST_ONLY,
+    CLASSIC_SPP,
+
+    /** Bluetooth Classic, but the scale connects to the phone; see [SppServerScaleAdapter]. */
+    CLASSIC_SPP_SERVER,
+}
 
 /**
  * Signals how the handler consumed an advertisement.
@@ -133,6 +140,9 @@ abstract class ScaleDeviceHandler {
      * [advertisement].
      */
     abstract fun supportFor(device: ScannedDeviceInfo): DeviceSupport?
+
+    /** Service the scale looks for on the phone; required for [LinkMode.CLASSIC_SPP_SERVER]. */
+    open val classicServiceUuid: UUID? = null
 
     /** The model this session talks to. */
     protected val model: DeviceSupport

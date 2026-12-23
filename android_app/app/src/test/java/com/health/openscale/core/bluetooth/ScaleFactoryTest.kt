@@ -609,6 +609,7 @@ class ScaleFactoryTest {
             "urikar.aero_i",
             "vitafit.vt701",
             "weightgurus.smart_scale_0376",
+            "withings.body_cardio",
             "wyze.scale_x",
             "wyze.whscl1",
             "xiaomi.body_composition_scale_s800",

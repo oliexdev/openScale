@@ -91,6 +91,7 @@ import com.health.openscale.core.bluetooth.scales.SilvergearTuyaHandler
 import com.health.openscale.core.bluetooth.scales.SinocareHandler
 import com.health.openscale.core.bluetooth.scales.SoehnleHandler
 import com.health.openscale.core.bluetooth.scales.SppScaleAdapter
+import com.health.openscale.core.bluetooth.scales.SppServerScaleAdapter
 import com.health.openscale.core.bluetooth.scales.TaylorBIAHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
@@ -100,6 +101,7 @@ import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
+import com.health.openscale.core.bluetooth.scales.WithingsBodyCardioHandler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
@@ -231,6 +233,7 @@ class ScaleFactory @Inject constructor(
             ::BodyPod2Handler,
             ::WeightGurusA3Handler,
             ::SalenteSlimFitHandler,
+            ::WithingsBodyCardioHandler,
         )
 
         /** Exposed so the registry can be asserted in unit tests without the Hilt graph (`ScaleFactoryTest`). */
@@ -301,6 +304,15 @@ class ScaleFactory @Inject constructor(
                     userFacade,
                     handler,
                     effectiveTuning
+                )
+
+            LinkMode.CLASSIC_SPP_SERVER ->
+                SppServerScaleAdapter(
+                    applicationContext,
+                    settingsFacade,
+                    measurementFacade,
+                    userFacade,
+                    handler
                 )
         }
     }

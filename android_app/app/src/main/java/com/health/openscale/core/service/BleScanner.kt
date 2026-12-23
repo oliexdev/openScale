@@ -25,6 +25,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.SparseArray
 import com.health.openscale.core.bluetooth.ScaleFactory
+import com.health.openscale.core.bluetooth.scales.LinkMode
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
@@ -143,6 +144,7 @@ class BluetoothScannerManager(
         _scannedDevices.value = emptyList()
         _scanError.value = null // Clear previous errors.
         _isScanning.value = true
+        addPairedServerScales()
 
         try {
             centralManager.scanForPeripherals()
@@ -247,6 +249,41 @@ class BluetoothScannerManager(
         }
     }
 
+    /**
+     * Lists paired scales that connect to the phone by themselves. They do not advertise, so a scan
+     * can never find them.
+     */
+    @SuppressLint("MissingPermission") // Permissions are expected to be checked by the calling ViewModel.
+    private fun addPairedServerScales() {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter
+        runCatching { adapter?.bondedDevices.orEmpty() }.getOrDefault(emptySet()).forEach { bonded ->
+            val device = ScannedDeviceInfo(
+                name = bonded.name ?: return@forEach,
+                address = bonded.address,
+                rssi = 0,
+                serviceUuids = emptyList(),
+                manufacturerData = null,
+            )
+            val model = scaleFactory.identify(device) ?: return@forEach
+            if (model.linkMode != LinkMode.CLASSIC_SPP_SERVER) return@forEach
+            device.determinedHandlerDisplayName = model.displayName
+            device.scaleId = model.id
+            deviceMap[device.address] = device
+        }
+        if (deviceMap.isNotEmpty()) emitDevices()
+    }
+
+    private fun emitDevices() {
+        // Filter ensures only devices that are supported or have a meaningful name (not generic "Unknown Device") are emitted.
+        // Sorting provides a consistent and user-friendly order.
+        _scannedDevices.value = deviceMap.values
+            .filter { it.isSupported || (it.name.isNotEmpty() && it.name != "Unbekanntes Gerät" && it.name != "Unknown Device") }
+            .sortedWith(compareByDescending<ScannedDeviceInfo> { it.isSupported }
+                .thenByDescending { it.rssi }
+                .thenBy { it.name.ifEmpty { "zzzz" }.lowercase() }) // "zzzz" ensures unnamed devices sort last.
+            .toList()
+    }
+
     private val centralManagerCallback = object : BluetoothCentralManagerCallback() {
         @SuppressLint("MissingPermission") // Permissions are handled before scan initiation.
         override fun onDiscovered(peripheral: BluetoothPeripheral, scanResult: ScanResult) {
@@ -313,14 +350,7 @@ class BluetoothScannerManager(
             }
 
             if (listShouldBeUpdated) {
-                // Filter ensures only devices that are supported or have a meaningful name (not generic "Unknown Device") are emitted.
-                // Sorting provides a consistent and user-friendly order.
-                _scannedDevices.value = deviceMap.values
-                    .filter { it.isSupported || (it.name.isNotEmpty() && it.name != "Unbekanntes Gerät" && it.name != "Unknown Device") }
-                    .sortedWith(compareByDescending<ScannedDeviceInfo> { it.isSupported }
-                        .thenByDescending { it.rssi }
-                        .thenBy { it.name.ifEmpty { "zzzz" }.lowercase() }) // "zzzz" ensures unnamed devices sort last.
-                    .toList()
+                emitDevices()
             }
         }
 
