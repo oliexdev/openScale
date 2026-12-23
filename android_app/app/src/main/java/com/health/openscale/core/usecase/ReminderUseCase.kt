@@ -75,18 +75,12 @@ class ReminderUseCase @Inject constructor(
         val allMeasurements = measurementQuery.getMeasurementsForUser(currentUserId).first()
         if (allMeasurements.isEmpty()) return true
 
-        val today = System.currentTimeMillis()
-        val closestMatchResult = measurementQuery.findClosestMeasurement(today, allMeasurements)
-            ?: return true
+        val hasWeightToday = allMeasurements.any { mwv ->
+            DateUtils.isToday(mwv.measurement.timestamp) &&
+                mwv.values.any { it.type.key == MeasurementType.WEIGHT }
+        }
 
-        val measurementTimestamp = closestMatchResult.second.measurement.timestamp
-        val isSameDay = DateUtils.isToday(measurementTimestamp)
-
-        if (!isSameDay) return true
-
-        val hasWeightValue = closestMatchResult.second.values.any { it.type.key == MeasurementType.WEIGHT }
-
-        return !hasWeightValue
+        return !hasWeightToday
     }
 
     /** Recompute and (re)schedule the next reminder. Cancels if disabled or no days selected. */
@@ -144,8 +138,8 @@ class ReminderUseCase @Inject constructor(
 
             var candidate = from.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
 
-            // If today not allowed or time already passed, move forward day-by-day until allowed
-            if (candidate.isBefore(from) || candidate.dayOfWeek !in days) {
+            // If today not allowed or time already passed (or is right now), move forward day-by-day until allowed
+            if (!candidate.isAfter(from) || candidate.dayOfWeek !in days) {
                 repeat(7) {
                     candidate = candidate.plusDays(1)
                     if (candidate.dayOfWeek in days) return candidate
