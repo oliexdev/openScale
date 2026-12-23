@@ -73,7 +73,6 @@ class BluetoothViewModel @Inject constructor(
     val smartAssignmentTolerancePercent = settingsFacade.smartAssignmentTolerancePercent
     val smartAssignmentIgnoreOutsideTolerance = settingsFacade.smartAssignmentIgnoreOutsideTolerance
     val autoConnectOnStartup = settingsFacade.autoConnectOnStartup
-    val backgroundListeningEnabled = settingsFacade.backgroundListeningEnabled
     val developerModeEnabled = settingsFacade.developerModeEnabled
 
     fun setSmartAssignmentEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -90,10 +89,6 @@ class BluetoothViewModel @Inject constructor(
 
     fun setAutoConnectOnStartup(enabled: Boolean) = viewModelScope.launch {
         settingsFacade.setAutoConnectOnStartup(enabled)
-    }
-
-    fun setBackgroundListeningEnabled(enabled: Boolean) = viewModelScope.launch {
-        settingsFacade.setBackgroundListeningEnabled(enabled)
     }
 
     fun setDeveloperMode(enabled: Boolean) = viewModelScope.launch {

@@ -35,7 +35,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * Withings Body Cardio (WBS04), weight only.
  *
  * After a weigh-in the scale connects to its paired phone over Bluetooth Classic and looks for
- * [classicServiceUuid]. It cannot reach openScale while the Withings app offers the same service.
+ * [sppServerUuid]. It cannot reach openScale while the Withings app offers the same service.
  *
  * Protocol, worked out from an HCI capture (big-endian). The scale opens with a bare `01 00`, then:
  *
@@ -46,15 +46,14 @@ import kotlin.time.Duration.Companion.milliseconds
  * deliberately not sent: they stay available to the Withings app. The price is that the scale
  * repeats them in every session, hence [KEY_LAST_SEEN].
  */
-class WithingsBodyCardioHandler : ScaleDeviceHandler() {
+class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
     companion object {
-        private val CAPS = setOf(DeviceCapability.HISTORY_READ)
         private val SUPPORT = DeviceSupport(
             id = "withings.body_cardio",
             displayName = "Withings Body Cardio (WBS04)",
-            capabilities = CAPS,
-            implemented = CAPS,
-            linkMode = LinkMode.CLASSIC_SPP_SERVER,
+            capabilities = setOf(DeviceCapability.HISTORY_READ, DeviceCapability.BODY_COMPOSITION),
+            implemented = setOf(DeviceCapability.HISTORY_READ),
+            linkMode = LinkMode.CLASSIC_SPP,
         )
 
         private const val CMD_HELLO = 0x0101
@@ -81,10 +80,10 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler() {
 
     override val models = listOf(SUPPORT)
 
-    override val classicServiceUuid: UUID = UUID.fromString("00000001-e1ba-dfb7-c7f0-da2b149de289")
+    override val sppServerUuid: UUID = UUID.fromString("00000001-e1ba-dfb7-c7f0-da2b149de289")
 
     /** Offered while the display says "start app", after holding the button for about 3 seconds. */
-    override val classicPairingUuid: UUID = UUID.fromString("00000000-deca-fade-deca-deafdecacaff")
+    override val sppPairingUuid: UUID = UUID.fromString("00000000-deca-fade-deca-deafdecacaff")
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
         SUPPORT.takeIf { device.name.trim().startsWith("Body Cardio", ignoreCase = true) }

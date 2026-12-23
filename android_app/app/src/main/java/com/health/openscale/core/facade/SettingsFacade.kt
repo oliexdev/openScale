@@ -94,7 +94,6 @@ object SettingsPreferenceKeys {
     val SAVED_BLUETOOTH_TOLERANCE_PERCENT = intPreferencesKey("saved_bluetooth_tolerance_percent")
     val SAVED_BLUETOOTH_IGNORE_OUTSIDE_TOLERANCE = booleanPreferencesKey("saved_bluetooth_ignore_outside_tolerance")
     val SAVED_BLUETOOTH_AUTO_CONNECT = booleanPreferencesKey("saved_bluetooth_auto_connect")
-    val SAVED_BLUETOOTH_BACKGROUND_LISTENING = booleanPreferencesKey("saved_bluetooth_background_listening")
     val SAVED_BLUETOOTH_DEVELOPER_MODE = booleanPreferencesKey("saved_bluetooth_developer_mode")
 
     // Settings for chart
@@ -303,10 +302,6 @@ interface SettingsFacade {
 
     val autoConnectOnStartup: Flow<Boolean>
     suspend fun setAutoConnectOnStartup(enabled: Boolean)
-
-    /** Keep listening while the app is closed, for scales that connect to the phone. */
-    val backgroundListeningEnabled: Flow<Boolean>
-    suspend fun setBackgroundListeningEnabled(enabled: Boolean)
 
     /**
      * Developer mode for the saved scale: every connection is routed to the diagnostic handler,
@@ -611,7 +606,6 @@ class SettingsFacadeImpl @Inject constructor(
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT)
-            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_BACKGROUND_LISTENING)
             // Removing the scale always leaves developer mode behind as well.
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE)
         }
@@ -660,15 +654,6 @@ class SettingsFacadeImpl @Inject constructor(
 
     override suspend fun setAutoConnectOnStartup(enabled: Boolean) {
         saveSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT.name, enabled)
-    }
-
-    override val backgroundListeningEnabled: Flow<Boolean> = observeSetting(
-        SettingsPreferenceKeys.SAVED_BLUETOOTH_BACKGROUND_LISTENING.name,
-        false
-    )
-
-    override suspend fun setBackgroundListeningEnabled(enabled: Boolean) {
-        saveSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_BACKGROUND_LISTENING.name, enabled)
     }
 
     override val developerModeEnabled: Flow<Boolean> = observeSetting(

@@ -20,8 +20,6 @@ package com.health.openscale.core.worker
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.health.openscale.core.service.BackgroundScaleListener
-import com.health.openscale.core.service.ScaleListenerService
 import com.health.openscale.core.usecase.AutoBackupUseCases
 import com.health.openscale.core.usecase.ReminderUseCase
 import dagger.hilt.android.EntryPointAccessors
@@ -30,29 +28,13 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * BootReceiver – ensures reminders are rescheduled after a device reboot, and that background
- * listening for the scale resumes after a reboot or an app update.
+ * BootReceiver – ensures reminders are rescheduled after a device reboot.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            val pending = goAsync()
-            val listenerContext = context.applicationContext
-            CoroutineScope(Dispatchers.Default).launch {
-                try {
-                    val listener = EntryPointAccessors
-                        .fromApplication(listenerContext, BootReceiverEntryPoint::class.java)
-                        .backgroundScaleListener()
-                    if (listener.wanted.first()) ScaleListenerService.start(listenerContext)
-                } finally {
-                    pending.finish()
-                }
-            }
-        }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             val appContext = context.applicationContext
             val entryPoint = EntryPointAccessors.fromApplication(appContext, BootReceiverEntryPoint::class.java)
@@ -72,5 +54,4 @@ class BootReceiver : BroadcastReceiver() {
 interface BootReceiverEntryPoint {
     fun reminderUseCase(): ReminderUseCase
     fun autoBackupUseCases(): AutoBackupUseCases
-    fun backgroundScaleListener(): BackgroundScaleListener
 }

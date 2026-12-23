@@ -48,10 +48,9 @@ class WithingsBodyCardioHandlerTest {
     @Test
     fun `matches the name the paired scale has, and nothing similar`() {
         val handler = WithingsBodyCardioHandler()
-        assertThat(handler.supportFor(device("Body Cardio F2"))?.linkMode).isEqualTo(LinkMode.CLASSIC_SPP_SERVER)
+        assertThat(handler.supportFor(device("Body Cardio F2"))?.linkMode).isEqualTo(LinkMode.CLASSIC_SPP)
         assertThat(handler.supportFor(device("Body+"))).isNull()
         assertThat(handler.supportFor(device(""))).isNull()
-        assertThat(handler.classicServiceUuid).isNotNull()
     }
 
     @Test

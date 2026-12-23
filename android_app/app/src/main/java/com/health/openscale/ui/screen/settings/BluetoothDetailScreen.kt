@@ -17,10 +17,6 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +37,6 @@ import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
-import com.health.openscale.core.bluetooth.scales.LinkMode
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementTypeIcon
@@ -110,9 +104,6 @@ fun BluetoothDetailScreen(
     var tuningDropdownExpanded by remember { mutableStateOf(false) }
     val availableTuningProfiles = remember { TuningProfile.entries.toList() }
     var showToleranceDialog by remember { mutableStateOf(false) }
-    val backgroundListening by bluetoothViewModel.backgroundListeningEnabled.collectAsStateWithLifecycle(false)
-    // Listening works without it; the permission only makes the ongoing notification visible.
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val autoConnectOnStartup by bluetoothViewModel.autoConnectOnStartup.collectAsStateWithLifecycle(false)
 
     if (showToleranceDialog) {
@@ -213,24 +204,6 @@ fun BluetoothDetailScreen(
                 checked         = autoConnectOnStartup,
                 onCheckedChange = null,
             )
-        }
-        if (savedSupport?.linkMode == LinkMode.CLASSIC_SPP_SERVER) {
-            SettingsRow(
-                modifier    = Modifier.padding(horizontal = 16.dp),
-                label       = stringResource(R.string.background_listening_title),
-                icon        = Icons.Default.Sensors,
-                onClick     = {
-                    if (!backgroundListening && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    bluetoothViewModel.setBackgroundListeningEnabled(!backgroundListening)
-                }
-            ) {
-                Switch(
-                    checked         = backgroundListening,
-                    onCheckedChange = null,
-                )
-            }
         }
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {

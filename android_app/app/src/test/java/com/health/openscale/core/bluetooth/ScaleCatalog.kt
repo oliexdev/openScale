@@ -483,7 +483,6 @@ object ScaleCatalog {
         // SPP runs over RFCOMM on Bluetooth Classic (BR/EDR), not over BLE — the distinction
         // matters to users because those scales pair differently.
         LinkMode.CLASSIC_SPP -> "Classic SPP"
-        LinkMode.CLASSIC_SPP_SERVER -> "Classic SPP (scale connects)"
     }
 
     /** The capability columns, in the order they appear in the table. */
