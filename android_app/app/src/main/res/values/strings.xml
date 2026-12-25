@@ -1036,6 +1036,7 @@
     <string name="bt_error_generic">Error</string>
     <string name="bt_error_handler_connect_failed">Handler failed on connect: %1$s</string>
     <string name="bt_error_handler_parse_error">Handler parse error for %1$s: %2$s</string>
+    <string name="bt_scale_not_paired">The scale is not paired with this phone. Put it in pairing mode, tap the Bluetooth button again and accept Android\'s pairing request, which may only appear as a notification.</string>
     <string name="bt_error_no_bluetooth_adapter">No Bluetooth adapter detected on this device.</string>
     <string name="bt_error_no_device_found">Device not found. Make sure it is powered on and in range.</string>
     <string name="bt_info_using_existing_mapping_auto_consent">Using existing mapping for user %1$s to scale slot %2$s. Attempting auto-consent.</string>
