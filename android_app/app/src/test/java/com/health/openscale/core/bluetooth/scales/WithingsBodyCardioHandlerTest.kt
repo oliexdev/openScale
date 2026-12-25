@@ -91,9 +91,30 @@ class WithingsBodyCardioHandlerTest {
     }
 
     @Test
-    fun `values other than weight are ignored`() = runTest {
+    fun `body composition and the separate heart rate record join their weight`() = runTest {
         val s = session(this)
-        s.fullSession("0116000465000000" + "01170008" + "0000005a" + "000b" + "0000")
+        // Layout of a captured barefoot weigh-in, including the unknown value type 16.
+        s.fullSession(
+            record(1_700_000_000) + "012b000103" + value(1, 80_000, -3) + value(16, 418, 0) + value(8, 2_000, -2) +
+                value(77, 4_400, -2) + value(88, 300, -2) + value(76, 5_700, -2),
+            record(1_700_000_000) + value(11, 60, 0),
+        )
+        advanceUntilIdle()
+
+        val m = s.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isEqualTo(80f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isWithin(0.01f).of(25f)
+        assertThat(m[MeasurementType.WATER]!!.value).isWithin(0.01f).of(55f)
+        assertThat(m[WithingsBodyCardioHandler.TOTAL_MUSCLE]!!.value).isWithin(0.01f).of(71.25f)
+        assertThat(m[MeasurementType.BONE]!!.value).isWithin(0.01f).of(3f)
+        assertThat(m[MeasurementType.HEART_RATE]!!.value).isEqualTo(60)
+        assertThat(m.values).hasSize(6)
+    }
+
+    @Test
+    fun `values without a weight are ignored`() = runTest {
+        val s = session(this)
+        s.fullSession(record(1_700_000_000) + value(11, 90, 0))
         advanceUntilIdle()
 
         assertThat(s.published).isEmpty()
@@ -132,7 +153,12 @@ class WithingsBodyCardioHandlerTest {
     // --- helpers ----------------------------------------------------------------------------
 
     private fun reading(epochSeconds: Int, grams: Int) =
-        "01160017" + "00".repeat(19) + "%08x".format(epochSeconds) + "012b000100" + "01170008" + "%08x".format(grams) + "0001fffd"
+        record(epochSeconds) + "012b000100" + value(1, grams, -3)
+
+    private fun record(epochSeconds: Int) = "01160017" + "00".repeat(19) + "%08x".format(epochSeconds)
+
+    private fun value(type: Int, mantissa: Int, exponent: Int) =
+        "01170008%08x%04x%04x".format(mantissa, type, exponent and 0xFFFF)
 
     private fun frame(command: Int, body: String) =
         "0101%04x01%04x%04x".format(5 + body.length / 2, command, body.length / 2) + body

@@ -17,10 +17,14 @@
  */
 package com.health.openscale.core.bluetooth.scales
 
+import com.health.openscale.R
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.data.Bpm
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementTypeIcon
+import com.health.openscale.core.data.Percent
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,7 +36,7 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Withings Body Cardio (WBS04), weight only.
+ * Withings Body Cardio (WBS04).
  *
  * After a weigh-in the scale connects to its paired phone over Bluetooth Classic and looks for
  * [sppServerUuid]. It cannot reach openScale while the Withings app offers the same service.
@@ -45,15 +49,25 @@ import kotlin.time.Duration.Companion.milliseconds
  * Withings app also sends list mode 2 after reading. That probably erases the readings, so it is
  * deliberately not sent: they stay available to the Withings app. The price is that the scale
  * repeats them in every session, hence [KEY_LAST_SEEN].
+ *
+ * A reading is a record (`0116`, ending in its time) followed by its values (`0117`). The heart
+ * rate comes in a second record with the same time.
  */
 class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
     companion object {
+        /** Shared identity with QN/KeepS3/Picooc, so histories stay continuous. */
+        val TOTAL_MUSCLE = MeasurementType.devicePercent(
+            "total_muscle", R.string.measurement_type_total_muscle,
+            icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
+        )
+
         private val SUPPORT = DeviceSupport(
             id = "withings.body_cardio",
             displayName = "Withings Body Cardio (WBS04)",
             capabilities = setOf(DeviceCapability.HISTORY_READ, DeviceCapability.BODY_COMPOSITION),
-            implemented = setOf(DeviceCapability.HISTORY_READ),
+            implemented = setOf(DeviceCapability.HISTORY_READ, DeviceCapability.BODY_COMPOSITION),
             linkMode = LinkMode.CLASSIC_SPP,
+            measurementTypes = listOf(TOTAL_MUSCLE),
         )
 
         private const val CMD_HELLO = 0x0101
@@ -64,7 +78,14 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
         private const val FIELD_LIST_MODE = 0x0114
         private const val FIELD_RECORD = 0x0116
         private const val FIELD_VALUE = 0x0117
+
+        // Value types; all but the heart rate are masses in kg.
         private const val VALUE_WEIGHT = 1
+        private const val VALUE_FAT = 8
+        private const val VALUE_HEART_RATE = 11
+        private const val VALUE_MUSCLE = 76
+        private const val VALUE_WATER = 77
+        private const val VALUE_BONE = 88
 
         /** App type and version as the Withings app reports them; the values' meaning is a guess. */
         private val HELLO_BODY = byteArrayOf(
@@ -88,10 +109,9 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? =
         SUPPORT.takeIf { device.name.trim().startsWith("Body Cardio", ignoreCase = true) }
 
-    private class Reading(val epochSeconds: Long, val kg: Float)
-
     private val stream = ByteArrayOutputStream()
-    private val readings = mutableListOf<Reading>()
+    /** Values by type for each reading, keyed by its time in epoch seconds. */
+    private val readings = sortedMapOf<Long, MutableMap<Int, Float>>()
     private var recordTime = 0L
 
     override fun onConnected(user: ScaleUser) {
@@ -171,8 +191,9 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
                 val mantissa = buffer.int
                 val kind = buffer.short.toInt()
                 val exponent = buffer.short.toInt()
-                if (kind == VALUE_WEIGHT && exponent in -6..3) {
-                    readings += Reading(recordTime, BigDecimal.valueOf(mantissa.toLong()).scaleByPowerOfTen(exponent).toFloat())
+                if (exponent in -6..3) {
+                    readings.getOrPut(recordTime) { mutableMapOf() }[kind] =
+                        BigDecimal.valueOf(mantissa.toLong()).scaleByPowerOfTen(exponent).toFloat()
                 }
             }
         }
@@ -181,19 +202,31 @@ class WithingsBodyCardioHandler : ScaleDeviceHandler(), SppServerScale {
     private fun publishNewThenLeave() {
         val key = "$KEY_LAST_SEEN/$address"
         val lastSeen = settingsGetString(key)?.toLongOrNull() ?: 0L
-        val fresh = readings.filter { it.epochSeconds > lastSeen }.sortedBy { it.epochSeconds }
+        val fresh = readings.filterKeys { it > lastSeen }.mapNotNull { (time, values) -> measurementOf(time, values) }
         logI("${readings.size} stored readings, ${fresh.size} new")
         readings.clear()
         scope.launch {
-            for (reading in fresh) {
-                publish(ScaleMeasurement().apply {
-                    dateTime = Date(reading.epochSeconds * 1000)
-                    this[MeasurementType.WEIGHT] = Kg(reading.kg)
-                })
-                settingsPutString(key, reading.epochSeconds.toString())
+            for (measurement in fresh) {
+                publish(measurement)
+                settingsPutString(key, (measurement.dateTime!!.time / 1000).toString())
                 delay(PUBLISH_GAP_MS.milliseconds)
             }
             send(CMD_GOODBYE, ByteArray(0))
+        }
+    }
+
+    /** Null without a weight, which the other values are relative to. */
+    private fun measurementOf(epochSeconds: Long, values: Map<Int, Float>): ScaleMeasurement? {
+        val weight = values[VALUE_WEIGHT]?.takeIf { it > 0f } ?: return null
+        fun percent(type: Int) = values[type]?.let { Percent(it / weight * 100f) }
+        return ScaleMeasurement().apply {
+            dateTime = Date(epochSeconds * 1000)
+            this[MeasurementType.WEIGHT] = Kg(weight)
+            percent(VALUE_FAT)?.let { this[MeasurementType.BODY_FAT] = it }
+            percent(VALUE_WATER)?.let { this[MeasurementType.WATER] = it }
+            percent(VALUE_MUSCLE)?.let { this[TOTAL_MUSCLE] = it }
+            values[VALUE_BONE]?.let { this[MeasurementType.BONE] = Kg(it) }
+            values[VALUE_HEART_RATE]?.let { this[MeasurementType.HEART_RATE] = Bpm(it.toInt()) }
         }
     }
 
