@@ -394,7 +394,7 @@
     <string name="dialog_title_delete_goal">Radera mål för %1$s?</string>
     <string name="dialog_text_delete_goal">Detta kommer att ta bort målet. Din mätningshistorik kommer inte att påverkas.</string>
     <string name="dialog_title_delete_item">Ta bort mätning?</string>
-    <string name="dialog_message_delete_item">Är du säker på att du vill ta bort mätningen från %1$s (%2$s)? Denna åtgärd kan inte ångras.</string>
+    <string name="dialog_message_delete_item">Är du säker på att du vill ta bort mätningen från %1$s (%2$s)?</string>
     <string name="dialog_title_delete_selected_items">Radera objekt?</string>
     <string name="dialog_message_delete_selected_item">Är du säker på att du vill ta bort det markerade objektet? Denna åtgärd kan inte ångras.</string>
     <string name="dialog_message_delete_selected_items">Är du säker på att du vill ta bort de valda %1$d objekten? Denna åtgärd kan inte ångras.</string>
