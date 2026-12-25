@@ -143,6 +143,29 @@ class MeasurementCrudUseCasesTest {
         assertThat(valuesOf(id, bmrId).single().floatValue!!).isWithin(0.05f).of(1533.75f)
     }
 
+    /** Saves 70 kg for the test user (175 cm, 53 y) as [gender] and returns the non-Asian Gallagher body fat. */
+    private suspend fun gallagherBodyFat(gender: GenderType): Float {
+        settings.setSelectedBodyFatFormula(BodyFatFormulaOption.GALLAGHER_2000_NON_ASIAN)
+        repo.updateUser(repo.getUserById(userId).first()!!.copy(gender = gender))
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 1_700_000_000_000L),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 70f)),
+        ).getOrThrow()
+        return valuesOf(id, typeId(MeasurementType.BODY_FAT)).single().floatValue!!
+    }
+
+    @Test
+    fun saveMeasurement_gallagherNonAsian_appliesTheMaleTerms() = runBlocking {
+        // 64.5 - 848 / 22.86 + 0.079 * 53 - 16.4 + 0.05 * 53 + 39 / 22.86
+        assertThat(gallagherBodyFat(GenderType.MALE)).isWithin(0.05f).of(19.54f)
+    }
+
+    @Test
+    fun saveMeasurement_gallagherNonAsian_leavesThemOutForWomen() = runBlocking {
+        // 64.5 - 848 / 22.86 + 0.079 * 53
+        assertThat(gallagherBodyFat(GenderType.FEMALE)).isWithin(0.05f).of(31.58f)
+    }
+
     @Test
     fun saveMeasurement_update_formulaValueReplacesItsRowInsteadOfAddingOne() = runBlocking {
         settings.setSelectedBodyFatFormula(BodyFatFormulaOption.DEURENBERG_1991)
