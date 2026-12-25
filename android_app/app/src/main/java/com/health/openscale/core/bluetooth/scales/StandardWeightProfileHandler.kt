@@ -158,7 +158,9 @@ abstract class StandardWeightProfileHandler : ScaleDeviceHandler() {
 
         val w = (m[MeasurementType.WEIGHT]?.value ?: 0f).takeIf { it > 0f } ?: 1f
 
-        m[MeasurementType.WATER]?.let { waterMassKg -> m[MeasurementType.WATER] = Percent((waterMassKg.value / w) * 100f) }
+        (m.values.remove(MeasurementType.WATER) as? Kg)?.let { waterMass ->
+            m[MeasurementType.WATER] = Percent((waterMass.value / w) * 100f)
+        }
 
         logD("transformed values before publish: weight=${m[MeasurementType.WEIGHT]}kg, lbm=${m[MeasurementType.LBM]}kg, bone=${m[MeasurementType.BONE]}kg, " +
                     "fat=${m[MeasurementType.BODY_FAT]}%, muscle=${m[MeasurementType.MUSCLE]}%, water=${m[MeasurementType.WATER]}%")
@@ -407,7 +409,8 @@ abstract class StandardWeightProfileHandler : ScaleDeviceHandler() {
 
         if (waterMassPresent) {
             val bodyWaterMass = massKg(u16le(value, offset), isKg); offset += 2
-            m[MeasurementType.WATER] = Percent(bodyWaterMass)
+            // Stays a mass until transformBeforePublish(); set() would check it as a percentage.
+            if (bodyWaterMass > 0f) m.values[MeasurementType.WATER] = Kg(bodyWaterMass)
         }
 
         if (impedancePresent) {
