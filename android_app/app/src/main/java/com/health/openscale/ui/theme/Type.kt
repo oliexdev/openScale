@@ -18,5 +18,19 @@
 package com.health.openscale.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
 
-val AppTypography = Typography()
+/** Material's type scale with the emphasized weights of Material 3 Expressive on headlines and titles. */
+val AppTypography = Typography().run {
+    copy(
+        displayLarge   = displayLarge.copy(fontWeight = FontWeight.Bold),
+        displayMedium  = displayMedium.copy(fontWeight = FontWeight.Bold),
+        displaySmall   = displaySmall.copy(fontWeight = FontWeight.Bold),
+        headlineLarge  = headlineLarge.copy(fontWeight = FontWeight.Bold),
+        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmall  = headlineSmall.copy(fontWeight = FontWeight.Bold),
+        titleLarge     = titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMedium    = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall     = titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    )
+}

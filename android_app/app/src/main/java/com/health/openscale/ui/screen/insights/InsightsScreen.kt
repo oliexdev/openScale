@@ -25,6 +25,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
@@ -58,6 +60,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
@@ -70,7 +73,6 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +83,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -131,6 +134,7 @@ import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
 import com.health.openscale.ui.screen.components.rememberContextualSelectedTypeIds
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -244,18 +248,6 @@ fun InsightsScreen(
                     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
                 val sections: List<@Composable (Modifier) -> Unit> = listOf(
                     { cardModifier ->
-                        val analysis = insight.measurementAnalysis
-                        if (analysis != null && analysis.confidence != InsightConfidence.INSUFFICIENT) {
-                            MeasurementAnalysisCard(analysis, cardModifier)
-                        } else {
-                            InsightPlaceholderCard(
-                                title    = stringResource(R.string.insights_section_measurement_analysis, primaryType?.getDisplayName(context) ?: ""),
-                                message  = stringResource(R.string.insights_placeholder_measurement_analysis, MeasurementInsightsUseCase.MIN_TOTAL_MEASUREMENTS),
-                                modifier = cardModifier,
-                            )
-                        }
-                    },
-                    { cardModifier ->
                         val pattern = insight.bodyCompositionPattern
                         if (pattern != null && pattern.confidence != InsightConfidence.INSUFFICIENT) {
                             BodyCompositionPlaneCard(pattern, cardModifier)
@@ -275,6 +267,18 @@ fun InsightsScreen(
                             InsightPlaceholderCard(
                                 title    = stringResource(R.string.insights_section_weekday),
                                 message  = stringResource(R.string.insights_placeholder_weekday, WeekdayPattern.MIN_MEASUREMENTS_PER_DAY),
+                                modifier = cardModifier,
+                            )
+                        }
+                    },
+                    { cardModifier ->
+                        val analysis = insight.measurementAnalysis
+                        if (analysis != null && analysis.confidence != InsightConfidence.INSUFFICIENT) {
+                            MeasurementAnalysisCard(analysis, cardModifier)
+                        } else {
+                            InsightPlaceholderCard(
+                                title    = stringResource(R.string.insights_section_measurement_analysis, primaryType?.getDisplayName(context) ?: ""),
+                                message  = stringResource(R.string.insights_placeholder_measurement_analysis, MeasurementInsightsUseCase.MIN_TOTAL_MEASUREMENTS),
                                 modifier = cardModifier,
                             )
                         }
@@ -510,10 +514,9 @@ private fun AnalysisStatTile(
     Surface(
         modifier       = modifier.widthIn(min = 80.dp),
         shape          = MaterialTheme.shapes.small,
-        color          = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-        tonalElevation = 1.dp,
+        color          = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 text     = label,
                 style    = MaterialTheme.typography.labelSmall,
@@ -524,8 +527,7 @@ private fun AnalysisStatTile(
             Spacer(Modifier.height(2.dp))
             Text(
                 text       = value,
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style      = MaterialTheme.typography.titleMedium,
                 maxLines   = 1,
             )
             if (sub.isNotBlank()) {
@@ -790,6 +792,12 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
     val displayedPattern = selectedIndex?.let { history.getOrNull(it)?.pattern } ?: pattern.pattern
     val shownEntry       = selectedIndex?.let { history.getOrNull(it) }
 
+    // The quadrant the shown point lies in: less or more fat, more or less muscle.
+    val (shownX, shownY) = selectedIndex?.let { historyMappedPoints.getOrNull(it) } ?: currentPoint
+    val hasZone    = displayedPattern != CompositionPatternType.STABLE && displayedPattern != CompositionPatternType.UNDEFINED
+    fun isActiveZone(right: Boolean, bottom: Boolean) = hasZone && right == (shownX > 0.5f) && bottom == (shownY > 0.5f)
+    val pointColor = if (hasZone) colorScheme.onTertiary else colorScheme.tertiary
+
     val summaryText = when {
         shownEntry != null && shownEntry.pattern == CompositionPatternType.UNDEFINED ->
             stringResource(R.string.insights_pattern_summary_undefined_with_data, shownEntry.windowStartDate.format(shortFmt))
@@ -805,21 +813,46 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
         }
     }
 
-    InsightCard(title = stringResource(R.string.insights_section_body_pattern), confidence = pattern.confidence, modifier = modifier) {
-        Spacer(Modifier.height(12.dp))
+    InsightCard(
+        title          = stringResource(R.string.insights_section_body_pattern),
+        confidence     = pattern.confidence,
+        modifier       = modifier,
+        containerColor = colorScheme.tertiaryContainer,
+        contentColor   = colorScheme.onTertiaryContainer,
+    ) {
+        Text(
+            text  = stringResource(
+                when (displayedPattern) {
+                    CompositionPatternType.FAT_GAIN            -> R.string.insights_label_fat_gain
+                    CompositionPatternType.MUSCLE_AND_FAT_GAIN -> R.string.insights_label_bulking
+                    CompositionPatternType.MUSCLE_GAIN         -> R.string.insights_label_muscle_gain
+                    CompositionPatternType.WEIGHT_LOSS_MIXED   -> R.string.insights_label_mixed_loss
+                    CompositionPatternType.FAT_LOSS            -> R.string.insights_label_fat_loss
+                    CompositionPatternType.RECOMPOSITION       -> R.string.insights_label_recomposition
+                    CompositionPatternType.STABLE              -> R.string.insights_trend_stable
+                    CompositionPatternType.UNDEFINED           -> R.string.insights_label_undefined
+                }
+            ),
+            style = MaterialTheme.typography.headlineLarge,
+        )
+        Spacer(Modifier.height(4.dp))
+        InsightSummaryText(summaryText)
+        Spacer(Modifier.height(16.dp))
 
         Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width; val h = size.height
 
-                // Grid lines — center axes drawn thicker
-                for (i in 1..5) {
-                    val isAxis      = i == 3
-                    val alpha       = if (isAxis) 0.4f else 0.2f
-                    val strokeWidth = if (isAxis) 1.5f else 0.8f
-                    val color       = colorScheme.onSurface.copy(alpha = alpha)
-                    drawLine(color, Offset(w * i / 6f, 0f), Offset(w * i / 6f, h), strokeWidth)
-                    drawLine(color, Offset(0f, h * i / 6f), Offset(w, h * i / 6f), strokeWidth)
+                // The four zones, the one with the shown point filled
+                val gap  = 4.dp.toPx()
+                val zone = Size((w - gap) / 2, (h - gap) / 2)
+                for (right in listOf(false, true)) for (bottom in listOf(false, true)) {
+                    drawRoundRect(
+                        color        = colorScheme.tertiary.copy(alpha = if (isActiveZone(right, bottom)) 1f else 0.16f),
+                        topLeft      = Offset(if (right) zone.width + gap else 0f, if (bottom) zone.height + gap else 0f),
+                        size         = zone,
+                        cornerRadius = CornerRadius(24.dp.toPx()),
+                    )
                 }
 
                 // History points — glow if selected, dimmed otherwise
@@ -827,13 +860,13 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
                     val center   = Offset(hx * w, hy * h)
                     val isActive = selectedIndex == index
                     if (isActive) {
-                        drawCircle(colorScheme.primary.copy(alpha = 0.12f + 0.13f * (1f - pulseAnim.value)), 22f + pulseAnim.value * 12f, center)
-                        drawCircle(colorScheme.primary.copy(alpha = 0.28f), 18f, center)
-                        drawCircle(colorScheme.primary, 9f, center)
-                        drawCircle(colorScheme.surface.copy(alpha = 0.55f), 3.5f, center)
+                        drawCircle(pointColor.copy(alpha = 0.12f + 0.13f * (1f - pulseAnim.value)), 22f + pulseAnim.value * 12f, center)
+                        drawCircle(pointColor.copy(alpha = 0.28f), 18f, center)
+                        drawCircle(pointColor, 9f, center)
+                        drawCircle(colorScheme.tertiaryContainer.copy(alpha = 0.55f), 3.5f, center)
                     } else {
-                        drawCircle(colorScheme.onSurface.copy(alpha = 0.10f), 9f, center)
-                        drawCircle(colorScheme.onSurface.copy(alpha = 0.22f), 5f, center)
+                        drawCircle(colorScheme.onTertiaryContainer.copy(alpha = 0.10f), 9f, center)
+                        drawCircle(colorScheme.onTertiaryContainer.copy(alpha = 0.22f), 5f, center)
                     }
                 }
 
@@ -845,28 +878,28 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
                     lerp(lastHistoryOffset?.y ?: target.y, target.y, transition.value),
                 )
                 if (selectedIndex == null) {
-                    drawCircle(colorScheme.primary.copy(alpha = 0.10f + 0.12f * (1f - pulseAnim.value)), 26f + pulseAnim.value * 14f, animated)
-                    drawCircle(colorScheme.primary.copy(alpha = 0.25f), 20f, animated)
-                    drawCircle(colorScheme.primary, 10f, animated)
-                    drawCircle(colorScheme.surface.copy(alpha = 0.55f), 4f, animated)
+                    drawCircle(pointColor.copy(alpha = 0.10f + 0.12f * (1f - pulseAnim.value)), 26f + pulseAnim.value * 14f, animated)
+                    drawCircle(pointColor.copy(alpha = 0.25f), 20f, animated)
+                    drawCircle(pointColor, 10f, animated)
+                    drawCircle(colorScheme.tertiaryContainer.copy(alpha = 0.55f), 4f, animated)
                 } else {
-                    drawCircle(colorScheme.onSurface.copy(alpha = 0.08f), 20f, animated)
-                    drawCircle(colorScheme.onSurface.copy(alpha = 0.20f), 10f, animated)
+                    drawCircle(colorScheme.onTertiaryContainer.copy(alpha = 0.08f), 20f, animated)
+                    drawCircle(colorScheme.onTertiaryContainer.copy(alpha = 0.20f), 10f, animated)
                 }
             }
 
             // Zone corner labels
             Column(
-                modifier            = Modifier.fillMaxSize().padding(12.dp),
+                modifier            = Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TrendLabel(stringResource(R.string.insights_label_recomposition), TrendDirection.UP,   invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_recomposition))
-                    TrendLabel(stringResource(R.string.insights_label_bulking),        TrendDirection.UP,   invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_bulking))
+                    TrendLabel(stringResource(R.string.insights_label_recomposition), TrendDirection.UP, active = isActiveZone(right = false, bottom = false), tooltipText = stringResource(R.string.insights_zone_tooltip_recomposition))
+                    TrendLabel(stringResource(R.string.insights_label_bulking), TrendDirection.UP, active = isActiveZone(right = true, bottom = false), tooltipText = stringResource(R.string.insights_zone_tooltip_bulking))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TrendLabel(stringResource(R.string.insights_label_mixed_loss),    TrendDirection.DOWN, invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_mixed_loss))
-                    TrendLabel(stringResource(R.string.insights_label_fat_gain),      TrendDirection.UP,   invertColor = false, tooltipText = stringResource(R.string.insights_zone_tooltip_fat_gain))
+                    TrendLabel(stringResource(R.string.insights_label_mixed_loss), TrendDirection.DOWN, active = isActiveZone(right = false, bottom = true), tooltipText = stringResource(R.string.insights_zone_tooltip_mixed_loss))
+                    TrendLabel(stringResource(R.string.insights_label_fat_gain), TrendDirection.UP, active = isActiveZone(right = true, bottom = true), tooltipText = stringResource(R.string.insights_zone_tooltip_fat_gain))
                 }
             }
         }
@@ -882,8 +915,8 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
                     onClick = { selectedIndex = null },
                     label   = { Text(stringResource(R.string.insights_stat_now), maxLines = 1, style = MaterialTheme.typography.labelSmall, overflow = TextOverflow.Ellipsis) },
                     colors  = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = if (selectedIndex == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        labelColor     = if (selectedIndex == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                        containerColor = if (selectedIndex == null) MaterialTheme.colorScheme.tertiary else Color.Transparent,
+                        labelColor     = if (selectedIndex == null) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer,
                     ),
                 )
                 history.asReversed().forEachIndexed { reversedIdx, p ->
@@ -893,15 +926,13 @@ private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: 
                         onClick = { selectedIndex = if (isSelected) null else originalIdx },
                         label   = { Text(p.windowStartDate.format(shortFmt), maxLines = 1, style = MaterialTheme.typography.labelSmall, overflow = TextOverflow.Ellipsis) },
                         colors  = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            labelColor     = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.tertiary else Color.Transparent,
+                            labelColor     = if (isSelected) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer,
                         ),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        InsightSummaryText(summaryText)
     }
 }
 
@@ -918,30 +949,31 @@ private fun WeekdayPatternCard(pattern: WeekdayPattern, modifier: Modifier = Mod
 
     InsightCard(title = stringResource(R.string.insights_section_weekday), confidence = pattern.confidence, modifier = modifier) {
         Spacer(Modifier.height(8.dp))
-        val maxAbs = pattern.deviationByDay.values.maxOfOrNull { abs(it) }?.takeIf { it > 0f } ?: 1f
+        val lowest  = pattern.deviationByDay.values.minOrNull() ?: 0f
+        val highest = pattern.deviationByDay.values.maxOrNull() ?: 0f
 
-        DayOfWeek.entries.forEachIndexed { index, day ->
-            val deviation   = pattern.deviationByDay[day] ?: 0f
-            val count       = pattern.measurementCountByDay[day] ?: 0
-            val targetWidth = (abs(deviation) / maxAbs).coerceIn(0f, 1f)
-
-            val animatedWidth by animateFloatAsState(
-                targetValue   = if (animationPlayed) targetWidth else 0f,
-                animationSpec = tween(durationMillis = ANIM_DURATION_MS, delayMillis = index * 60, easing = EaseOutCubic),
-                label         = "weekday_bar_$index",
-            )
-            val barColor = when {
-                deviation > 0f -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f + 0.4f * animatedWidth)
-                deviation < 0f -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f + 0.4f * animatedWidth)
-                else           -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-            }
-
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(day.getDisplayName(TextStyle.SHORT, locale), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(36.dp))
-
-                Box(modifier = Modifier.weight(1f).height(14.dp)) {
-                    val tooltipState = rememberTooltipState(isPersistent = true)
-                    val tooltipScope = rememberCoroutineScope()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            DayOfWeek.entries.forEachIndexed { index, day ->
+                val deviation = pattern.deviationByDay[day] ?: 0f
+                val count     = pattern.measurementCountByDay[day] ?: 0
+                val isExtreme = lowest < highest && day in pattern.deviationByDay && (deviation == lowest || deviation == highest)
+                // Bars grow from the lowest day, so they compare the days and not the absolute values.
+                val target    = if (highest > lowest) 0.3f + 0.7f * (deviation - lowest) / (highest - lowest) else 0.6f
+                val fraction by animateFloatAsState(
+                    targetValue   = if (animationPlayed) target.coerceIn(0f, 1f) else 0f,
+                    animationSpec = tween(durationMillis = ANIM_DURATION_MS, delayMillis = index * 60, easing = EaseOutCubic),
+                    label         = "weekday_bar_$index",
+                )
+                val tooltipState = rememberTooltipState(isPersistent = true)
+                val tooltipScope = rememberCoroutineScope()
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text       = LocaleUtils.formatValueWithoutUnit(deviation.toString(), pattern.type.unit, includeSign = true),
+                        style      = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isExtreme) FontWeight.Bold else FontWeight.Normal,
+                        maxLines   = 1,
+                    )
+                    Spacer(Modifier.height(4.dp))
                     TooltipBox(
                         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                         tooltip = {
@@ -957,17 +989,23 @@ private fun WeekdayPatternCard(pattern: WeekdayPattern, modifier: Modifier = Mod
                                 )
                             }
                         },
-                        state    = tooltipState,
-                        modifier = Modifier.fillMaxHeight().fillMaxWidth(animatedWidth.coerceAtLeast(0.02f)).clickable { tooltipScope.launch { tooltipState.show() } },
+                        state = tooltipState,
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) { drawRoundRect(color = barColor, cornerRadius = CornerRadius(4f)) }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(110.dp * fraction)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (isExtreme) MaterialTheme.colorScheme.tertiary
+                                    else MaterialTheme.colorScheme.tertiaryContainer
+                                )
+                                .clickable { tooltipScope.launch { tooltipState.show() } }
+                        )
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(day.getDisplayName(TextStyle.SHORT, locale), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
-
-                Spacer(Modifier.width(8.dp))
-                Text(LocaleUtils.formatValueForDisplay(deviation.toString(), pattern.type.unit, includeSign = true), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(4.dp))
-                Text("($count)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
             }
         }
 
@@ -1135,13 +1173,19 @@ private fun InsightCard(
     title: String,
     confidence: InsightConfidence?,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.card,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit,
 ) {
-    Card(modifier = modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape    = MaterialTheme.shapes.extraLarge,
+        colors   = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
+    ) {
+        Column(modifier = Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 20.dp)) {
             // Fixed minimum height, so titles line up whether or not the confidence chip is shown.
             Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (confidence == InsightConfidence.LOW) {
                     Spacer(Modifier.width(8.dp))
                     SuggestionChip(
@@ -1161,21 +1205,21 @@ private fun InsightCard(
 private fun InsightPlaceholderCard(title: String, message: String, modifier: Modifier = Modifier) {
     Card(
         modifier  = modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape     = MaterialTheme.shapes.extraLarge,
+        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Italic summary sentence at the bottom of each insight card. */
+/** Summary sentence of an insight card. */
 @Composable
 private fun InsightSummaryText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f))
 }
 
 // ---------------------------------------------------------------------------
@@ -1187,15 +1231,11 @@ private fun InsightSummaryText(text: String) {
 private fun TrendLabel(
     label: String,
     trend: TrendDirection,
-    invertColor: Boolean = false,
+    active: Boolean,
     tooltipText: String,
 ) {
     val icon  = trend.toIcon()
-    val color = when (trend) {
-        TrendDirection.UP     -> if (invertColor) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-        TrendDirection.DOWN   -> if (invertColor) MaterialTheme.colorScheme.error    else MaterialTheme.colorScheme.tertiary
-        TrendDirection.STABLE -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val color = if (active) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onTertiaryContainer
     val tooltipState = rememberTooltipState(isPersistent = true)
     val scope        = rememberCoroutineScope()
 
@@ -1207,7 +1247,7 @@ private fun TrendLabel(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { scope.launch { tooltipState.show() } }) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(3.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = color)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = color)
         }
     }
 }

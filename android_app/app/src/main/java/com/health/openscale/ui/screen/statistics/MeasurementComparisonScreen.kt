@@ -30,13 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +46,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -74,7 +69,8 @@ import com.health.openscale.ui.components.ComparedImage
 import com.health.openscale.ui.components.FullscreenImageComparisonViewer
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.components.MeasurementImageThumbnail
-import com.health.openscale.ui.components.RoundMeasurementIcon
+import com.health.openscale.ui.screen.components.ConnectedChoiceRow
+import com.health.openscale.ui.screen.components.MeasurementTypeIconBadge
 import com.health.openscale.ui.shared.SharedViewModel
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -332,22 +328,14 @@ private fun roundForDisplay(value: Float, unit: UnitType): Float {
 /** Below this many days apart, a weekly rate is mostly noise. */
 private const val MIN_DAYS_FOR_WEEKLY_RATE = 2L
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeltaModeSelector(selected: DeltaMode, onSelect: (DeltaMode) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        DeltaMode.entries.forEachIndexed { index, mode ->
-            SegmentedButton(
-                selected = mode == selected,
-                onClick = { onSelect(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index, DeltaMode.entries.size),
-            ) {
-                Text(stringResource(mode.labelResId), style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
+    ConnectedChoiceRow(
+        options = DeltaMode.entries.map { it to stringResource(it.labelResId) },
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 /**
@@ -502,12 +490,7 @@ private fun ComparisonTableRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundMeasurementIcon(
-            icon = measurementType.icon.resource,
-            backgroundTint = Color(measurementType.color),
-            size = 16.dp,
-            modifier = Modifier.width(ICON_COLUMN_WIDTH),
-        )
+        MeasurementTypeIconBadge(measurementType, Modifier.width(ICON_COLUMN_WIDTH), size = 16.dp)
         // The unit belongs to all three numeric columns at once, so it is named here, in brackets,
         // the way a table names the unit of a column. Name and unit are one text run rather than
         // two composables: side by side they break apart at large font scales, together the text
@@ -577,12 +560,7 @@ private fun ComparisonPhotoRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundMeasurementIcon(
-            icon = measurementType.icon.resource,
-            backgroundTint = Color(measurementType.color),
-            size = 16.dp,
-            modifier = Modifier.width(ICON_COLUMN_WIDTH),
-        )
+        MeasurementTypeIconBadge(measurementType, Modifier.width(ICON_COLUMN_WIDTH), size = 16.dp)
         Text(
             text = name,
             style = MaterialTheme.typography.bodyMedium,

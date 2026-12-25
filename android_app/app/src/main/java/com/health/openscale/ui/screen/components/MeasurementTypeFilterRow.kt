@@ -201,6 +201,7 @@ fun MeasurementTypeFilterRow(
                 backgroundTint = iconBackgroundColor,
                 iconTint = iconColor,
                 size = iconSize,
+                shape = expressiveShape(type.id),
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(

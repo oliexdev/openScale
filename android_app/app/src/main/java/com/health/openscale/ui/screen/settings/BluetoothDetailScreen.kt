@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -74,6 +75,7 @@ import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.ui.screen.dialog.NumberInputDialog
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 
 /**
@@ -139,7 +141,7 @@ fun BluetoothDetailScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SettingsSectionTitle(title = stringResource(R.string.scale_configuration_title))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card)) {
             Column(modifier = Modifier.padding(16.dp)) {
                 bluetoothViewModel.DeviceConfigurationUi()
             }
@@ -205,7 +207,7 @@ fun BluetoothDetailScreen(
                 onCheckedChange = null,
             )
         }
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingsRow(
                     label = stringResource(R.string.smart_assignment_assignment),
@@ -248,7 +250,7 @@ fun BluetoothDetailScreen(
 
         // --- DEVELOPER SECTION ---
         SettingsSectionTitle(title = stringResource(R.string.developer_section_title))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingsRow(
                     label = stringResource(R.string.bluetooth_developer_mode),

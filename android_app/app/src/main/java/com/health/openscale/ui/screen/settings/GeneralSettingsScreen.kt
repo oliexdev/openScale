@@ -27,7 +27,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +57,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -93,6 +91,7 @@ import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.screen.dialog.TimeInputDialog
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -286,16 +285,7 @@ fun GeneralSettingsScreen(
             .navigationBarsPadding()
     ) {
         // --- Language ---
-        Text(
-            text = stringResource(R.string.settings_language_label),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-        )
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-        )
+        SettingsSectionTitle(text = stringResource(R.string.settings_language_label))
 
         Column(modifier = Modifier.padding(16.dp)) {
             ExposedDropdownMenuBox(
@@ -646,12 +636,8 @@ fun SettingsSectionTitle(
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(top = 24.dp, bottom = 8.dp)
-    )
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
     )
 }
 
@@ -666,19 +652,12 @@ fun SettingsGroup(
     persistentContent: (@Composable ColumnScope.() -> Unit)? = null,
     showCard: Boolean = content != null || persistentContent != null,
 ) {
-    val container = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-    val borderColor = if (checked)
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-    else
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-
     val cardModifier = if (showCard) {
         Modifier
             .fillMaxWidth()
             .padding(top = 12.dp)
             .clip(MaterialTheme.shapes.medium)
-            .border(1.dp, borderColor, MaterialTheme.shapes.medium)
-            .background(container)
+            .background(MaterialTheme.colorScheme.card)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     } else {
         Modifier

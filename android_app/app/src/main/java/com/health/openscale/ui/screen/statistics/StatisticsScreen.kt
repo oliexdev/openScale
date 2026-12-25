@@ -17,11 +17,16 @@
  */
 package com.health.openscale.ui.screen.statistics
 
+import androidx.compose.material3.CardDefaults
+import com.health.openscale.ui.screen.components.MeasurementTypeIconBadge
+import com.health.openscale.ui.screen.components.StatTileRow
+import com.health.openscale.ui.screen.components.TimeRangeChoiceRow
 import com.health.openscale.ui.screen.components.rememberContextualSelectedTypeIds
 import com.health.openscale.ui.screen.components.rememberContextualBooleanSetting
 import com.health.openscale.ui.screen.components.SHOW_TYPE_FILTER_ROW_SUFFIX
 import com.health.openscale.ui.screen.components.SELECTED_TYPES_SUFFIX
 import com.health.openscale.ui.screen.components.MeasurementTypeFilterRow
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.AnimatedVisibility
@@ -60,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -73,7 +77,6 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.SettingsPreferenceKeys
 import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.core.utils.LocaleUtils
-import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.screen.components.MeasurementChart
 import com.health.openscale.ui.screen.components.provideFilterTopBarAction
 import com.health.openscale.ui.shared.TopBarAction
@@ -126,7 +129,7 @@ fun StatisticsScreen(
         onClick = { showReportDialog = true },
         contentDescriptionResId = R.string.report_action,
     )
-    val title               = stringResource(R.string.route_title_statistics)
+    val title               = stringResource(R.string.route_title_trends)
     val noRelevantTypesMsg  = stringResource(R.string.statistics_no_relevant_types)
     val noDataMsg           = stringResource(R.string.no_data_available)
 
@@ -169,6 +172,11 @@ fun StatisticsScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
+        TimeRangeChoiceRow(
+            screenContextName = SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT,
+            sharedViewModel   = sharedViewModel,
+            modifier          = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
+        )
         AnimatedVisibility(visible = showTypeFilterRow) {
             MeasurementTypeFilterRow(
                 allMeasurementTypesProvider = { allTypes },
@@ -230,8 +238,8 @@ fun StatisticsScreen(
                     columns = StaggeredGridCells.Adaptive(minSize = 360.dp),
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(relevantTypes, key = { it.id }) { type ->
                         val measurementsForType = remember(enrichedData, type) {
@@ -321,47 +329,43 @@ fun StatisticCard(
     fun fmtDiff(value: Float?, default: String = "-"): String =
         value?.let { LocaleUtils.formatValueForDisplay(it.toString(), unit, includeSign = true) } ?: default
 
-    val contentDescIncrease = stringResource(R.string.statistics_content_desc_increase)
-    val contentDescDecrease = stringResource(R.string.statistics_content_desc_decrease)
-    val contentDescNoChange = stringResource(R.string.statistics_content_desc_no_change)
-    val statMinLabel        = stringResource(R.string.statistics_label_min)
-    val statMaxLabel        = stringResource(R.string.statistics_label_max)
-    val statAvgLabel        = stringResource(R.string.statistics_label_average)
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape    = MaterialTheme.shapes.large,
+        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Icon + Name  /  Min·Max·Avg
-            Row(
-                modifier          = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier          = Modifier.weight(1f),
-                ) {
-                    val iconMeasurementType = remember(measurementType.icon) { measurementType.icon }
-                    RoundMeasurementIcon(
-                        icon           = iconMeasurementType.resource,
-                        backgroundTint = Color(measurementType.color),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text  = measurementType.getDisplayName(LocalContext.current),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+        Column(modifier = Modifier.padding(16.dp)) {
+            // Icon + name / latest value and its change
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MeasurementTypeIconBadge(measurementType)
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text     = measurementType.getDisplayName(LocalContext.current),
+                    style    = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("$statMinLabel: ${fmt(statistics.minValue)}", style = MaterialTheme.typography.bodySmall)
-                    Text("$statMaxLabel: ${fmt(statistics.maxValue)}", style = MaterialTheme.typography.bodySmall)
-                    Text("$statAvgLabel: ${fmt(statistics.averageValue)}", style = MaterialTheme.typography.bodySmall)
+                    Text(fmt(statistics.lastValue), style = MaterialTheme.typography.headlineSmall)
+                    val difference = statistics.difference
+                    if (difference != null) {
+                        val (icon, description) = when {
+                            difference > 0 -> Icons.Filled.ArrowUpward to R.string.statistics_content_desc_increase
+                            difference < 0 -> Icons.Filled.ArrowDownward to R.string.statistics_content_desc_decrease
+                            else           -> Icons.Filled.Remove to R.string.statistics_content_desc_no_change
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, stringResource(description), Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text  = "${fmtDiff(difference)} (${fmt(statistics.firstValue)})",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Embedded chart — hits the screenFlow cache, no extra pipeline
             MeasurementChart(
@@ -374,53 +378,16 @@ fun StatisticCard(
                 modifier                = Modifier.fillMaxWidth().height(100.dp),
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // First value / Difference / Last value
-            Row(
-                modifier          = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text     = fmt(statistics.firstValue),
-                    style    = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-
-                if (statistics.difference != null) {
-                    val diffValue = statistics.difference
-                    val (diffIcon, description) = when {
-                        diffValue > 0 -> Icons.Filled.ArrowUpward  to contentDescIncrease
-                        diffValue < 0 -> Icons.Filled.ArrowDownward to contentDescDecrease
-                        else          -> Icons.Filled.Remove        to contentDescNoChange
-                    }
-                    Row(
-                        verticalAlignment     = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier              = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector        = diffIcon,
-                            contentDescription = description,
-                            modifier           = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text  = fmtDiff(diffValue),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-
-                Text(
-                    text      = fmt(statistics.lastValue),
-                    style     = MaterialTheme.typography.bodySmall,
-                    modifier  = Modifier.weight(1f),
-                    textAlign = TextAlign.End,
-                )
-            }
+            StatTileRow(
+                stats = listOf(
+                    stringResource(R.string.statistics_label_min) to fmt(statistics.minValue),
+                    stringResource(R.string.statistics_label_max) to fmt(statistics.maxValue),
+                    stringResource(R.string.statistics_label_average) to fmt(statistics.averageValue),
+                ),
+                container = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
         }
     }
 }

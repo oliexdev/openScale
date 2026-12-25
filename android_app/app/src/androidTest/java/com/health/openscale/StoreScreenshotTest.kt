@@ -181,17 +181,18 @@ class StoreScreenshotTest {
         capture(2)
         pressBack()
 
-        open(R.string.route_title_graph)
+        open(R.string.route_title_trends)
         capture(3)
+        click(R.string.route_title_statistics)
+        capture(5)
         // Insights keeps an infinite animation running, so Compose never reports idle there
         compose.mainClock.autoAdvance = false
         open(R.string.route_title_insights)
         Thread.sleep(3000)
         compose.mainClock.advanceTimeBy(3000)
         capture(4)
-        open(R.string.route_title_statistics)
+        open(R.string.route_title_overview)
         compose.mainClock.autoAdvance = true
-        capture(5)
         open(R.string.route_title_settings)
         click(R.string.settings_item_measurement_types)
         capture(6)
@@ -199,7 +200,7 @@ class StoreScreenshotTest {
             click(R.string.settings_item_general)
             captureReadme("tablet_settings", "Tune every detail to your needs")
         }
-        open(R.string.route_title_table)
+        open(R.string.route_title_history)
         capture(7)
         if (kind == "phone") captureFeatureGraphic()
 
@@ -230,11 +231,18 @@ class StoreScreenshotTest {
         settle()
     }
 
-    /** Phones reach top-level screens through the drawer, tablets through the navigation rail. */
+    /**
+     * Tablets reach every top-level screen through the navigation rail. Phones have a bottom bar,
+     * which sub-pages hide, and keep the settings in the user menu.
+     */
     private fun open(@StringRes route: Int) {
         settle()
-        val menu = compose.onAllNodesWithContentDescription(string(R.string.content_desc_open_menu))
-        if (menu.fetchSemanticsNodes().isNotEmpty()) menu.onFirst().performClick()
+        if (kind == "phone") {
+            // Every sub-page has a back arrow; the screens with the bottom bar have none.
+            while (compose.onAllNodesWithContentDescription(string(R.string.content_desc_back))
+                    .fetchSemanticsNodes().isNotEmpty()) pressBack()
+            if (route == R.string.route_title_settings) click(R.string.content_desc_user_menu, byDescription = true)
+        }
         click(route)
     }
 

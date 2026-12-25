@@ -53,7 +53,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.health.openscale.R
-import com.health.openscale.ui.screen.graph.GraphScreen
+import com.health.openscale.ui.screen.graph.TrendsScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
 import com.health.openscale.ui.screen.overview.MeasurementDetailScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
@@ -73,13 +73,13 @@ import com.health.openscale.ui.screen.settings.UserDetailScreen
 import com.health.openscale.ui.screen.settings.UserSettingsScreen
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.ui.screen.statistics.MeasurementComparisonScreen
-import com.health.openscale.ui.screen.statistics.StatisticsScreen
 import com.health.openscale.ui.screen.table.TableScreen
+import com.health.openscale.ui.screen.weighin.WeighInScreen
 import com.health.openscale.ui.shared.SharedViewModel
 
 /**
  * Hosts the app's [NavHost] with all screen destinations. Extracted from
- * AppNavigation to keep that file focused on the drawer/scaffold shell.
+ * AppNavigation to keep that file focused on the navigation/scaffold shell.
  */
 @Composable
 fun AppNavHost(
@@ -87,7 +87,9 @@ fun AppNavHost(
     innerPadding: PaddingValues,
     sharedViewModel: SharedViewModel,
     settingsViewModel: SettingsViewModel,
-    bluetoothViewModel: BluetoothViewModel
+    bluetoothViewModel: BluetoothViewModel,
+    // False while a bottom bar is showing, which covers that inset itself.
+    fillNavigationBarInset: Boolean
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         NavHost(
@@ -101,8 +103,7 @@ fun AppNavHost(
             composable(Routes.OVERVIEW) {
                 OverviewScreen(
                     navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
+                    sharedViewModel = sharedViewModel
                 )
             }
             composable(
@@ -115,19 +116,18 @@ fun AppNavHost(
                 OverviewScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel,
                     drillDownStartMillis = backStackEntry.arguments?.getLong("start"),
                     drillDownEndMillis   = backStackEntry.arguments?.getLong("end"),
                 )
             }
-            composable(Routes.GRAPH) {
-                GraphScreen(
+            composable(Routes.TRENDS) {
+                TrendsScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
                     bluetoothViewModel = bluetoothViewModel
                 )
             }
-            composable(Routes.TABLE) {
+            composable(Routes.HISTORY) {
                 TableScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
@@ -169,18 +169,18 @@ fun AppNavHost(
                         ?: AggregationLevel.NONE,
                 )
             }
-            composable(Routes.STATISTICS) {
-                StatisticsScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
-                )
-            }
             composable(Routes.INSIGHTS) {
                 InsightsScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
                     bluetoothViewModel = bluetoothViewModel,
+                )
+            }
+            composable(Routes.WEIGH_IN) {
+                WeighInScreen(
+                    navController = navController,
+                    sharedViewModel = sharedViewModel,
+                    bluetoothViewModel = bluetoothViewModel
                 )
             }
             composable(Routes.SETTINGS) {
@@ -192,7 +192,7 @@ fun AppNavHost(
                         SettingsScreen(
                             navController = navController,
                             sharedViewModel = sharedViewModel,
-                            settingsViewModel = settingsViewModel,
+                            bluetoothViewModel = bluetoothViewModel,
                             selectedRoute = openedRoute,
                             onOpenItem = openDetail
                         )
@@ -303,7 +303,7 @@ fun AppNavHost(
         // Box to fill the space behind the system navigation bar, if visible.
         // This prevents UI elements from being drawn under a translucent navigation bar,
         // ensuring consistent background color.
-        Box(
+        if (fillNavigationBarInset) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(
@@ -311,7 +311,7 @@ fun AppNavHost(
                         .asPaddingValues()
                         .calculateBottomPadding() // Calculate its height.
                 )
-                .background(MaterialTheme.colorScheme.surfaceContainer) // Match TopAppBar color or general theme background.
+                .background(MaterialTheme.colorScheme.surface)
         )
     }
 }
@@ -356,7 +356,7 @@ private fun SettingsCategoryScreen(
             bluetoothViewModel = bluetoothViewModel
         )
         Routes.CHART_SETTINGS -> ChartSettingsScreen(sharedViewModel = sharedViewModel)
-        Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementSettingsScreen(settingsViewModel = settingsViewModel)
+        Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementSettingsScreen(sharedViewModel = sharedViewModel, settingsViewModel = settingsViewModel)
         Routes.ABOUT_SETTINGS -> AboutScreen(
             navController = navController,
             sharedViewModel = sharedViewModel

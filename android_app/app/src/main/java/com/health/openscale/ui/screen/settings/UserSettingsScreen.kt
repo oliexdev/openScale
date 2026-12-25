@@ -17,10 +17,11 @@
  */
 package com.health.openscale.ui.screen.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -29,7 +30,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,9 +49,12 @@ import com.health.openscale.R
 import com.health.openscale.core.data.User
 import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
+import com.health.openscale.ui.screen.components.connectedRowShape
+import com.health.openscale.ui.screen.components.expressiveShape
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
+import com.health.openscale.ui.theme.card
 
 /**
  * Composable screen that displays a list of users.
@@ -106,21 +111,25 @@ fun UserSettingsScreen(
 
     LazyColumn(
         modifier = Modifier
-            .padding(16.dp)
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        items(users) { user ->
+        itemsIndexed(users) { index, user ->
             // Calculate age. This will be recalculated if user.birthDate changes.
             val age = remember(user.birthDate) {
                 CalculationUtils.ageOn(System.currentTimeMillis(), user.birthDate)
             }
 
             ListItem(
+                modifier = Modifier.clip(connectedRowShape(index, users.size)),
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.card),
                 leadingContent = {
                     RoundMeasurementIcon(
                         icon = user.icon.resource,
                         size = 24.dp,
-                        backgroundTint = Color.Transparent,
-                        iconTint = LocalContentColor.current
+                        backgroundTint = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = expressiveShape(index)
                     )
                 },
                 headlineContent = { Text(user.name) },

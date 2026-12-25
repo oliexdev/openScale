@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,13 +69,14 @@ fun MeasurementIcon(
 }
 
 /**
- * Displays a [MeasurementTypeIcon] centered within a circular background.
+ * Displays a [MeasurementTypeIcon] centered within a coloured background, circular by default.
  *
  * @param icon The [MeasurementTypeIcon] enum constant to display.
  * @param modifier [Modifier] to be applied to the outer Box that forms the circle.
  * @param size The size of the actual icon graphic itself (e.g., 24.dp).
  * @param backgroundTint The background color of the circle. Defaults to `MaterialTheme.colorScheme.surfaceVariant`.
  * @param iconTint The tint color for the icon graphic. Defaults to Black.
+ * @param shape The shape of the background.
  */
 @Composable
 fun RoundMeasurementIcon(
@@ -82,13 +84,14 @@ fun RoundMeasurementIcon(
     modifier: Modifier = Modifier,
     size: Dp = 28.dp,
     backgroundTint : Color = MaterialTheme.colorScheme.surfaceVariant,
-    iconTint: Color = Color.Black
+    iconTint: Color = Color.Black,
+    shape: Shape = CircleShape
 ) {
     Box(
         modifier = modifier
             .size(size + 18.dp)
             .aspectRatio(1f)
-            .clip(CircleShape)
+            .clip(shape)
             .background(backgroundTint),
         contentAlignment = Alignment.Center
     ) {

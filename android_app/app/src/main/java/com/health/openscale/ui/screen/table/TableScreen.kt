@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,9 +41,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -57,10 +60,12 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -80,12 +85,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +110,8 @@ import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.components.ConnectedChoiceRow
+import com.health.openscale.ui.screen.components.connectedRowShape
 import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.data.UnitType
@@ -124,6 +134,7 @@ import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.screen.settings.ExportPhotosDialog
 import com.health.openscale.ui.components.MeasurementImageThumbnail
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.filter
@@ -680,7 +691,7 @@ fun TableScreen(
         )
         "$label ($count)"
     } else {
-        stringResource(R.string.route_title_table)
+        stringResource(R.string.route_title_history)
     }
 
     val addMeasurementAction = rememberAddMeasurementActionButton(sharedViewModel, navController)
@@ -690,82 +701,11 @@ fun TableScreen(
         screenContextName = SettingsPreferenceKeys.TABLE_SCREEN_CONTEXT,
     ) else null
 
-    // Keyed on selectedKeys itself, not its size: swapping which two rows are picked has to
-    // refresh the compare action's timestamps.
-    LaunchedEffect(tableScreenTitle, isInSelectionMode, selectedKeys, tableDataSnapshot, aggregatedItems.size) {
+    LaunchedEffect(tableScreenTitle, isInSelectionMode, aggregatedItems.isEmpty()) {
         sharedViewModel.setContextualSelectionMode(isInSelectionMode)
-        if (isInSelectionMode) {
-            sharedViewModel.setTopBarTitle(
-                resources.getString(R.string.items_selected_count, resolvedSelectionCount)
-            )
-            val selectionActions = mutableListOf<TopBarAction>()
-            // Always offered, never hidden: an action that appears only on the second tick is one
-            // nobody discovers, and an icon that comes and goes shifts the ones beside it under
-            // the user's finger. Picked the wrong number of rows, it says so instead.
-            val rowsToCompare = tableDataSnapshot
-                .filter { rowKey(it) in selectedKeys }
-                .sortedBy { it.timestamp }
-            selectionActions.add(
-                TopBarAction(
-                    icon                    = Icons.AutoMirrored.Filled.CompareArrows,
-                    contentDescriptionResId = R.string.desc_compare_selected,
-                    onClick                 = {
-                        if (rowsToCompare.size != 2) {
-                            sharedViewModel.showSnackbar(
-                                messageResId = R.string.comparison_select_two
-                            )
-                        } else {
-                            // An aggregated row stands for its whole period, a raw one for itself;
-                            // the comparison re-runs the same pipeline over the window they span.
-                            val first = rowsToCompare.first()
-                            val last = rowsToCompare.last()
-                            val windowStart = first.periodStartMillis?.takeIf { first.isAggregated }
-                                ?: first.timestamp
-                            val windowEnd = last.periodEndMillis?.takeIf { last.isAggregated }
-                                ?: last.timestamp
-                            isInSelectionMode = false
-                            clearKeys()
-                            navController.navigate(
-                                Routes.measurementComparison(
-                                    windowStart, windowEnd, effectiveAggregationLevel
-                                )
-                            )
-                        }
-                    },
-                )
-            )
-            selectionActions.addAll(listOf(
-                TopBarAction(
-                    icon                    = Icons.Filled.SupervisorAccount,
-                    contentDescriptionResId = R.string.desc_change_user,
-                    onClick                 = {
-                        val selectable = allUsersForDialog.filter {
-                            it.id != 0 && it.id != sharedViewModel.selectedUser.value?.id
-                        }
-                        if (selectable.isNotEmpty()) showChangeUserDialog = true
-                        else sharedViewModel.showSnackbar(messageResId = R.string.snackbar_no_other_users_to_change_to)
-                    },
-                ),
-                TopBarAction(
-                    icon                    = Icons.Filled.FileDownload,
-                    contentDescriptionResId = R.string.desc_export_selected,
-                    onClick                 = { exportSelectedItems() },
-                ),
-                TopBarAction(
-                    icon                    = Icons.Filled.Delete,
-                    contentDescriptionResId = R.string.desc_delete_selected,
-                    onClick                 = { if (selectedKeys.isNotEmpty()) showDeleteConfirmDialog = true },
-                ),
-                TopBarAction(
-                    icon                    = Icons.Filled.Close,
-                    contentDescriptionResId = R.string.desc_cancel_selection_mode,
-                    onClick                 = { isInSelectionMode = false; clearKeys() },
-                ),
-            ))
-            sharedViewModel.setTopBarActions(selectionActions)
-        } else {
-            sharedViewModel.setTopBarTitle(tableScreenTitle)
-            val actions = mutableListOf<TopBarAction>()
+        sharedViewModel.setTopBarTitle(tableScreenTitle)
+        val actions = mutableListOf<TopBarAction>()
+        if (!isInSelectionMode) {
             if (!isDrillDown) {
                 actions.add(bluetoothAction)
                 actions.add(addMeasurementAction)
@@ -778,8 +718,26 @@ fun TableScreen(
                 ))
             }
             filterAction?.let { actions.add(it) }
-            sharedViewModel.setTopBarActions(actions)
         }
+        sharedViewModel.setTopBarActions(actions)
+    }
+
+    fun compareSelectedItems() {
+        val rowsToCompare = tableDataSnapshot
+            .filter { rowKey(it) in selectedKeys }
+            .sortedBy { it.timestamp }
+        if (rowsToCompare.size != 2) {
+            sharedViewModel.showSnackbar(messageResId = R.string.comparison_select_two)
+            return
+        }
+        // An aggregated row stands for its whole period, a raw one for itself;
+        // the comparison re-runs the same pipeline over the window they span.
+        val (first, last) = rowsToCompare
+        val windowStart = first.periodStartMillis?.takeIf { first.isAggregated } ?: first.timestamp
+        val windowEnd = last.periodEndMillis?.takeIf { last.isAggregated } ?: last.timestamp
+        isInSelectionMode = false
+        clearKeys()
+        navController.navigate(Routes.measurementComparison(windowStart, windowEnd, effectiveAggregationLevel))
     }
 
     if (isInSelectionMode) {
@@ -824,11 +782,37 @@ fun TableScreen(
     val noDataForSelectionMessage      = stringResource(R.string.table_message_no_data_for_selection)
     val dateColumnHeader               = stringResource(R.string.table_header_date)
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(horizontal = 12.dp)
             .onSizeChanged { tableWidth = with(density) { it.width.toDp() } }
     ) {
+        if (!isDrillDown) {
+            ConnectedChoiceRow(
+                options = AggregationLevel.entries.map { level ->
+                    level to stringResource(
+                        when (level) {
+                            AggregationLevel.NONE  -> R.string.history_level_entries
+                            AggregationLevel.DAY   -> R.string.history_level_days
+                            AggregationLevel.WEEK  -> R.string.history_level_weeks
+                            AggregationLevel.MONTH -> R.string.history_level_months
+                            AggregationLevel.YEAR  -> R.string.history_level_years
+                        }
+                    )
+                },
+                selected = activeAggregationLevel,
+                onSelect = { level ->
+                    // The keys of a selection only mean something in the level they were made in.
+                    isInSelectionMode = false
+                    clearKeys()
+                    scope.launch {
+                        sharedViewModel.saveAggregationLevel(SettingsPreferenceKeys.TABLE_SCREEN_CONTEXT, level)
+                    }
+                },
+            )
+        }
         AnimatedVisibility(visible = !isDrillDown && showTypeFilterRow) {
             MeasurementTypeFilterRow(
                 allMeasurementTypesProvider = { allAvailableTypesFromVM },
@@ -865,7 +849,6 @@ fun TableScreen(
                 },
                 allowEmptySelection = false,
             )
-            HorizontalDivider()
         }
         when {
             tableUiState is SharedViewModel.UiState.Loading -> {
@@ -894,7 +877,8 @@ fun TableScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 6.dp, bottomEnd = 6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(vertical = 8.dp)
                         .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically,
@@ -944,10 +928,14 @@ fun TableScreen(
                         }
                     }
                 }
-                HorizontalDivider()
-
-                LazyColumn(modifier = Modifier.fillMaxSize(), state = lazyListState) {
-                    items(tableData, key = { "${it.measurementId}_${it.timestamp}" }) { rowData ->
+                LazyColumn(
+                    modifier            = Modifier.fillMaxSize().padding(top = 3.dp),
+                    state               = lazyListState,
+                    // Room to scroll the last rows out from under the selection bar.
+                    contentPadding      = PaddingValues(bottom = if (isInSelectionMode) 96.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    itemsIndexed(tableData, key = { _, row -> "${row.measurementId}_${row.timestamp}" }) { index, rowData ->
                         val key         = rowKey(rowData)
                         val isSelected  = selectedKeys.contains(key)
                         val cells       = remember(rowData, displayedTypes, userEvaluationContext) { cellsFor(rowData.item) }
@@ -956,17 +944,12 @@ fun TableScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                // The header is the first row of the group.
+                                .clip(connectedRowShape(index + 1, tableData.size + 1))
                                 .background(
-                                    when {
-                                        isSelected && isInSelectionMode ->
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                        isHighlighted ->
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                                        rowData.isAggregated ->
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                        else ->
-                                            MaterialTheme.colorScheme.surface
-                                    }
+                                    if ((isSelected && isInSelectionMode) || isHighlighted)
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.card
                                 )
                                 .clickable {
                                     if (isInSelectionMode) {
@@ -1022,14 +1005,86 @@ fun TableScreen(
                                         alignment    = if (colType.key == MeasurementType.COMMENT)
                                             TextAlign.Start else TextAlign.End,
                                         isAggregated = rowData.isAggregated,
+                                        emphasized   = colType == displayedTypes.first(),
                                     )
                                 }
                             }
                         }
-                        HorizontalDivider()
                     }
                 }
             }
+        }
+    }
+    if (isInSelectionMode) {
+        SelectionBar(
+            count        = resolvedSelectionCount,
+            onClose      = { isInSelectionMode = false; clearKeys() },
+            onExport     = { exportSelectedItems() },
+            onChangeUser = {
+                val selectable = allUsersForDialog.filter {
+                    it.id != 0 && it.id != sharedViewModel.selectedUser.value?.id
+                }
+                if (selectable.isNotEmpty()) showChangeUserDialog = true
+                else sharedViewModel.showSnackbar(messageResId = R.string.snackbar_no_other_users_to_change_to)
+            },
+            onDelete     = { if (selectedKeys.isNotEmpty()) showDeleteConfirmDialog = true },
+            onCompare    = { compareSelectedItems() },
+            modifier     = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        )
+    }
+    }
+}
+
+/** Floating actions for the selected rows. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onExport: () -> Unit,
+    onChangeUser: () -> Unit,
+    onDelete: () -> Unit,
+    onCompare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            shape           = CircleShape,
+            color           = MaterialTheme.colorScheme.inverseSurface,
+            contentColor    = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 6.dp,
+        ) {
+            Row(Modifier.height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.desc_cancel_selection_mode))
+                }
+                val countDescription = stringResource(R.string.items_selected_count, count)
+                Text(
+                    text     = count.toString(),
+                    style    = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = countDescription },
+                )
+                IconButton(onClick = onExport) {
+                    Icon(Icons.Filled.FileDownload, stringResource(R.string.desc_export_selected))
+                }
+                IconButton(onClick = onChangeUser) {
+                    Icon(Icons.Filled.SupervisorAccount, stringResource(R.string.desc_change_user))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, stringResource(R.string.desc_delete_selected))
+                }
+            }
+        }
+        // Always offered, never hidden: an action that appears only on the second tick is one
+        // nobody discovers. Picked the wrong number of rows, it says so instead.
+        ExtendedFloatingActionButton(
+            onClick        = onCompare,
+            modifier       = Modifier.height(64.dp),
+            shape          = CircleShape,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        ) {
+            Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.history_compare))
         }
     }
 }
@@ -1063,6 +1118,7 @@ fun TableDataCellInternal(
     fixedText: String? = null,
     isDateCell: Boolean = false,
     isAggregated: Boolean = false,
+    emphasized: Boolean = false,
 ) {
     val symbolColWidth = 18.dp
 
@@ -1132,7 +1188,11 @@ fun TableDataCellInternal(
                         Text(
                             text       = if (cellData.hasTags) highlightTags(cellData.displayValue) else AnnotatedString(cellData.displayValue),
                             style      = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isAggregated) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = when {
+                                emphasized   -> FontWeight.Bold
+                                isAggregated -> FontWeight.SemiBold
+                                else         -> FontWeight.Normal
+                            },
                             color      = if (cellData.inherited) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                             textAlign  = alignment,
                             maxLines   = 2,

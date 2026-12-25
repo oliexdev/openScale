@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +48,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.utils.LocaleUtils
-import com.health.openscale.ui.components.RoundMeasurementIcon
+import com.health.openscale.ui.theme.card
 import com.health.openscale.ui.theme.success
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -84,17 +85,14 @@ fun UserGoalChip(
             .width(CHIP_WIDTH)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundMeasurementIcon(
-                    icon = measurementType.icon.resource,
-                    backgroundTint = typeColor,
-                    size = ICON_SIZE,
-                )
+                MeasurementTypeIconBadge(measurementType, size = ICON_SIZE)
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -221,7 +219,7 @@ fun UserGoalChip(
 
 /** How far past the goal, the goal value itself standing in the footnote. */
 @Composable
-private fun overshootText(progress: GoalProgress, format: (Float, Boolean) -> String): String {
+internal fun overshootText(progress: GoalProgress, format: (Float, Boolean) -> String): String {
     val remaining = progress.remainingToGoal
     val overshoot = abs(remaining)
     if (overshoot < 1e-6f) return stringResource(R.string.progress_goal_reached)

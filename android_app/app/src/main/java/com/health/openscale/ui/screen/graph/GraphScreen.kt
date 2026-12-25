@@ -20,6 +20,7 @@ package com.health.openscale.ui.screen.graph
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -36,6 +37,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -65,6 +69,7 @@ import androidx.navigation.NavController
 import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
+import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.facade.SettingsPreferenceKeys
@@ -75,14 +80,21 @@ import com.health.openscale.core.model.ValueWithDifference
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.MeasurementChart
+import com.health.openscale.ui.screen.components.MeasurementChartTypeFilterRow
+import com.health.openscale.ui.screen.components.StatTileRow
+import com.health.openscale.ui.screen.components.TimeRangeChoiceRow
 import com.health.openscale.ui.screen.components.provideFilterTopBarAction
 import com.health.openscale.ui.screen.components.rememberAddMeasurementActionButton
 import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
+import com.health.openscale.ui.screen.components.rememberContextualSelectedTypeIds
 import com.health.openscale.ui.screen.components.rememberResolvedAggregationLevel
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.overview.MeasurementRowExpandable
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.ui.screen.statistics.MeasurementStatistics
+import com.health.openscale.ui.screen.statistics.calculateStatisticsForType
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -115,6 +127,20 @@ fun GraphScreen(
     )
     val isAggregated = activeAggregationLevel != AggregationLevel.NONE
 
+    // The first selected type is the one summed up above and below the chart.
+    val allTypes by sharedViewModel.measurementTypes.collectAsState()
+    val selectedTypeIds by rememberContextualSelectedTypeIds(
+        screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
+        observeStringSet  = { key, default -> sharedViewModel.observeSetting(key, default) },
+    )
+    val headlineType = remember(allTypes, selectedTypeIds) {
+        allTypes.filter { it.isEnabled && (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT) }
+            .let { types -> if (selectedTypeIds.isEmpty()) types else types.filter { it.id.toString() in selectedTypeIds } }
+            .firstOrNull()
+    }
+    val goals by remember(selectedUserId) { sharedViewModel.getAllGoalsForUser(selectedUserId ?: -1) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
     // ── BottomSheet state ─────────────────────────────────────────────────────
     val sheetState        = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var sheetMeasurementId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -139,7 +165,7 @@ fun GraphScreen(
     // it as a key would re-fire this effect every time. The title and actions are
     // stable after the first composition.
     LaunchedEffect(Unit) {
-        sharedViewModel.setTopBarTitle(resources.getString(R.string.route_title_graph))
+        sharedViewModel.setTopBarTitle(resources.getString(R.string.route_title_trends))
         sharedViewModel.setTopBarActions(listOfNotNull(bluetoothAction, addMeasurementAction, timeFilterAction))
     }
 
@@ -291,8 +317,9 @@ fun GraphScreen(
                     } else {
                         // MeasurementChart internally calls screenFlow(GRAPH_CONTEXT, useSmoothing=true)
                         // which hits the ViewModel cache — no second pipeline is created.
-                        MeasurementChart(
-                            modifier          = Modifier.fillMaxSize(),
+                        val measurementChart: @Composable (Modifier) -> Unit = { chartModifier -> MeasurementChart(
+                            modifier          = chartModifier,
+                            showTypeFilterRow = false,
                             sharedViewModel   = sharedViewModel,
                             screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
                             showFilterControls = true,
@@ -318,7 +345,50 @@ fun GraphScreen(
                                     lastTapAt = now
                                 }
                             },
-                        )
+                        ) }
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            // Short windows (phone landscape) keep the whole height for the chart.
+                            val showSummary = maxHeight > 520.dp
+                            Column {
+                                if (showSummary) TimeRangeChoiceRow(
+                                    screenContextName = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
+                                    sharedViewModel   = sharedViewModel,
+                                    modifier          = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
+                                )
+                                MeasurementChartTypeFilterRow(
+                                    sharedViewModel    = sharedViewModel,
+                                    screenContextName  = SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT,
+                                    showFilterControls = true,
+                                )
+                                val headline = headlineType?.takeIf { showSummary }
+                                val stats = remember(state, headline) {
+                                    headline?.let { calculateStatisticsForType(state.data.map { m -> m.enriched }, it) }
+                                }
+                                Card(
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                    shape    = MaterialTheme.shapes.extraLarge,
+                                    colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
+                                ) {
+                                    if (headline != null && stats != null) TrendHeadline(headline, stats)
+                                    measurementChart(Modifier.fillMaxSize().padding(top = 8.dp, bottom = 12.dp))
+                                }
+                                if (headline != null && stats != null) {
+                                    fun format(value: Float?) =
+                                        value?.let { LocaleUtils.formatValueForDisplay(it.toString(), headline.unit) } ?: "-"
+                                    StatTileRow(
+                                        stats = listOfNotNull(
+                                            stringResource(R.string.statistics_label_min) to format(stats.minValue),
+                                            stringResource(R.string.statistics_label_max) to format(stats.maxValue),
+                                            stringResource(R.string.statistics_label_average) to format(stats.averageValue),
+                                            goals.firstOrNull { it.measurementTypeId == headline.id }?.let {
+                                                stringResource(R.string.measurement_type_label_goal) to format(it.goalValue)
+                                            },
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -347,6 +417,42 @@ fun GraphScreen(
         ) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 sheetAggregate?.let { aggregateDetails(it) } ?: sheetMeasurement?.let { measurementDetails(it) }
+            }
+        }
+    }
+}
+
+/** The latest value of [type] and its change over the shown time range. */
+@Composable
+private fun TrendHeadline(type: MeasurementType, stats: MeasurementStatistics) {
+    val last = stats.lastValue ?: return
+    Row(
+        modifier          = Modifier.fillMaxWidth().padding(start = 20.dp, top = 16.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text  = type.getDisplayName(LocalContext.current),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text     = LocaleUtils.formatValueForDisplay(last.toString(), type.unit),
+                style    = MaterialTheme.typography.displaySmall,
+                maxLines = 1,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text  = LocaleUtils.formatValueForDisplay((stats.difference ?: 0f).toString(), type.unit, includeSign = true),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            stats.firstValueDate?.let {
+                Text(
+                    text  = stringResource(R.string.progress_since_date, LocaleUtils.formatCompactDate(it)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

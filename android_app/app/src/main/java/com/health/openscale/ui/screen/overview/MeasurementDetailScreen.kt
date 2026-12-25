@@ -30,34 +30,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
@@ -80,7 +92,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.navigation.NavController
 import androidx.window.core.layout.WindowSizeClass
@@ -89,6 +104,8 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.components.MeasurementTypeIconBadge
+import com.health.openscale.ui.screen.components.connectedRowShape
 import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementValue
@@ -98,7 +115,6 @@ import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.components.MeasurementImageThumbnail
-import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.screen.dialog.DateInputDialog
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
@@ -108,6 +124,7 @@ import com.health.openscale.ui.screen.dialog.TextInputDialog
 import com.health.openscale.ui.screen.dialog.TimeInputDialog
 import com.health.openscale.ui.screen.dialog.UserInputDialog
 import com.health.openscale.ui.shared.TopBarAction
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.DateFormat
@@ -331,159 +348,149 @@ fun MeasurementDetailScreen(
         showDiscardConfirmation = true
     }
 
-    // Configure the top bar save action.
-    LaunchedEffect(currentUserIdState, measurementTimestampState, measurementId) {
-        val actions = mutableListOf<TopBarAction>()
-
-        if (measurementId > 0) {
-            actions.add(
+    LaunchedEffect(measurementTimestampState, measurementId) {
+        sharedViewModel.setTopBarActions(
+            if (measurementId > 0) listOf(
                 TopBarAction(
                     icon = Icons.Default.Delete,
                     contentDescription = resources.getString(R.string.action_delete_measurement_desc,dateFormat.format(Date(measurementTimestampState))),
                     onClick = { showDeleteConfirmation = true }
                 )
-            )
+            ) else emptyList()
+        )
+    }
+
+    fun saveMeasurement() {
+        val effectiveUserIdForSave = pendingUserId ?: currentUserIdState
+
+        if (effectiveUserIdForSave == -1) {
+            Toast.makeText(context, R.string.toast_no_user_selected, Toast.LENGTH_SHORT).show()
+            return
         }
 
-        actions.add(
-            TopBarAction(
-                icon = Icons.Default.Save,
-                contentDescription = resources.getString(R.string.action_save_measurement),
-                onClick = {
-                    val effectiveUserIdForSave = pendingUserId ?: currentUserIdState
+        if (currentMeasurementDbId == 0 &&
+            lastMeasurementToPreloadFrom != null &&
+            lastMeasurementToPreloadFrom!!.measurement.userId == effectiveUserIdForSave &&
+            measurementTimestampState == lastMeasurementToPreloadFrom!!.measurement.timestamp
+        ) {
+            Toast.makeText(context, R.string.toast_duplicate_timestamp, Toast.LENGTH_LONG).show()
+            return
+        }
 
-                    if (effectiveUserIdForSave == -1) {
-                        Toast.makeText(context, R.string.toast_no_user_selected, Toast.LENGTH_SHORT).show()
-                        return@TopBarAction
-                    }
-
-                    if (currentMeasurementDbId == 0 &&
-                        lastMeasurementToPreloadFrom != null &&
-                        lastMeasurementToPreloadFrom!!.measurement.userId == effectiveUserIdForSave &&
-                        measurementTimestampState == lastMeasurementToPreloadFrom!!.measurement.timestamp
-                    ) {
-                        Toast.makeText(context, R.string.toast_duplicate_timestamp, Toast.LENGTH_LONG).show()
-                        return@TopBarAction
-                    }
-
-                    val measurementToSave = Measurement(
-                        id = currentMeasurementDbId,
-                        userId = effectiveUserIdForSave,
-                        timestamp = measurementTimestampState,
-                        source = if (currentMeasurementDbId == 0) MeasurementSource.Manual
-                            else loadedData?.measurement?.source ?: MeasurementSource.Unknown
-                    )
-
-                    val valueList = mutableListOf<MeasurementValue>()
-                    var allConversionsOk = true
-
-                    allMeasurementTypes
-                        .filterNot { it.inputType == InputFieldType.DATE || it.inputType == InputFieldType.TIME }
-                        .filterNot { it.isDerived }
-                        .forEach { type ->
-                            val inputString = valuesState[type.id]?.trim()
-
-                            if (inputString.isNullOrBlank()) return@forEach // Skip empty values
-
-                            val existingValueId =
-                                if (measurementId != -1 && measurementId != 0) {
-                                    loadedData?.values?.find { v -> v.type.id == type.id }?.value?.id
-                                        ?: 0
-                                } else 0
-
-                            var floatVal: Float? = null
-                            var intVal: Int? = null
-                            var textVal: String? = null
-
-                            when (type.inputType) {
-                                InputFieldType.FLOAT -> {
-                                    floatVal = inputString.toFloatOrNull()
-                                    if (floatVal == null) {
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(
-                                                R.string.toast_invalid_number_format,
-                                                type.getDisplayName(context),
-                                                inputString
-                                            ),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        allConversionsOk = false
-                                    }
-                                }
-
-                                InputFieldType.INT -> {
-                                    intVal = inputString.toIntOrNull()
-                                    if (intVal == null) {
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(
-                                                R.string.toast_invalid_integer_format,
-                                                type.getDisplayName(context),
-                                                inputString
-                                            ),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                        allConversionsOk = false
-                                    }
-                                }
-
-                                InputFieldType.TEXT, InputFieldType.IMAGE -> {
-                                    textVal = inputString
-                                }
-
-                                else -> { /* Should not happen due to filters */
-                                }
-                            }
-
-                            if (!allConversionsOk) return@TopBarAction // Stop processing if a conversion error occurred.
-
-                            valueList.add(
-                                MeasurementValue(
-                                    id = existingValueId,
-                                    measurementId = 0, // This will be set by the ViewModel/Repository upon insertion.
-                                    typeId = type.id,
-                                    floatValue = floatVal,
-                                    intValue = intVal,
-                                    textValue = textVal,
-                                    dateValue = null, // Date/Time values are not stored this way.
-                                    inherited = inheritedTexts[type.id] == inputString
-                                )
-                            )
-                        }
-
-                    // Rechecked here: a changed weight changes the range of masses stored as percentages.
-                    valueList.forEach { v ->
-                        val type = allMeasurementTypes.firstOrNull { it.id == v.typeId } ?: return@forEach
-                        val number = v.floatValue ?: v.intValue?.toFloat() ?: return@forEach
-                        implausibleMessage(type, number, measurementToSave.source)?.let { message ->
-                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                            return@TopBarAction
-                        }
-                    }
-
-                    // Any conversion error returned early above, so saving is safe here.
-                    // Fire-and-forget on the ViewModel's scope → the save completes even though we
-                    // navigate away immediately; the result snackbar is shown by the ViewModel
-                    // (and may appear on the previous screen).
-                    savedImages = valueList.mapNotNull { it.textValue }.toSet()
-                    if (measurementToSave.id == 0) {
-                        sharedViewModel.saveMeasurement(measurementToSave, valueList)
-                    } else {
-                        val loaded = initialValues.orEmpty()
-                        sharedViewModel.updateMeasurement(
-                            measurementToSave,
-                            changedValues = valueList.filter { valuesState[it.typeId] != loaded[it.typeId] },
-                            clearedTypeIds = loaded.keys.filter { valuesState[it].isNullOrBlank() }.toSet(),
-                        )
-                    }
-                    pendingUserId = null
-                    isPendingNavigation = true
-                    navController.popBackStack()
-                }
-            )
+        val measurementToSave = Measurement(
+            id = currentMeasurementDbId,
+            userId = effectiveUserIdForSave,
+            timestamp = measurementTimestampState,
+            source = if (currentMeasurementDbId == 0) MeasurementSource.Manual
+                else loadedData?.measurement?.source ?: MeasurementSource.Unknown
         )
-        sharedViewModel.setTopBarActions(actions)
+
+        val valueList = mutableListOf<MeasurementValue>()
+        var allConversionsOk = true
+
+        allMeasurementTypes
+            .filterNot { it.inputType == InputFieldType.DATE || it.inputType == InputFieldType.TIME }
+            .filterNot { it.isDerived }
+            .forEach { type ->
+                val inputString = valuesState[type.id]?.trim()
+
+                if (inputString.isNullOrBlank()) return@forEach // Skip empty values
+
+                val existingValueId =
+                    if (measurementId != -1 && measurementId != 0) {
+                        loadedData?.values?.find { v -> v.type.id == type.id }?.value?.id
+                            ?: 0
+                    } else 0
+
+                var floatVal: Float? = null
+                var intVal: Int? = null
+                var textVal: String? = null
+
+                when (type.inputType) {
+                    InputFieldType.FLOAT -> {
+                        floatVal = inputString.toFloatOrNull()
+                        if (floatVal == null) {
+                            Toast.makeText(
+                                context,
+                                resources.getString(
+                                    R.string.toast_invalid_number_format,
+                                    type.getDisplayName(context),
+                                    inputString
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            allConversionsOk = false
+                        }
+                    }
+
+                    InputFieldType.INT -> {
+                        intVal = inputString.toIntOrNull()
+                        if (intVal == null) {
+                            Toast.makeText(
+                                context,
+                                resources.getString(
+                                    R.string.toast_invalid_integer_format,
+                                    type.getDisplayName(context),
+                                    inputString
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                            allConversionsOk = false
+                        }
+                    }
+
+                    InputFieldType.TEXT, InputFieldType.IMAGE -> {
+                        textVal = inputString
+                    }
+
+                    else -> { /* Should not happen due to filters */
+                    }
+                }
+
+                if (!allConversionsOk) return // Stop processing if a conversion error occurred.
+
+                valueList.add(
+                    MeasurementValue(
+                        id = existingValueId,
+                        measurementId = 0, // This will be set by the ViewModel/Repository upon insertion.
+                        typeId = type.id,
+                        floatValue = floatVal,
+                        intValue = intVal,
+                        textValue = textVal,
+                        dateValue = null, // Date/Time values are not stored this way.
+                        inherited = inheritedTexts[type.id] == inputString
+                    )
+                )
+            }
+
+        // Rechecked here: a changed weight changes the range of masses stored as percentages.
+        valueList.forEach { v ->
+            val type = allMeasurementTypes.firstOrNull { it.id == v.typeId } ?: return@forEach
+            val number = v.floatValue ?: v.intValue?.toFloat() ?: return@forEach
+            implausibleMessage(type, number, measurementToSave.source)?.let { message ->
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+
+        // Any conversion error returned early above, so saving is safe here.
+        // Fire-and-forget on the ViewModel's scope → the save completes even though we
+        // navigate away immediately; the result snackbar is shown by the ViewModel
+        // (and may appear on the previous screen).
+        savedImages = valueList.mapNotNull { it.textValue }.toSet()
+        if (measurementToSave.id == 0) {
+            sharedViewModel.saveMeasurement(measurementToSave, valueList)
+        } else {
+            val loaded = initialValues.orEmpty()
+            sharedViewModel.updateMeasurement(
+                measurementToSave,
+                changedValues = valueList.filter { valuesState[it.typeId] != loaded[it.typeId] },
+                clearedTypeIds = loaded.keys.filter { valuesState[it].isNullOrBlank() }.toSet(),
+            )
+        }
+        pendingUserId = null
+        isPendingNavigation = true
+        navController.popBackStack()
     }
 
     // Show loading indicator while data for an existing measurement is being fetched.
@@ -497,41 +504,79 @@ fun MeasurementDetailScreen(
             CircularProgressIndicator()
         }
     } else {
-        // Main content: List of measurement value edit rows.
-        Column(modifier = Modifier.padding(16.dp)) {
-            // One column on phones; expanded windows put the fields side by side as tiles
+        val activeTypes = allMeasurementTypes.filter { it.isEnabled }
+        val dateTypes   = activeTypes.filter { it.inputType == InputFieldType.DATE || it.inputType == InputFieldType.TIME }
+        val heroType    = activeTypes.firstOrNull { it.key == MeasurementType.WEIGHT && it.inputType == InputFieldType.FLOAT }
+        val rowTypes    = activeTypes - dateTypes.toSet() - setOfNotNull(heroType)
+
+        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+            // One connected group on phones; expanded windows put the fields side by side as tiles
             // instead of stretching each row across the whole width.
             val useTiles = currentWindowAdaptiveInfoV2().windowSizeClass
                 .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-            val tileModifier = if (useTiles) {
-                Modifier
-                    .clip(CardDefaults.shape)
-                    .background(CardDefaults.cardColors().containerColor) // same as the overview cards
-                    .heightIn(min = 64.dp) // same height with or without the increment buttons
-                    .padding(horizontal = 12.dp)
-            } else {
-                Modifier
-            }
+            val gap = if (useTiles) 12.dp else 3.dp
             LazyVerticalGrid(
-                columns               = GridCells.Adaptive(minSize = 360.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement   = Arrangement.spacedBy(if (useTiles) 12.dp else 0.dp),
+                columns               = if (useTiles) GridCells.Adaptive(minSize = 360.dp) else GridCells.Fixed(1),
+                modifier              = Modifier.weight(1f),
+                contentPadding        = PaddingValues(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement   = Arrangement.spacedBy(gap),
             ) {
-                val activeMeasurementTypes = allMeasurementTypes.filter { it.isEnabled }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        modifier            = Modifier.padding(bottom = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            dateTypes.forEachIndexed { index, type ->
+                                val isDate = type.inputType == InputFieldType.DATE
+                                val start  = if (index == 0) 28.dp else 8.dp
+                                val end    = if (index == dateTypes.lastIndex) 28.dp else 8.dp
+                                Surface(
+                                    onClick  = {
+                                        if (isDate) showDatePickerForMainTimestamp = true
+                                        else showTimePickerForMainTimestamp = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape    = RoundedCornerShape(start, end, end, start),
+                                    color    = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                ) {
+                                    Row(
+                                        modifier              = Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment     = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector        = if (isDate) Icons.Default.CalendarToday else Icons.Default.Schedule,
+                                            contentDescription = type.getDisplayName(context),
+                                            modifier           = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text  = (if (isDate) dateFormat else timeFormat).format(Date(measurementTimestampState)),
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (heroType != null) {
+                            WeightHero(
+                                type        = heroType,
+                                value       = valuesState[heroType.id],
+                                onEdit      = { dialogTargetType = heroType },
+                                onIncrement = { valuesState[heroType.id] = incrementValue(valuesState[heroType.id] ?: "0.0", heroType) },
+                                onDecrement = { valuesState[heroType.id] = decrementValue(valuesState[heroType.id] ?: "0.0", heroType) },
+                            )
+                        }
+                    }
+                }
 
-                items(activeMeasurementTypes, key = { it.id }) { type ->
+                itemsIndexed(rowTypes, key = { _, type -> type.id }) { index, type ->
                     val displayValue: String
                     val currentValueForIncrementDecrement: String? // Used for increment/decrement operations
 
                     when (type.inputType) {
-                        InputFieldType.DATE -> {
-                            displayValue = dateFormat.format(Date(measurementTimestampState))
-                            currentValueForIncrementDecrement = null // Not applicable
-                        }
-                        InputFieldType.TIME -> {
-                            displayValue = timeFormat.format(Date(measurementTimestampState))
-                            currentValueForIncrementDecrement = null // Not applicable
-                        }
                         InputFieldType.USER -> {
                             val effectiveUserId = pendingUserId ?: currentUserIdState
                             val selectedUserName = allUsers
@@ -557,14 +602,12 @@ fun MeasurementDetailScreen(
                     MeasurementValueEditRow(
                         type = type,
                         inherited = inheritedTexts[type.id]?.let { it == valuesState[type.id] } == true,
-                        value = if (displayValue.isBlank() && type.inputType != InputFieldType.DATE && type.inputType != InputFieldType.TIME) {
-                            stringResource(R.string.placeholder_empty_value) // Default placeholder for empty non-date/time values
+                        value = if (displayValue.isBlank()) {
+                            stringResource(R.string.placeholder_empty_value)
                         } else displayValue,
                         onEditClick = {
                             if (!type.isDerived) {
                                 when (type.inputType) {
-                                    InputFieldType.DATE -> showDatePickerForMainTimestamp = true
-                                    InputFieldType.TIME -> showTimePickerForMainTimestamp = true
                                     InputFieldType.USER -> showUserPicker = true
                                     InputFieldType.IMAGE -> imageSheetType = type
                                     InputFieldType.SOURCE -> Unit // Read-only
@@ -590,9 +633,19 @@ fun MeasurementDetailScreen(
                                 valuesState[type.id] = decrementValue(currentStr, type)
                             }
                         } else null,
-                        modifier = tileModifier,
+                        modifier = Modifier
+                            .clip(if (useTiles) CardDefaults.shape else connectedRowShape(index, rowTypes.size))
+                            .background(MaterialTheme.colorScheme.card),
                     )
                 }
+            }
+            Button(
+                onClick  = { saveMeasurement() },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(64.dp),
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.action_save_measurement), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -818,14 +871,60 @@ fun MeasurementDetailScreen(
     }
 }
 
+/** The weight as the form's headline, with large buttons to step it up and down. */
+@Composable
+private fun WeightHero(
+    type: MeasurementType,
+    value: String?,
+    onEdit: () -> Unit,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+) {
+    val name = type.getDisplayName(LocalContext.current)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape    = MaterialTheme.shapes.extraLarge,
+        color    = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val buttonModifier = Modifier.size(width = 64.dp, height = 80.dp)
+                FilledIconButton(onDecrement, buttonModifier, shape = MaterialTheme.shapes.large) {
+                    Icon(Icons.Default.Remove, stringResource(R.string.content_desc_decrease_value, name))
+                }
+                Text(
+                    text      = value?.let { LocaleUtils.formatValueForDisplay(it, type.unit) }
+                        ?: stringResource(R.string.placeholder_empty_value),
+                    modifier  = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(
+                            onClickLabel = stringResource(R.string.content_desc_edit_value, name),
+                            onClick      = onEdit,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    autoSize  = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 56.sp),
+                    style     = MaterialTheme.typography.displayLarge.copy(lineHeight = 1.1.em),
+                    textAlign = TextAlign.Center,
+                    maxLines  = 1,
+                )
+                FilledIconButton(onIncrement, buttonModifier, shape = MaterialTheme.shapes.large) {
+                    Icon(Icons.Default.Add, stringResource(R.string.content_desc_increase_value, name))
+                }
+            }
+        }
+    }
+}
+
 /**
  * A Composable that displays a row for editing a single measurement value.
- * It shows the measurement type's icon, name, current value, and an edit button.
+ * It shows the measurement type's icon, name and current value.
  * For numeric types, it can also show increment/decrement buttons.
  *
  * @param type The [MeasurementType] this row represents.
  * @param value The current string value to display for the measurement type.
- * @param onEditClick Lambda triggered when the user clicks the row or edit button.
+ * @param onEditClick Lambda triggered when the user clicks the row.
  * @param showIncrementDecrement Whether to show increment and decrement buttons (for numeric types).
  * @param onIncrement Lambda triggered when the increment button is clicked.
  * @param onDecrement Lambda triggered when the decrement button is clicked.
@@ -846,26 +945,30 @@ fun MeasurementValueEditRow(
 ) {
     val context = LocalContext.current
     val editable = !type.isDerived && type.inputType != InputFieldType.SOURCE
+    val displayText = when (type.inputType) {
+        InputFieldType.FLOAT, InputFieldType.INT -> LocaleUtils.formatValueForDisplay(value, type.unit)
+        InputFieldType.IMAGE -> if (imageFile == null) value else null
+        else -> value
+    }
+    // Texts can be long and go below the name, everything else into a field at the end.
+    val isText = type.inputType == InputFieldType.TEXT
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .clickable(onClick = onEditClick, enabled = editable)
+            .clickable(
+                enabled = editable,
+                onClickLabel = stringResource(R.string.content_desc_edit_value, type.getDisplayName(context)),
+                onClick = onEditClick,
+            )
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        RoundMeasurementIcon(
-            icon = type.icon.resource,
-            backgroundTint = Color(type.color),
-        )
+        MeasurementTypeIconBadge(type, size = 22.dp)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = type.getDisplayName(context), style = MaterialTheme.typography.bodyLarge)
-            val displayText = when (type.inputType) {
-                InputFieldType.FLOAT, InputFieldType.INT -> LocaleUtils.formatValueForDisplay(value, type.unit)
-                InputFieldType.TEXT, InputFieldType.USER, InputFieldType.DATE, InputFieldType.TIME, InputFieldType.SOURCE -> value
-                InputFieldType.IMAGE -> if (imageFile == null) value else null
-            }
-            if (displayText != null) {
+            Text(text = type.getDisplayName(context), style = MaterialTheme.typography.titleSmall)
+            if (displayText != null && isText) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (type.key == MeasurementType.COMMENT) highlightTags(displayText) else AnnotatedString(displayText),
@@ -878,6 +981,23 @@ fun MeasurementValueEditRow(
                     }
                 }
             }
+        }
+        if (displayText != null && !isText) {
+            if (inherited) InheritedValueIcon()
+            Text(
+                text = displayText,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .widthIn(min = 84.dp)
+                    // Without a background, the value reads as fixed.
+                    .background(
+                        if (editable) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                        RoundedCornerShape(14.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
         }
         if (imageLoading) {
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
@@ -899,13 +1019,6 @@ fun MeasurementValueEditRow(
                 IconButton(onClick = onDecrement, modifier = Modifier.size(24.dp)) {
                     Icon(Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.content_desc_decrease_value, type.getDisplayName(context)))
                 }
-            }
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-
-        if (editable) {
-            IconButton(onClick = onEditClick, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.content_desc_edit_value, type.getDisplayName(context)))
             }
         }
     }

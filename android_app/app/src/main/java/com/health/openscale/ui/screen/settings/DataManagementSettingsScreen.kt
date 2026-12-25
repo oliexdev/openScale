@@ -64,6 +64,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -80,6 +81,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -90,6 +92,8 @@ import androidx.documentfile.provider.DocumentFile
 import com.health.openscale.R
 import com.health.openscale.core.data.BackupInterval
 import com.health.openscale.core.data.User
+import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -140,8 +144,15 @@ sealed class DataManagementSettingListItem {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataManagementSettingsScreen(
+    sharedViewModel: SharedViewModel,
     settingsViewModel: SettingsViewModel
 ) {
+    val screenTitle = stringResource(R.string.settings_item_data_management)
+    LaunchedEffect(screenTitle) {
+        sharedViewModel.setTopBarTitle(screenTitle)
+        sharedViewModel.setTopBarActions(emptyList())
+    }
+
     val users by settingsViewModel.allUsers.collectAsState()
     val showUserSelectionDialogForExport by settingsViewModel.showUserSelectionDialogForExport.collectAsState()
     val exportPhotoChoiceUserId by settingsViewModel.exportPhotoChoiceUserId.collectAsState()
@@ -416,8 +427,7 @@ fun DataManagementSettingsScreen(
 
         item {
             Spacer(modifier = Modifier.height(24.dp))
-            Text(stringResource(R.string.settings_auto_backup_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            Text(stringResource(R.string.settings_auto_backup_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             Spacer(modifier = Modifier.height(8.dp))
         }
 
@@ -575,7 +585,6 @@ fun DataManagementSettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(stringResource(R.string.settings_danger_zone), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 Spacer(modifier = Modifier.height(8.dp))
             }
             items(destructiveDataManagementItems.size) { index ->
@@ -676,9 +685,11 @@ fun SettingsCardItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp) // Consistent padding
+            .clip(MaterialTheme.shapes.medium)
             .clickable(enabled = currentClickable, onClick = onClick)
     ) {
         ListItem(
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.card),
             headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge, color = textColor) },
             supportingContent = supportingText?.let { { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)) } },
             leadingContent = customLeadingContent ?: icon?.let {

@@ -23,7 +23,7 @@
     <string name="content_desc_warning_icon">Warning Icon</string>
     <string name="content_desc_restore_icon">Restore Icon</string>
     <string name="content_desc_information">Information</string>
-    <string name="content_desc_open_menu">Open menu</string>
+    <string name="content_desc_user_menu">Users and settings</string>
     <string name="content_desc_back">Back</string>
     <string name="content_desc_selected">Selected</string>
     <string name="derived_backfill_start">Calculating derived values …</string>
@@ -39,7 +39,8 @@
     <!-- Route & Screen Titles -->
     <string name="route_title_overview">Overview</string>
     <string name="route_title_graph">Charts</string>
-    <string name="route_title_table">Table</string>
+    <string name="route_title_trends">Trends</string>
+    <string name="route_title_history">History</string>
     <string name="route_title_statistics">Statistics</string>
     <string name="route_title_insights">Insights</string>
     <string name="route_title_settings">Settings</string>
@@ -112,6 +113,27 @@
     <!-- %1$s is date/time -->
     <string name="error_deleting_measurement">Couldn\'t delete measurement. Please try again.</string>
     <string name="action_undo">Undo</string>
+    <!-- Overview -->
+    <string name="weigh_in">Weigh in</string>
+    <string name="weigh_in_connecting">Connecting…</string>
+    <string name="weigh_in_disconnect">Disconnect</string>
+    <string name="weigh_in_connecting_hint">Step on the scale to wake it up</string>
+    <string name="weigh_in_step_on">Step on the scale</string>
+    <string name="weigh_in_step_on_hint">Stay on it until the measurement is complete</string>
+    <string name="weigh_in_saved">Measurement saved</string>
+    <string name="weigh_in_not_connected">Not connected</string>
+    <string name="weigh_in_not_connected_hint">Wake up the scale and try again</string>
+    <string name="weigh_in_connect">Connect</string>
+    <string name="weigh_in_done">Done</string>
+    <string name="weigh_in_by_hand">Enter by hand</string>
+    <string name="weigh_in_step_connected">Connection</string>
+    <string name="weigh_in_step_done">Completed</string>
+    <string name="weigh_in_step_pending">Pending</string>
+    <string name="overview_earlier">Earlier</string>
+    <string name="evaluation_state_low">Low</string>
+    <string name="evaluation_state_normal">Normal</string>
+    <string name="evaluation_state_high">High</string>
+    <string name="evaluation_state_check">Check value</string>
     <string name="cd_chart_handle_resize">Drag to resize the chart, or tap to collapse it</string>
     <string name="cd_chart_handle_show">Tap to show the chart</string>
     <string name="dialog_title_discard_changes">Discard changes?</string>
@@ -517,6 +539,10 @@
     <string name="time_range_last_30_days">Last 30 Days</string>
     <string name="time_range_last_365_days">Last 365 Days</string>
     <string name="time_range_custom">Custom Days</string>
+    <string name="time_range_short_7_days">7 days</string>
+    <string name="time_range_short_30_days">30 days</string>
+    <string name="time_range_short_365_days">1 year</string>
+    <string name="time_range_short_all">All</string>
     <string name="time_range_custom_from_to">From %1$s to %2$s</string>
     <string name="time_range_custom_since">Since %1$s</string>
     <string name="time_range_custom_dialog_title">Select date range</string>
@@ -535,6 +561,12 @@
     <string name="aggregation_level_week">Week</string>
     <string name="aggregation_level_month">Months</string>
     <string name="aggregation_level_year">Year</string>
+    <string name="history_level_entries">Entries</string>
+    <string name="history_level_days">Days</string>
+    <string name="history_level_weeks">Weeks</string>
+    <string name="history_level_months">Months</string>
+    <string name="history_level_years">Years</string>
+    <string name="history_compare">Compare</string>
     <string name="line_chart_no_plottable_types">No plottable chart types available.</string>
     <string name="line_chart_no_data_to_display">No data to display.</string>
     <string name="line_chart_no_data_for_type_in_range">No data for %1$s in the selected range.</string>
@@ -580,6 +612,9 @@
     <string name="insights_label_bulking">Bulking</string>
     <string name="insights_label_mixed_loss">Mixed Loss</string>
     <string name="insights_label_fat_gain">Fat Gain</string>
+    <string name="insights_label_fat_loss">Fat Loss</string>
+    <string name="insights_label_muscle_gain">Muscle Gain</string>
+    <string name="insights_label_undefined">No clear pattern</string>
     <string name="insights_placeholder_measurement_analysis">At least %1$d measurements are needed to analyse how your body changed over time.</string>
     <string name="insights_placeholder_weekday">At least %1$d measurements per weekday are needed to detect weekly habits.</string>
     <string name="insights_placeholder_seasonal">At least %1$d years of data are needed to detect seasonal patterns.</string>
@@ -651,6 +686,17 @@
     <string name="settings_item_chart">Chart</string>
     <string name="settings_item_data_management">Data Management</string>
     <string name="settings_item_about">About</string>
+    <string name="settings_item_general_summary">Theme, language, reminders</string>
+    <string name="settings_item_user_summary">Profiles, body size, assisted weighing</string>
+    <string name="settings_item_measurement_types_summary">Order, colours, units, formulas</string>
+    <string name="settings_item_bluetooth_summary">Scales, automatic connection</string>
+    <string name="settings_item_chart_summary">Smoothing, goal lines, projection</string>
+    <string name="settings_item_data_management_summary">CSV and ZIP export, backups</string>
+    <string name="settings_item_about_summary">Licence and source code</string>
+    <string name="settings_scale_none">No scale yet</string>
+    <string name="settings_scale_find">Find a scale</string>
+    <string name="settings_scale_find_another">Find another scale</string>
+    <string name="settings_privacy_note">No account, no cloud. Your measurements stay on this device.</string>
     <!-- General Settings Screen -->
     <string name="settings_general_title">General Settings</string>
     <string name="settings_language_label">Language</string>
@@ -1076,7 +1122,6 @@
 
     <!-- Measurement comparison -->
     <string name="route_title_measurement_comparison">Comparison</string>
-    <string name="desc_compare_selected">Compare the two selected measurements</string>
     <string name="comparison_select_two">Select exactly two measurements to compare them.</string>
     <string name="comparison_days_apart">%1$d days apart</string>
     <string name="comparison_same_day">Same day</string>

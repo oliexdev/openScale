@@ -24,6 +24,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.health.openscale.R
@@ -32,6 +34,8 @@ import com.health.openscale.core.data.TimeRangeFilter
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.ui.shared.SharedViewModel
 import java.util.Date
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 internal const val TIME_RANGE_SUFFIX = "_time_range"
 internal const val AGGREGATION_LEVEL_SUFFIX = "_aggregation_level"
@@ -163,4 +167,31 @@ fun rememberContextualBooleanSetting(
 ): State<Boolean> {
     val key = remember(screenContextName, settingSuffix) { "${screenContextName}${settingSuffix}" }
     return observeBoolean(key, defaultValue).collectAsState(initial = defaultValue)
+}
+
+/** The time ranges of the filter menu as buttons; none is marked while a custom range is active. */
+@Composable
+internal fun TimeRangeChoiceRow(
+    screenContextName: String,
+    sharedViewModel: SharedViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val timeRange by rememberResolvedTimeRangeState(screenContextName, sharedViewModel)
+    ConnectedChoiceRow(
+        options = listOf(
+            TimeRangeFilter.LAST_7_DAYS to stringResource(R.string.time_range_short_7_days),
+            TimeRangeFilter.LAST_30_DAYS to stringResource(R.string.time_range_short_30_days),
+            TimeRangeFilter.LAST_365_DAYS to stringResource(R.string.time_range_short_365_days),
+            TimeRangeFilter.ALL_DAYS to stringResource(R.string.time_range_short_all),
+        ),
+        selected = timeRange.first,
+        onSelect = { range ->
+            scope.launch {
+                val context = sharedViewModel.filterContext(screenContextName, TIME_RANGE_SUFFIX).first()
+                sharedViewModel.saveSetting("${context}${TIME_RANGE_SUFFIX}", range.name)
+            }
+        },
+        modifier = modifier,
+    )
 }

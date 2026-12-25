@@ -704,6 +704,10 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Id of the measurement saved last for [userId], whatever its date; 0 without any. */
+    suspend fun newestMeasurementId(userId: Int): Int =
+        measurementFacade.getMeasurementsForUser(userId).first().maxOfOrNull { it.measurement.id } ?: 0
+
     /** The selected user's measurements in the time range of [screenContextName], unsmoothed, oldest first. */
     suspend fun reportMeasurements(screenContextName: String, level: AggregationLevel): List<AggregatedMeasurement> {
         val uid = selectedUserId.value ?: return emptyList()

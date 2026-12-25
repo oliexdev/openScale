@@ -29,14 +29,20 @@ import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -47,6 +53,42 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
+
+/** The app's primary action: opens the weigh-in with the saved scale, or the scale search without one. */
+@Composable
+fun WeighInButton(
+    bluetoothViewModel: BluetoothViewModel,
+    sharedViewModel: SharedViewModel,
+    navController: NavController,
+    showLabel: Boolean
+) {
+    val action = rememberBluetoothActionButton(bluetoothViewModel, sharedViewModel, navController)
+    val savedDevice by bluetoothViewModel.savedDevice.collectAsState()
+    val onClick = {
+        if (savedDevice == null) action.onClick()
+        else navController.navigate(Routes.WEIGH_IN) { launchSingleTop = true }
+    }
+    val description = if (savedDevice == null) action.contentDescription else stringResource(R.string.weigh_in)
+    val icon: @Composable () -> Unit = {
+        Icon(action.icon, description, tint = action.tint ?: LocalContentColor.current)
+    }
+    if (showLabel) {
+        ExtendedFloatingActionButton(
+            onClick = onClick,
+            icon = icon,
+            text = {
+                Text(stringResource(R.string.weigh_in))
+            },
+            containerColor = MaterialTheme.colorScheme.primary
+        )
+    } else {
+        FloatingActionButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.primary,
+            content = icon
+        )
+    }
+}
 
 /**
  * Creates and remembers a [TopBarAction] for Bluetooth connectivity.

@@ -67,7 +67,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -76,10 +75,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
-import com.health.openscale.ui.components.RoundMeasurementIcon
+import com.health.openscale.ui.screen.components.MeasurementTypeIconBadge
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -283,13 +283,11 @@ fun MeasurementTypeSettingsScreen(
                 val cardColors = if (isSelected) {
                     CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 } else {
-                    CardDefaults.cardColors()
+                    CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card)
                 }
                 val itemAlpha = if (type.isEnabled) 1f else 0.6f
                 val textColor = if (type.isEnabled) LocalContentColor.current
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                val iconBackgroundAlpha = if (type.isEnabled) 1f else 0.7f
-                val iconTintAlpha = if (type.isEnabled) 1f else 0.7f
 
 
                 Card(
@@ -335,13 +333,7 @@ fun MeasurementTypeSettingsScreen(
                         }
 
                         // Icon
-                        val iconMeasurementType = remember(type.icon) {type.icon }
-                        RoundMeasurementIcon(
-                            icon = iconMeasurementType.resource,
-                            iconTint = Color.Black.copy(alpha = iconTintAlpha),
-                            backgroundTint = Color(type.color).copy(alpha = iconBackgroundAlpha),
-                            modifier = Modifier.size(48.dp)
-                        )
+                        MeasurementTypeIconBadge(type)
 
                         Spacer(Modifier.size(16.dp))
 

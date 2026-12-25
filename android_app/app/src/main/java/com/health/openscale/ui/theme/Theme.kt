@@ -18,8 +18,10 @@
 package com.health.openscale.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 private val lightScheme = lightColorScheme(
     primary = primaryLight,
@@ -261,6 +264,17 @@ private val highContrastDarkScheme = darkColorScheme(
 val ColorScheme.success: Color
     get() = if (surface.luminance() < 0.5f) successDark else successLight
 
+/** Cards and list rows, which stand out from the flat page background: white on it, or a step above the dark one. */
+val ColorScheme.card: Color
+    get() = if (surface.luminance() < 0.5f) surfaceContainer else surfaceContainerLowest
+
+private val AppShapes = Shapes(
+    small      = RoundedCornerShape(12.dp),
+    medium     = RoundedCornerShape(24.dp),
+    large      = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
+)
+
 // ── Pure Black (OLED) ─────────────────────────────────────────────────────────
 
 /**
@@ -313,6 +327,7 @@ fun OpenScaleTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography  = AppTypography,
+        shapes      = AppShapes,
         content     = content,
     )
 }

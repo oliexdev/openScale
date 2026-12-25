@@ -40,8 +40,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -64,13 +65,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -111,9 +113,9 @@ import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.ui.screen.components.MeasurementTypeIconBadge
 import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.core.data.Trend
-import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.facade.SettingsPreferenceKeys
 import com.health.openscale.core.model.AggregatedMeasurement
@@ -126,21 +128,16 @@ import com.health.openscale.ui.components.InheritedValueIcon
 import com.health.openscale.ui.components.FullscreenImageViewer
 import com.health.openscale.ui.components.LinearGauge
 import com.health.openscale.ui.components.MeasurementImageThumbnail
-import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.navigation.Routes
-import com.health.openscale.ui.screen.components.ChartSplitterHandle
-import com.health.openscale.ui.screen.components.MeasurementChart
-import com.health.openscale.ui.screen.components.MeasurementChartTypeFilterRow
 import com.health.openscale.ui.screen.components.UserGoalChip
 import com.health.openscale.ui.screen.components.provideFilterTopBarAction
 import com.health.openscale.ui.screen.components.rememberAddMeasurementActionButton
-import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
 import com.health.openscale.ui.screen.components.rememberResolvedAggregationLevel
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.dialog.UserGoalDialog
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -156,13 +153,13 @@ import kotlin.math.abs
 // OverviewScreen
 // ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverviewScreen(
     navController: NavController,
     sharedViewModel: SharedViewModel,
-    bluetoothViewModel: BluetoothViewModel,
     // When non-null the screen acts as a drill-down: shows raw measurements for this
-    // period only — no chart, no aggregation toggle, no goals section.
+    // period only — no summary, no aggregation toggle, no goals section.
     drillDownStartMillis: Long? = null,
     drillDownEndMillis: Long? = null,
 ) {
@@ -176,18 +173,6 @@ fun OverviewScreen(
     val listState  = rememberLazyListState()
     val scope      = rememberCoroutineScope()
     var highlightedMeasurementId by rememberSaveable { mutableStateOf<Int?>(null) }
-
-    // ── Splitter ──────────────────────────────────────────────────────────────
-    val splitterWeight by remember(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT, sharedViewModel) {
-        sharedViewModel.observeSplitterWeight(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT, 0.3f)
-    }.collectAsState(initial = 0.3f)
-    var localSplitterWeight by remember { mutableStateOf(splitterWeight) }
-    // Last non-collapsed weight, restored when the user taps the handle to show the chart again.
-    var lastExpandedWeight by remember { mutableStateOf(splitterWeight.takeIf { it > 0f } ?: 0.3f) }
-    LaunchedEffect(splitterWeight) {
-        localSplitterWeight = splitterWeight
-        if (splitterWeight > 0f) lastExpandedWeight = splitterWeight
-    }
 
     // ── Aggregation ───────────────────────────────────────────────────────────
     val activeAggregationLevel by rememberResolvedAggregationLevel(
@@ -231,7 +216,6 @@ fun OverviewScreen(
     }
 
     // ── Top-bar actions ───────────────────────────────────────────────────────
-    val bluetoothAction      = rememberBluetoothActionButton(bluetoothViewModel, sharedViewModel, navController)
     val addMeasurementAction = rememberAddMeasurementActionButton(sharedViewModel, navController)
     val timeFilterAction     = if (isDrillDown) null else provideFilterTopBarAction(
         sharedViewModel   = sharedViewModel,
@@ -295,6 +279,28 @@ fun OverviewScreen(
         }
     }
 
+    // ── Summary of the newest entry ───────────────────────────────────────────
+    val newestItem = aggregatedItems.firstOrNull()
+    val newestNumericValues = remember(newestItem) {
+        newestItem?.enriched?.valuesWithTrend.orEmpty()
+            .filter { it.currentValue.type.isEnabled && it.numericValue != null }
+    }
+    // Weight where there is one, otherwise the next best number. Without any number (or in a
+    // drill-down) there is no summary, and the newest entry is listed like all others.
+    val heroValue = if (isDrillDown) null else
+        newestNumericValues.find { it.currentValue.type.key == MeasurementType.WEIGHT }
+            ?: newestNumericValues.find { it.currentValue.type.isPinned }
+            ?: newestNumericValues.firstOrNull()
+    val heroTypeId   = heroValue?.currentValue?.type?.id
+    val heroProgress = progressByTypeId[heroTypeId]
+    val heroHistory  = remember(aggregatedItems, heroTypeId) {
+        aggregatedItems.asReversed().mapNotNull { item ->
+            item.enriched.valuesWithTrend.find { it.currentValue.type.id == heroTypeId }?.numericValue
+                ?.let { item.enriched.measurementWithValues.measurement.timestamp to it }
+        }
+    }
+    var showNewestEntrySheet by rememberSaveable { mutableStateOf(false) }
+
     // ── Delete dialog ─────────────────────────────────────────────────────────
     var measurementToDelete by remember { mutableStateOf<AggregatedMeasurement?>(null) }
     measurementToDelete?.let { aggItem ->
@@ -321,7 +327,7 @@ fun OverviewScreen(
 
     // ── Top bar ───────────────────────────────────────────────────────────────
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, selectedUserId, bluetoothAction, timeFilterAction, isDrillDown, aggregatedItems) {
+    DisposableEffect(lifecycleOwner, selectedUserId, timeFilterAction, isDrillDown, aggregatedItems) {
         fun updateTopBar() {
             if (isDrillDown) {
                 val fmt = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
@@ -331,7 +337,6 @@ fun OverviewScreen(
             } else {
                 sharedViewModel.setTopBarTitle(resources.getString(R.string.route_title_overview))
                 val actions = mutableListOf<TopBarAction>()
-                actions.add(bluetoothAction)
                 actions.add(addMeasurementAction)
                 timeFilterAction?.let { actions.add(it) }
                 sharedViewModel.setTopBarActions(actions)
@@ -341,6 +346,8 @@ fun OverviewScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 updateTopBar()
+                // Meant for the list the user returns to, not for the drill-down itself.
+                if (isDrillDown) return@LifecycleEventObserver
                 val target = sharedViewModel.lastDrillDownPeriodStart.value ?: return@LifecycleEventObserver
                 val idx = aggregatedItems.indexOfFirst { it.periodStartMillis == target }
                 if (idx >= 0) {
@@ -395,58 +402,12 @@ fun OverviewScreen(
                                 }
                             }
 
-                            // ── Chart + divider + goals (hidden in drill-down) ────────
-                            val chartContent: @Composable (Modifier) -> Unit = { chartModifier ->
-                                MeasurementChart(
-                                    sharedViewModel   = sharedViewModel,
-                                    screenContextName = SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                    showFilterControls = true,
-                                    // Side by side, the filter row spans the full width above chart and list.
-                                    showTypeFilterRow = !useSideBySide,
-                                    modifier          = chartModifier,
-                                    showYAxis         = false,
-                                    onPointSelected   = { selectedTs ->
-                                        if (isAggregated) {
-                                            // AggregatedMeasurement carries pre-computed period bounds —
-                                            // no need to call periodBoundsFor().
-                                            val idx = aggregatedItems.indexOfFirst { item ->
-                                                selectedTs in item.periodStartMillis until item.periodEndMillis
-                                            }
-                                            if (idx >= 0) {
-                                                val itemTs = aggregatedItems[idx]
-                                                    .enriched.measurementWithValues.measurement.timestamp
-                                                scope.launch {
-                                                    listState.smartScrollTo(idx)
-                                                    highlightedMeasurementId =
-                                                        aggregatedItems[idx].enriched.measurementWithValues.measurement.id
-                                                    currentSelectedAggregatedTs = itemTs
-                                                    delay(600.milliseconds)
-                                                    highlightedMeasurementId = null
-                                                }
-                                            }
-                                        } else {
-                                            val listForFind = aggregatedItems.map {
-                                                it.enriched.measurementWithValues
-                                            }
-                                            sharedViewModel
-                                                .findClosestMeasurement(selectedTs, listForFind)
-                                                ?.let { (targetIndex, mwv) ->
-                                                    val targetId = mwv.measurement.id
-                                                    scope.launch {
-                                                        listState.smartScrollTo(targetIndex)
-                                                        highlightedMeasurementId          = targetId
-                                                        currentSelectedMeasurementId      = targetId
-                                                        delay(600.milliseconds)
-                                                        if (highlightedMeasurementId == targetId)
-                                                            highlightedMeasurementId = null
-                                                    }
-                                                }
-                                        }
-                                    },
-                                )
-                            }
                             val goalsSection: @Composable () -> Unit = {
-                                if (userGoals.isNotEmpty()) {
+                                // The headline card already shows the goal of its own type.
+                                val chipGoals = userGoals.filter {
+                                    heroProgress == null || it.measurementTypeId != heroTypeId
+                                }
+                                if (chipGoals.isNotEmpty()) {
                                     Column {
                                         Row(
                                             modifier = Modifier
@@ -458,7 +419,7 @@ fun OverviewScreen(
                                                         )
                                                     }
                                                 }
-                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Box(
@@ -470,9 +431,9 @@ fun OverviewScreen(
                                                         text  = stringResource(R.string.my_goals_label),
                                                         style = MaterialTheme.typography.titleMedium,
                                                     )
-                                                    if (!isGoalsSectionExpanded && userGoals.isNotEmpty()) {
+                                                    if (!isGoalsSectionExpanded) {
                                                         Text(
-                                                            text  = " (${userGoals.size})",
+                                                            text  = " (${chipGoals.size})",
                                                             style = MaterialTheme.typography.titleMedium,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         )
@@ -492,11 +453,11 @@ fun OverviewScreen(
                                             Column {
                                                 LazyRow(
                                                     modifier            = Modifier.fillMaxWidth(),
-                                                    contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                                    contentPadding      = PaddingValues(vertical = 4.dp),
                                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
                                                     items(
-                                                        userGoals,
+                                                        chipGoals,
                                                         key = { goal -> "${goal.userId}_${goal.measurementTypeId}" },
                                                     ) { goal ->
                                                         // Local copy: currentSelectedUser comes from a separate
@@ -563,153 +524,173 @@ fun OverviewScreen(
                                                 }
                                             }
                                         }
-                                        HorizontalDivider()
                                     }
                                 }
                             }
-                            val measurementList: @Composable (Modifier) -> Unit = { listModifier ->
-                                // ── Main list ─────────────────────────────────────────────
+                            val periodLabel: @Composable (AggregatedMeasurement) -> String = { item ->
+                                activeAggregationLevel.periodLabel(
+                                    timestamp          = item.enriched.measurementWithValues.measurement.timestamp,
+                                    calendarWeekAbbrev = stringResource(R.string.calendar_week_abbrev),
+                                    weekFields         = weekFields,
+                                )
+                            }
+                            val openPeriod: (AggregatedMeasurement) -> Unit = { item ->
+                                currentSelectedAggregatedTs =
+                                    item.enriched.measurementWithValues.measurement.timestamp
+                                // aggregatedFromCount and period bounds come directly from
+                                // AggregatedMeasurement — no recomputation needed.
+                                sharedViewModel.setLastDrillDownPeriodStart(item.periodStartMillis)
+                                navController.navigate(
+                                    Routes.overviewDrillDown(item.periodStartMillis, item.periodEndMillis)
+                                )
+                            }
+                            val entryCard: @Composable (AggregatedMeasurement) -> Unit = { aggItem ->
+                                val enrichedItem = aggItem.enriched
+                                val measurement  = enrichedItem.measurementWithValues.measurement
+                                if (isAggregated) {
+                                    MeasurementCard(
+                                        sharedViewModel           = sharedViewModel,
+                                        measurementWithValues     = enrichedItem.measurementWithValues,
+                                        processedValuesForDisplay = enrichedItem.valuesWithTrend,
+                                        userEvaluationContext     = userEvalContext,
+                                        onClick                   = { openPeriod(aggItem) },
+                                        onEdit                    = { openPeriod(aggItem) },
+                                        onDelete                  = null,
+                                        isAggregated              = true,
+                                        rawCount                  = aggItem.aggregatedFromCount,
+                                        aggregatedPeriodLabel     = periodLabel(aggItem),
+                                    )
+                                } else {
+                                    MeasurementCard(
+                                        sharedViewModel           = sharedViewModel,
+                                        measurementWithValues     = enrichedItem.measurementWithValues,
+                                        processedValuesForDisplay = enrichedItem.valuesWithTrend,
+                                        userEvaluationContext     = userEvalContext,
+                                        onClick                   = { currentSelectedMeasurementId = measurement.id },
+                                        onEdit                    = {
+                                            showNewestEntrySheet = false
+                                            selectedUserId?.let { userId ->
+                                                navController.navigate(
+                                                    Routes.measurementDetail(measurement.id, userId)
+                                                )
+                                            }
+                                        },
+                                        onDelete                  = {
+                                            showNewestEntrySheet = false
+                                            measurementToDelete = aggItem
+                                        },
+                                        isHighlighted             = highlightedMeasurementId == measurement.id,
+                                    )
+                                }
+                            }
+
+                            val newest = aggregatedItems.first()
+                            val openNewest: () -> Unit = {
+                                if (isAggregated) openPeriod(newest) else showNewestEntrySheet = true
+                            }
+                            val newestIsAverage = isAggregated && newest.isAggregated
+                            val heroCard: @Composable (Modifier) -> Unit = { heroModifier ->
+                                heroValue?.let { hero ->
+                                    OverviewHeroCard(
+                                        sharedViewModel       = sharedViewModel,
+                                        value                 = hero,
+                                        measurement           = newest.enriched.measurementWithValues,
+                                        dateLabel             = if (isAggregated) {
+                                            "${periodLabel(newest)} (${newest.aggregatedFromCount})"
+                                        } else {
+                                            measurementDateLabel(newest.enriched.measurementWithValues.measurement.timestamp)
+                                        },
+                                        isAverage             = newestIsAverage,
+                                        history               = heroHistory,
+                                        userEvaluationContext = userEvalContext,
+                                        goalProgress          = heroProgress,
+                                        onClick               = openNewest,
+                                        onGoalClick           = {
+                                            userGoals.find { it.measurementTypeId == heroTypeId }?.let { goal ->
+                                                sharedViewModel.showUserGoalDialogWithContext(
+                                                    type         = hero.currentValue.type,
+                                                    existingGoal = goal,
+                                                )
+                                            }
+                                        },
+                                        modifier              = heroModifier,
+                                    )
+                                }
+                            }
+                            val entryList: @Composable (Modifier, Boolean) -> Unit = { listModifier, withHero ->
                                 LazyColumn(
-                                    state                 = listState,
-                                    modifier              = listModifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    verticalArrangement   = Arrangement.spacedBy(12.dp),
+                                    state               = listState,
+                                    modifier            = listModifier.padding(horizontal = 12.dp),
+                                    // The bottom leaves room to scroll the last entry clear of the button.
+                                    contentPadding      = PaddingValues(top = 8.dp, bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    itemsIndexed(
-                                        items = aggregatedItems,
+                                    // One item standing in for the newest entry, so that list
+                                    // positions stay the positions in aggregatedItems.
+                                    if (heroValue != null) item(key = "summary") {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (withHero) heroCard(Modifier)
+                                            OverviewValueGrid(
+                                                sharedViewModel       = sharedViewModel,
+                                                values                = newestNumericValues.filter {
+                                                    it.currentValue.type.isPinned && it !== heroValue
+                                                },
+                                                measurement           = newest.enriched.measurementWithValues,
+                                                isAverage             = newestIsAverage,
+                                                userEvaluationContext = userEvalContext,
+                                                onClick               = openNewest,
+                                            )
+                                            goalsSection()
+                                            if (aggregatedItems.size > 1) {
+                                                Text(
+                                                    text     = stringResource(R.string.overview_earlier),
+                                                    style    = MaterialTheme.typography.titleMedium,
+                                                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    items(
+                                        items = if (heroValue != null) aggregatedItems.drop(1) else aggregatedItems,
                                         // Must not depend on isAggregated: that flag comes from the
                                         // settings flow while the items come from the data flow, so
                                         // the two disagree for a frame after an aggregation change.
                                         // Aggregated entries are synthetic and all carry id = -1,
                                         // which then yields duplicate keys and crashes the list.
                                         // id + timestamp is unique in both modes.
-                                        key   = { _, item ->
+                                        key   = { item ->
                                             val m = item.enriched.measurementWithValues.measurement
                                             "${m.id}_${m.timestamp}"
                                         },
-                                    ) { _, aggItem ->
-                                        val enrichedItem = aggItem.enriched
-                                        val ts           = enrichedItem.measurementWithValues.measurement.timestamp
-
-                                        if (isAggregated) {
-                                            // aggregatedFromCount and period bounds come directly from
-                                            // AggregatedMeasurement — no recomputation needed.
-                                            val periodStart = aggItem.periodStartMillis
-                                            val periodEnd   = aggItem.periodEndMillis
-                                            MeasurementCard(
-                                                sharedViewModel            = sharedViewModel,
-                                                measurementWithValues      = enrichedItem.measurementWithValues,
-                                                processedValuesForDisplay  = enrichedItem.valuesWithTrend,
-                                                userEvaluationContext      = userEvalContext,
-                                                onClick = {
-                                                    currentSelectedAggregatedTs = ts
-                                                    sharedViewModel.setLastDrillDownPeriodStart(periodStart)
-                                                    navController.navigate(Routes.overviewDrillDown(periodStart, periodEnd))
-                                                },
-                                                onEdit                     = {
-                                                    currentSelectedAggregatedTs = ts
-                                                    navController.navigate(
-                                                        Routes.overviewDrillDown(periodStart, periodEnd)
-                                                    )
-                                                },
-                                                onDelete                   = null,
-                                                isAggregated               = true,
-                                                rawCount                   = aggItem.aggregatedFromCount,
-                                                aggregatedPeriodLabel      = activeAggregationLevel.periodLabel(
-                                                    timestamp            = ts,
-                                                    calendarWeekAbbrev  = stringResource(R.string.calendar_week_abbrev),
-                                                    weekFields          = weekFields,
-                                                ),
-                                            )
-                                        } else {
-                                            MeasurementCard(
-                                                sharedViewModel           = sharedViewModel,
-                                                measurementWithValues     = enrichedItem.measurementWithValues,
-                                                processedValuesForDisplay = enrichedItem.valuesWithTrend,
-                                                userEvaluationContext     = userEvalContext,
-                                                onClick                   = {
-                                                    currentSelectedMeasurementId =
-                                                        enrichedItem.measurementWithValues.measurement.id
-                                                },
-                                                onEdit                    = {
-                                                    selectedUserId?.let { userId ->
-                                                        navController.navigate(
-                                                            Routes.measurementDetail(
-                                                                enrichedItem.measurementWithValues.measurement.id,
-                                                                userId,
-                                                            )
-                                                        )
-                                                    }
-                                                },
-                                                onDelete                  = { measurementToDelete = aggItem },
-                                                isHighlighted             = (highlightedMeasurementId ==
-                                                        enrichedItem.measurementWithValues.measurement.id),
-                                            )
-                                        }
-                                    }
+                                    ) { entryCard(it) }
                                 }
                             }
 
-                            // Expanded windows put the chart beside the list instead of above it.
-                            if (!isDrillDown && useSideBySide) {
-                                MeasurementChartTypeFilterRow(
-                                    sharedViewModel    = sharedViewModel,
-                                    screenContextName  = SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                    showFilterControls = true,
-                                )
+                            // Expanded windows put the headline beside the list instead of on top of it.
+                            if (useSideBySide && heroValue != null) {
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                                    chartContent(Modifier.weight(0.6f).fillMaxHeight())
-                                    VerticalDivider()
-                                    Column(Modifier.weight(0.4f).fillMaxHeight()) {
-                                        goalsSection()
-                                        measurementList(Modifier.weight(1f))
-                                    }
+                                    Column(
+                                        Modifier
+                                            .weight(0.55f)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(start = 12.dp, top = 8.dp, bottom = 12.dp),
+                                    ) { heroCard(Modifier) }
+                                    entryList(Modifier.weight(0.45f).fillMaxHeight(), false)
                                 }
                             } else {
-                                if (!isDrillDown) {
-                                    if (localSplitterWeight > 0f) Box(modifier = Modifier.weight(localSplitterWeight)) {
-                                        chartContent(Modifier.fillMaxWidth())
-                                    }
+                                entryList(Modifier.weight(1f).fillMaxWidth(), true)
+                            }
 
-                                    // Draggable + tappable splitter handle (drag = resize, tap = collapse/show).
-                                    // Top padding lives on the handle (not the chart) so the spacing is
-                                    // kept even when the chart is collapsed and not rendered. The bottom
-                                    // gap comes from the goals/list top padding.
-                                    ChartSplitterHandle(
-                                        modifier  = Modifier.padding(top = 8.dp),
-                                        collapsed = localSplitterWeight <= 0f,
-                                        onDrag = { dy ->
-                                            localSplitterWeight =
-                                                (localSplitterWeight + dy / 2000f).coerceIn(0f, 0.8f)
-                                        },
-                                        onDragEnd = {
-                                            scope.launch {
-                                                sharedViewModel.setSplitterWeight(
-                                                    SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                                    localSplitterWeight,
-                                                )
-                                            }
-                                        },
-                                        onToggleCollapse = {
-                                            localSplitterWeight = if (localSplitterWeight > 0f) {
-                                                lastExpandedWeight = localSplitterWeight
-                                                0f
-                                            } else {
-                                                lastExpandedWeight.takeIf { it > 0f } ?: 0.3f
-                                            }
-                                            scope.launch {
-                                                sharedViewModel.setSplitterWeight(
-                                                    SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
-                                                    localSplitterWeight,
-                                                )
-                                            }
-                                        },
-                                    )
-
-                                    goalsSection()
+                            // Everything about the newest entry that the summary leaves out.
+                            if (showNewestEntrySheet && !isAggregated) {
+                                ModalBottomSheet(onDismissRequest = { showNewestEntrySheet = false }) {
+                                    Box(
+                                        Modifier
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                                    ) { entryCard(newest) }
                                 }
-                                measurementList(Modifier.weight(if (isDrillDown) 1f else 1f - localSplitterWeight))
                             }
                         }
                     }
@@ -812,6 +793,18 @@ fun LazyListState.ScrollToNewTopItem(ids: List<Int>, onNewItem: suspend (Int) ->
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun measurementDateLabel(timestamp: Long): String {
+    // Read the locale observably so the label recomposes on locale changes.
+    val locale = ComposeLocale.current.platformLocale
+    return remember(timestamp, locale) {
+        val date = Date(timestamp)
+        "${DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date)} " +
+                "(${SimpleDateFormat("EE", locale).format(date)}) " +
+                DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(date)
+    }
+}
+
+@Composable
 fun MeasurementCard(
     sharedViewModel: SharedViewModel,
     measurementWithValues: MeasurementWithValues,
@@ -837,14 +830,7 @@ fun MeasurementCard(
     val headerLabel = if (isAggregated) {
         "$aggregatedPeriodLabel ($rawCount)"
     } else {
-        // Read the locale observably so the label recomposes on locale changes.
-        val locale = ComposeLocale.current.platformLocale
-        remember(measurementWithValues.measurement.timestamp, locale) {
-            val date = Date(measurementWithValues.measurement.timestamp)
-            "${DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date)} " +
-                    "(${SimpleDateFormat("EE", locale).format(date)}) " +
-                    DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(date)
-        }
+        measurementDateLabel(measurementWithValues.measurement.timestamp)
     }
 
     var isExpanded by rememberSaveable { mutableStateOf(false) }
@@ -865,8 +851,7 @@ fun MeasurementCard(
         colors    = if (isHighlighted)
             CardDefaults.cardColors(containerColor = highlightColor)
         else
-            CardDefaults.cardColors(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
     ) {
         Column {
             Row(
@@ -1042,7 +1027,6 @@ fun MeasurementValueRow(
     val imageFile = if (type.inputType == InputFieldType.IMAGE) sharedViewModel.imageFile(originalValue.textValue) else null
     var showImageViewer by remember { mutableStateOf(false) }
 
-    val iconMeasurementType = remember(type.icon) { type.icon }
     val numeric: Float? = when (type.inputType) {
         InputFieldType.FLOAT -> originalValue.floatValue
         InputFieldType.INT   -> originalValue.intValue?.toFloat()
@@ -1088,7 +1072,7 @@ fun MeasurementValueRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            RoundMeasurementIcon(icon = iconMeasurementType.resource, backgroundTint = Color(type.color))
+            MeasurementTypeIconBadge(type)
             Spacer(modifier = Modifier.width(12.dp))
             Column(verticalArrangement = Arrangement.Center) {
                 Text(
@@ -1303,7 +1287,8 @@ fun NoUserSelectedCard(navController: NavController) {
     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
         Card(
             modifier  = Modifier.fillMaxWidth(0.9f),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            shape     = MaterialTheme.shapes.extraLarge,
+            colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
         ) {
             Column(
                 modifier              = Modifier.padding(horizontal = 24.dp, vertical = 32.dp).fillMaxWidth(),
@@ -1328,7 +1313,8 @@ fun NoMeasurementsCard(navController: NavController, selectedUserId: Int?) {
     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
         Card(
             modifier  = Modifier.fillMaxWidth(0.9f),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            shape     = MaterialTheme.shapes.extraLarge,
+            colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
         ) {
             Column(
                 modifier            = Modifier.padding(horizontal = 24.dp, vertical = 32.dp).fillMaxWidth(),

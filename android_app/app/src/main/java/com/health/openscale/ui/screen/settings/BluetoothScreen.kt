@@ -57,11 +57,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +87,7 @@ import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.card
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,6 +117,12 @@ fun BluetoothScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
+
+    val screenTitle = stringResource(R.string.settings_item_bluetooth)
+    LaunchedEffect(screenTitle) {
+        sharedViewModel.setTopBarTitle(screenTitle)
+        sharedViewModel.setTopBarActions(emptyList())
+    }
 
     // Observed state from ViewModel/facade
     val scannedDevices by bluetoothViewModel.scannedDevices.collectAsState()
@@ -238,7 +243,10 @@ fun BluetoothScreen(
                 // --- SAVED DEVICE CARD (only if a device is actually saved) ---
                 val hasSaved = savedDevice != null
                 if (hasSaved) {
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -651,7 +659,8 @@ fun DeviceCardItem(
 
     var showMenu by remember { mutableStateOf(false) }
 
-    ElevatedCard(
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
         onClick = onSavePreferred, // tapping the card still does the "save preferred" flow if supported
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -752,7 +761,8 @@ fun DeviceCardItem(
 /** Permission request helper card. */
 @Composable
 fun PermissionRequestCard(onGrantPermissions: () -> Unit) {
-    OutlinedCard(
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp)
@@ -788,7 +798,8 @@ fun PermissionRequestCard(onGrantPermissions: () -> Unit) {
 /** Bluetooth power-on helper card. */
 @Composable
 fun EnableBluetoothCard(onEnableBluetooth: () -> Unit) {
-    OutlinedCard(
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp)
