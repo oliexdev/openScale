@@ -96,7 +96,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -169,9 +168,9 @@ fun provideFilterTopBarAction(
     if (showDateRangePicker) {
         val dateRangePickerState = rememberDateRangePickerState(
             initialSelectedStartDateMillis = customStartMillis.takeIf { it > 0L }
-                ?.let(::localDayStartToPickerMillis),
+                ?.let { LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(it)) },
             initialSelectedEndDateMillis = customEndMillis.takeIf { it > 0L }
-                ?.let(::localDayStartToPickerMillis),
+                ?.let { LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(it)) },
         )
         val selectedStart = dateRangePickerState.selectedStartDateMillis
         val selectedEnd = dateRangePickerState.selectedEndDateMillis
@@ -180,14 +179,18 @@ fun provideFilterTopBarAction(
         // stored as 0L, which resolveBounds reads as "open end".
         val applyRange: (startMillis: Long, endMillis: Long?) -> Unit = { startMillis, endMillis ->
             showDateRangePicker = false
+            val startOfDay = { pickerMillis: Long ->
+                LocaleUtils.fromStoredDate(pickerMillis)
+                    .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }
             scope.launch {
                 sharedViewModel.saveSetting(
                     "${settingsContext}${CUSTOM_START_DATE_MILLIS_SUFFIX}",
-                    pickerMillisToLocalDayStart(startMillis)
+                    startOfDay(startMillis)
                 )
                 sharedViewModel.saveSetting(
                     "${settingsContext}${CUSTOM_END_DATE_MILLIS_SUFFIX}",
-                    endMillis?.let(::pickerMillisToLocalDayStart) ?: 0L
+                    endMillis?.let(startOfDay) ?: 0L
                 )
                 sharedViewModel.saveSetting(
                     targetTimeRangeKeyName,
@@ -586,28 +589,3 @@ internal fun rememberPeriodChartData(
         }
     }
 }
-
-/**
- * Converts a [DateRangePicker] selection into the start of that calendar day in the local zone.
- *
- * The picker reports UTC midnight of the day the user tapped. Stored unchanged, that is 22:00 of
- * the previous day at UTC+2 - so an evening measurement from the day before the chosen start would
- * be swept into the range. Interpreting the value as a bare calendar date and re-anchoring it
- * locally keeps the boundary on the day the user actually picked.
- */
-private fun pickerMillisToLocalDayStart(pickerMillis: Long): Long =
-    Instant.ofEpochMilli(pickerMillis)
-        .atZone(ZoneOffset.UTC)
-        .toLocalDate()
-        .atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli()
-
-/** Inverse of [pickerMillisToLocalDayStart], for seeding the picker from a stored range. */
-private fun localDayStartToPickerMillis(localMillis: Long): Long =
-    Instant.ofEpochMilli(localMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDate()
-        .atStartOfDay(ZoneOffset.UTC)
-        .toInstant()
-        .toEpochMilli()

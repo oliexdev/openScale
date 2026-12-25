@@ -25,6 +25,7 @@ data class User(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
     val icon: UserIcon = UserIcon.IC_DEFAULT,
+    /** UTC midnight of the calendar day; use LocaleUtils.fromStoredDate / toStoredDate. */
     val birthDate: Long,
     val gender: GenderType,
     val heightCm: Float,

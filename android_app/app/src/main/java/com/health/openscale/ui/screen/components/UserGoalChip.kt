@@ -126,7 +126,7 @@ fun UserGoalChip(
                             text = userGoal.goalTargetDate?.let {
                                 stringResource(
                                     R.string.progress_until_date,
-                                    LocaleUtils.formatCompactDate(LocaleUtils.toLocalDate(it)),
+                                    LocaleUtils.formatCompactDate(LocaleUtils.fromStoredDate(it)),
                                 )
                             } ?: "",
                             modifier = Modifier.padding(start = CAPTION_INDENT),

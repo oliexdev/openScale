@@ -114,7 +114,6 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -752,16 +751,6 @@ fun MeasurementDetailScreen(
 
     // --- Dialogs for the main measurement timestamp (measurementTimestampState) ---
     if (showDatePickerForMainTimestamp) {
-        val dateOnlyTimestamp = remember(measurementTimestampState) {
-            Calendar.getInstance().apply {
-                timeInMillis = measurementTimestampState
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-        }
-
         val triggeringType = allMeasurementTypes.find { it.key == MeasurementType.DATE }
         val dateDialogTitle = stringResource(
             R.string.dialog_title_change_value,
@@ -770,33 +759,13 @@ fun MeasurementDetailScreen(
 
         DateInputDialog(
             title = dateDialogTitle,
-            initialTimestamp = dateOnlyTimestamp,
+            initialTimestamp = measurementTimestampState,
             measurementIcon = triggeringType?.icon ?: MeasurementTypeIcon.IC_DATE,
             iconBackgroundColor = triggeringType?.let { Color(it.color) }
                 ?: MaterialTheme.colorScheme.primary,
             onDismiss = { showDatePickerForMainTimestamp = false },
-            onConfirm = { newDateMillis ->
-
-                val oldCal = Calendar.getInstance().apply {
-                    timeInMillis = measurementTimestampState
-                }
-
-                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                    timeInMillis = newDateMillis
-                }
-
-                val newCal = Calendar.getInstance().apply {
-                    set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
-                    set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
-                    set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
-
-                    set(Calendar.HOUR_OF_DAY, oldCal.get(Calendar.HOUR_OF_DAY))
-                    set(Calendar.MINUTE, oldCal.get(Calendar.MINUTE))
-                    set(Calendar.SECOND, oldCal.get(Calendar.SECOND))
-                    set(Calendar.MILLISECOND, oldCal.get(Calendar.MILLISECOND))
-                }
-
-                measurementTimestampState = newCal.timeInMillis
+            onConfirm = { newTimestamp ->
+                measurementTimestampState = newTimestamp
                 showDatePickerForMainTimestamp = false
             }
         )

@@ -45,6 +45,7 @@ import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 import com.health.openscale.core.service.ScannedDeviceInfo
+import com.health.openscale.core.utils.LocaleUtils
 import java.util.Date
 import kotlin.math.roundToInt
 
@@ -401,7 +402,9 @@ class PicoocBroadcastHandler : ScaleDeviceHandler() {
 
     private fun ensureCalibrationMatchesProfile(user: ScaleUser) {
         val key = userKey(KEY_PROFILE_FINGERPRINT, user.id)
-        val fingerprint = "white-v1:${user.gender}:${user.bodyHeight.toBits()}:${user.birthday.time}"
+        // UTC midnight keeps the fingerprint independent of the device's time zone.
+        val birthday = LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(user.birthday.time))
+        val fingerprint = "white-v1:${user.gender}:${user.bodyHeight.toBits()}:$birthday"
         if (settingsGetString(key) == fingerprint) return
 
         resetCalibration(user.id)
