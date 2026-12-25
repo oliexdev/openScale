@@ -586,6 +586,7 @@ class ScaleFactoryTest {
             "renpho.es-wbe28_qn",
             "renpho.r-a012",
             "renpho.r-a020",
+            "renpho.r-msb04",
             "robi.s9",
             "runstar.r5",
             "runstar.r6",

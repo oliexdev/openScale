@@ -79,6 +79,7 @@ import com.health.openscale.core.bluetooth.scales.QNHandlerBroadcast
 import com.health.openscale.core.bluetooth.scales.QardioBaseHandler
 import com.health.openscale.core.bluetooth.scales.RealmeSmartScaleHandler
 import com.health.openscale.core.bluetooth.scales.RenphoES26BBHandler
+import com.health.openscale.core.bluetooth.scales.RenphoElisNovaHandler
 import com.health.openscale.core.bluetooth.scales.RenphoHandler
 import com.health.openscale.core.bluetooth.scales.RelaxmedicHandler
 import com.health.openscale.core.bluetooth.scales.RobiS9Handler
@@ -221,6 +222,7 @@ class ScaleFactory @Inject constructor(
             ::EtekcityFit8SHandler,
             ::EufyC20Handler,
             ::EufyP2Handler,
+            ::RenphoElisNovaHandler, // before ESCS20MHandler, which claims any 0x1A10 advertiser
             ::ESCS20MHandler,
             ::RenphoES26BBHandler,
             ::DigooDGSO38HHandler,
