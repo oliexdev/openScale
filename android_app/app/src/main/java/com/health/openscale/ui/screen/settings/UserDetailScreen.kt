@@ -86,6 +86,7 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.data.UserIcon
 import com.health.openscale.core.utils.ConverterUtils
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.screen.components.UserGoalChip
 import com.health.openscale.ui.screen.dialog.AmputationInputDialog
@@ -93,11 +94,10 @@ import com.health.openscale.ui.screen.dialog.IconPickerDialog
 import com.health.openscale.ui.screen.dialog.UserGoalDialog
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.TopBarAction
-import java.text.DateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Composable screen for adding a new user or editing an existing user's details.
@@ -129,14 +129,9 @@ fun UserDetailScreen(
     var selectedIcon by remember { mutableStateOf(user?.icon ?: UserIcon.IC_DEFAULT) }
     var name by remember { mutableStateOf(user?.name.orEmpty()) }
     var birthDate by remember {
-        val initialBirthDate = user?.birthDate
-        if (initialBirthDate != null) {
-            mutableStateOf(initialBirthDate)
-        } else {
-            val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-            calendar.add(Calendar.YEAR, -18)
-            mutableStateOf(calendar.timeInMillis)
-        }
+        mutableStateOf(
+            user?.let { LocaleUtils.fromStoredDate(it.birthDate) } ?: LocalDate.now().minusYears(18)
+        )
     }
     var gender by remember { mutableStateOf(user?.gender ?: GenderType.MALE) }
     var genderExpanded by remember { mutableStateOf(false) }
@@ -152,11 +147,9 @@ fun UserDetailScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val dateFormatter = remember {
-        DateFormat.getDateInstance(DateFormat.DEFAULT, Locale.getDefault()).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
     }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = birthDate)
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = LocaleUtils.toStoredDate(birthDate))
     var showDatePicker by remember { mutableStateOf(false) }
     var activityLevelExpanded by remember { mutableStateOf(false) }
 
@@ -182,7 +175,7 @@ fun UserDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let {
-                        birthDate = it
+                        birthDate = LocaleUtils.fromStoredDate(it)
                     }
                     showDatePicker = false
                 }) {
@@ -244,7 +237,7 @@ fun UserDetailScreen(
         }
 
         val newUserToSave = User(
-            id = 0, name = name, icon = selectedIcon, birthDate = birthDate,
+            id = 0, name = name, icon = selectedIcon, birthDate = LocaleUtils.toStoredDate(birthDate),
             gender = gender, heightCm = finalHeightCm, activityLevel = activityLevel,
             useAssistedWeighing = useAssistedWeighing, amputations = amputations
         )
@@ -271,7 +264,7 @@ fun UserDetailScreen(
         }
 
         val updatedUser = currentLoadedUser.copy(
-            name = name, icon = selectedIcon, birthDate = birthDate, gender = gender,
+            name = name, icon = selectedIcon, birthDate = LocaleUtils.toStoredDate(birthDate), gender = gender,
             heightCm = finalHeightCm, activityLevel = activityLevel, useAssistedWeighing = useAssistedWeighing,
             amputations = amputations
         )
@@ -495,7 +488,7 @@ fun UserDetailScreen(
 
         Box {
             OutlinedTextField(
-                value = dateFormatter.format(Date(birthDate)),
+                value = dateFormatter.format(birthDate),
                 onValueChange = {},
                 label = { Text(stringResource(R.string.user_detail_label_birth_date)) },
                 modifier = Modifier.fillMaxWidth(),

@@ -314,7 +314,7 @@ class HuaweiCH100SHandler : ScaleDeviceHandler() {
             val d = data[8].toInt() and 0xFF; val h = data[9].toInt() and 0xFF
             val mi = data[10].toInt() and 0xFF; val s = data[11].toInt() and 0xFF
             if (y in 2020..2099 && mo in 1..12 && d in 1..31) {
-                Calendar.getInstance().apply { set(y, mo - 1, d, h, mi, s) }.time
+                Calendar.getInstance().apply { clear(); set(y, mo - 1, d, h, mi, s) }.time
             } else Date()
         } catch (_: Exception) { Date() }
 

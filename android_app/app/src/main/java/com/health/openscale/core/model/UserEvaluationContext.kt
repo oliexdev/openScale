@@ -24,7 +24,7 @@ import com.health.openscale.core.data.GenderType
  *
  * @property gender Male/Female selector used by some formulas.
  * @property heightCm Body height in centimeters.
- * @property birthDateMillis Unix epoch millis (UTC) of the birth date.
+ * @property birthDateMillis Birth date as stored in [com.health.openscale.core.data.User.birthDate].
  */
 data class UserEvaluationContext(
     val gender: GenderType,

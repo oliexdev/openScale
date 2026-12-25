@@ -22,6 +22,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.utils.LocaleUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -160,7 +161,7 @@ class UserGoalsUseCases @Inject constructor(
             // An older reading than the start would report progress that has not happened yet.
             val currentValue = series.lastOrNull { it.first >= startMillis }?.second ?: return null
 
-            val targetDate = goal.goalTargetDate?.let { toLocalDate(it, zone) }
+            val targetDate = goal.goalTargetDate?.let { LocaleUtils.fromStoredDate(it, zone) }
             val daysToTarget = targetDate?.let { ChronoUnit.DAYS.between(today, it).toInt() }
 
             val goalValue = goal.goalValue

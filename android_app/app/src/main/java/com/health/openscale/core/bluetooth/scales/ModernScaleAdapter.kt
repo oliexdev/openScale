@@ -38,6 +38,7 @@ import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.ConverterUtils
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.ZoneId
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
@@ -462,9 +464,10 @@ abstract class ModernScaleAdapter(
         ScaleUser().apply {
             runCatching { id = u.id }
             runCatching { userName = u.name }
-            when (val b = runCatching { u.birthDate }.getOrNull()) {
-                is Long -> birthday = Date(b)
-            }
+            // Handlers read the birthday with a local Calendar, so hand it over as local midnight.
+            birthday = Date.from(
+                LocaleUtils.fromStoredDate(u.birthDate).atStartOfDay(ZoneId.systemDefault()).toInstant()
+            )
             runCatching { bodyHeight = u.heightCm }
             runCatching { gender = u.gender }
             runCatching { activityLevel = u.activityLevel }

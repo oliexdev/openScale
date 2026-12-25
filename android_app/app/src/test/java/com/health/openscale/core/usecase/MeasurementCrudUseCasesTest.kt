@@ -22,10 +22,12 @@ import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
+import com.health.openscale.core.data.AmputationPart
 import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.Limb
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
@@ -50,8 +52,8 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Tests [MeasurementCrudUseCases.saveMeasurement] — insert and the update value-diff
- * (delete removed / update existing / insert new) — against in-memory Room (Robolectric).
+ * Tests inserting, updating (only edited values are touched) and restoring measurements
+ * against in-memory Room (Robolectric).
  * Assertions target specific measurement types since recalculation adds derived values.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -120,7 +122,7 @@ class MeasurementCrudUseCasesTest {
             listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = weightKg), *others),
         ).getOrThrow()
         val weightRow = repo.getValuesForMeasurement(id).first().single { it.typeId == weightId }
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 1_700_000_000_000L),
             listOf(weightRow.copy(floatValue = correctedKg)),
         ).getOrThrow()
@@ -167,7 +169,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_update_formulaValueReplacesItsRowInsteadOfAddingOne() = runBlocking {
+    fun updateMeasurement_formulaValueReplacesItsRowInsteadOfAddingOne() = runBlocking {
         settings.setSelectedBodyFatFormula(BodyFatFormulaOption.DEURENBERG_1991)
         val fat = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BODY_FAT }
         // With a formula on, the type is derived and the edit dialog no longer sends it.
@@ -179,7 +181,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_update_bmrFollowsTheCorrectedWeight() = runBlocking {
+    fun updateMeasurement_bmrFollowsTheCorrectedWeight() = runBlocking {
         val bmrId = typeId(MeasurementType.BMR)
 
         val id = saveThenCorrectWeight(80f, 90f)
@@ -204,7 +206,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_update_bmrUsesLeanBodyMass_evenIfDisabled() = runBlocking {
+    fun updateMeasurement_bmrUsesLeanBodyMass_evenIfDisabled() = runBlocking {
         settings.setSelectedBmrFormula(BmrFormulaOption.KATCH_MCARDLE)
         val bmrId = typeId(MeasurementType.BMR)
         val lbm = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.LBM }
@@ -216,7 +218,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_update_appliesValueDiff() = runBlocking {
+    fun updateMeasurement_appliesValueDiff() = runBlocking {
         // initial: WEIGHT + WAIST
         val id = crud.saveMeasurement(
             Measurement(userId = userId, timestamp = 2_000L),
@@ -227,13 +229,14 @@ class MeasurementCrudUseCasesTest {
         ).getOrThrow()
         val weightValueId = repo.getValuesForMeasurement(id).first().first { it.typeId == weightId }.id
 
-        // update: keep+change WEIGHT, drop WAIST, add NECK
-        crud.saveMeasurement(
+        // update: change WEIGHT, clear WAIST, add NECK
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 2_000L),
             listOf(
                 MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 72f),
                 MeasurementValue(measurementId = 0, typeId = neckId, floatValue = 38f),
             ),
+            clearedTypeIds = setOf(waistId),
         ).getOrThrow()
 
         val after = repo.getValuesForMeasurement(id).first()
@@ -243,13 +246,119 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_update_keepsTheValueOfADisabledType() = runBlocking {
+    fun updateMeasurement_keepsTheValueOfADisabledType() = runBlocking {
         val impedanceId = typeId(MeasurementType.IMPEDANCE) // disabled by default, so not in the edit dialog
         val impedance = MeasurementValue(measurementId = 0, typeId = impedanceId, floatValue = 512f)
 
         val id = saveThenCorrectWeight(80f, 90f, impedance)
 
         assertThat(valuesOf(id, impedanceId).singleOrNull()?.floatValue).isEqualTo(512f)
+    }
+
+    @Test
+    fun updateMeasurement_withoutChangedNumbers_leavesOtherValuesUntouched() = runBlocking {
+        val commentId = typeId(MeasurementType.COMMENT)
+        val dateType = repo.insertMeasurementType(
+            MeasurementType(identity = "user.checkup", name = "Checkup", inputType = InputFieldType.DATE)
+        ).toInt()
+        val user = insertAmputee()
+        val id = crud.saveMeasurement(
+            Measurement(userId = user, timestamp = 1_700_000_000_000L),
+            listOf(
+                MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 80f),
+                MeasurementValue(measurementId = 0, typeId = dateType, dateValue = 123L),
+            ),
+        ).getOrThrow()
+        val before = repo.getValuesForMeasurement(id).first()
+
+        crud.updateMeasurement(
+            Measurement(id = id, userId = user, timestamp = 1_700_000_000_000L),
+            listOf(MeasurementValue(measurementId = 0, typeId = commentId, textValue = "note")),
+        ).getOrThrow()
+
+        val after = repo.getValuesForMeasurement(id).first()
+        assertThat(after.filter { it.typeId != commentId }).containsExactlyElementsIn(before)
+        assertThat(after.single { it.typeId == commentId }.textValue).isEqualTo("note")
+    }
+
+    @Test
+    fun saveMeasurement_formulaWithoutResult_keepsTheMeasuredValue() = runBlocking {
+        settings.setSelectedBodyFatFormula(BodyFatFormulaOption.US_NAVY) // needs waist and neck
+        val fatId = typeId(MeasurementType.BODY_FAT)
+
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 1_700_000_000_000L),
+            listOf(
+                MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 80f),
+                MeasurementValue(measurementId = 0, typeId = fatId, floatValue = 22f),
+            ),
+        ).getOrThrow()
+
+        assertThat(valuesOf(id, fatId).single().floatValue).isEqualTo(22f)
+    }
+
+    /** A user whose missing leg makes the scale show 81.4 % of the full weight. */
+    private suspend fun insertAmputee(): Int = repo.insertUser(
+        User(
+            name = "a", birthDate = 0L, gender = GenderType.MALE, heightCm = 175f,
+            activityLevel = ActivityLevel.MODERATE, useAssistedWeighing = false,
+            amputations = mapOf(Limb.LEFT_LEG to AmputationPart.FULL_LEG),
+        )
+    ).toInt()
+
+    @Test
+    fun updateMeasurement_userChange_convertsTheAmputationCorrection() = runBlocking {
+        val amputee = insertAmputee()
+        val otherAmputee = insertAmputee()
+        val timestamp = 1_700_000_000_000L
+        val bmiId = typeId(MeasurementType.BMI)
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = timestamp),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+        ).getOrThrow()
+
+        crud.updateMeasurement(Measurement(id = id, userId = amputee, timestamp = timestamp)).getOrThrow()
+        assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(100f)
+        assertThat(valuesOf(id, bmiId).single().floatValue!!).isWithin(0.01f).of(32.65f)
+
+        crud.updateMeasurement(Measurement(id = id, userId = otherAmputee, timestamp = timestamp)).getOrThrow()
+        assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(100f)
+
+        crud.updateMeasurement(Measurement(id = id, userId = userId, timestamp = timestamp)).getOrThrow()
+        assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(81.4f)
+    }
+
+    @Test
+    fun updateMeasurement_userChange_doesNotBringBackAClearedWeight() = runBlocking {
+        val timestamp = 1_700_000_000_000L
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = timestamp),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+        ).getOrThrow()
+
+        crud.updateMeasurement(
+            Measurement(id = id, userId = insertAmputee(), timestamp = timestamp),
+            clearedTypeIds = setOf(weightId),
+        ).getOrThrow()
+
+        assertThat(valuesOf(id, weightId)).isEmpty()
+    }
+
+    @Test
+    fun restoreMeasurement_bringsBackTheStoredValues() = runBlocking<Unit> {
+        val user = insertAmputee()
+        val id = crud.saveMeasurement(
+            Measurement(userId = user, timestamp = 1_700_000_000_000L),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+        ).getOrThrow()
+        val snapshot = repo.getMeasurementWithValuesById(id).first()!!
+        crud.deleteMeasurement(snapshot.measurement).getOrThrow()
+
+        val restoredId = crud.restoreMeasurement(snapshot.measurement, snapshot.values.map { it.value }).getOrThrow()
+
+        val restored = repo.getValuesForMeasurement(restoredId).first()
+        assertThat(restored.map { it.typeId to it.floatValue })
+            .containsExactlyElementsIn(snapshot.values.map { it.value.typeId to it.value.floatValue })
     }
 
     @Test
@@ -274,7 +383,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_editWeight_recalculatesDerivedWithoutChurningIds() = runBlocking {
+    fun updateMeasurement_editWeight_recalculatesDerivedWithoutChurningIds() = runBlocking {
         val bmiId = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BMI }.id
 
         val id = crud.saveMeasurement(
@@ -286,7 +395,7 @@ class MeasurementCrudUseCasesTest {
         assertThat(bmiBefore.floatValue!!).isWithin(0.1f).of(22.86f) // 70 / 1.75^2
 
         val weightValueId = repo.getValuesForMeasurement(id).first().first { it.typeId == weightId }.id
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 3_000L),
             listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 80f)),
         ).getOrThrow()
@@ -326,7 +435,7 @@ class MeasurementCrudUseCasesTest {
         assertThat(nextSyncValues("insert")).contains("\"identity\":\"builtin.bmi\"")
 
         val weightValueId = repo.getValuesForMeasurement(id).first().first { it.typeId == weightId }.id
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 4_000L),
             listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 80f)),
         ).getOrThrow()
@@ -334,7 +443,7 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_editTimestampOntoExisting_returnsSentinelAndLeavesDataUnchanged() = runBlocking {
+    fun updateMeasurement_editTimestampOntoExisting_returnsSentinelAndLeavesDataUnchanged() = runBlocking {
         val m1 = crud.saveMeasurement(
             Measurement(userId = userId, timestamp = 1_000L),
             listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 60f)),
@@ -346,7 +455,7 @@ class MeasurementCrudUseCasesTest {
         val m2WeightValueId = repo.getValuesForMeasurement(m2).first().first { it.typeId == weightId }.id
 
         // Move m2 onto m1's timestamp → violates the unique (userId, timestamp) index → -1 sentinel.
-        val result = crud.saveMeasurement(
+        val result = crud.updateMeasurement(
             Measurement(id = m2, userId = userId, timestamp = 1_000L),
             listOf(MeasurementValue(id = m2WeightValueId, measurementId = m2, typeId = weightId, floatValue = 81f)),
         )
@@ -383,14 +492,14 @@ class MeasurementCrudUseCasesTest {
         ).getOrThrow()
 
     @Test
-    fun saveMeasurement_replacedPhoto_deletesOldFile() = runBlocking {
+    fun updateMeasurement_replacedPhoto_deletesOldFile() = runBlocking {
         val photoType = insertPhotoType()
         val oldPhoto = createPhoto()
         val id = saveWithPhoto(photoType.id, oldPhoto)
         val valueId = repo.getValuesForMeasurement(id).first().first { it.typeId == photoType.id }.id
 
         val newPhoto = createPhoto()
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 5_000L),
             listOf(MeasurementValue(id = valueId, measurementId = id, typeId = photoType.id, textValue = newPhoto)),
         ).getOrThrow()
@@ -400,27 +509,28 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
-    fun saveMeasurement_removedPhoto_deletesFile() = runBlocking {
+    fun updateMeasurement_removedPhoto_deletesFile() = runBlocking {
         val photoType = insertPhotoType()
         val photo = createPhoto()
         val id = saveWithPhoto(photoType.id, photo)
 
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 5_000L),
             listOf(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f)),
+            clearedTypeIds = setOf(photoType.id),
         ).getOrThrow()
 
         assertThat(photoExists(photo)).isFalse()
     }
 
     @Test
-    fun saveMeasurement_update_keepsThePhotoOfADisabledType() = runBlocking {
+    fun updateMeasurement_keepsThePhotoOfADisabledType() = runBlocking {
         val photoType = insertPhotoType()
         val photo = createPhoto()
         val id = saveWithPhoto(photoType.id, photo)
         repo.updateMeasurementType(photoType.copy(isEnabled = false))
 
-        crud.saveMeasurement(
+        crud.updateMeasurement(
             Measurement(id = id, userId = userId, timestamp = 5_000L),
             listOf(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f)),
         ).getOrThrow()

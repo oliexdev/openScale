@@ -39,7 +39,9 @@ import javax.inject.Singleton
  * Bundles CRUD-related use cases for measurements.
  *
  * Contains:
- * - [saveMeasurement]: insert or update a measurement and reconcile its values.
+ * - [saveMeasurement]: insert a new measurement with its values.
+ * - [updateMeasurement]: change a stored measurement and its edited values.
+ * - [restoreMeasurement]: undo a delete.
  * - [deleteMeasurement]: delete a measurement (and rely on DB constraints to cascade values if configured).
  */
 @Singleton
@@ -53,16 +55,10 @@ class MeasurementCrudUseCases @Inject constructor(
     private var lastVibrateTime = 0L
 
     /**
-     * Inserts or updates a [measurement] and reconciles its [values].
+     * Inserts a new [measurement] with its [values], after applying the amputation correction and
+     * the selected body-composition formulas.
      *
-     * Rules:
-     * - If `measurement.id == 0`: insert measurement, then insert all values for the new id.
-     * - If `measurement.id != 0`: update measurement, then
-     *   - delete values that no longer exist in [values], unless their type is disabled,
-     *   - update values that exist (by id),
-     *   - insert values that are new (id == 0).
-     *
-     * @return [Result.success] with the final measurement id (new or existing) on success,
+     * @return [Result.success] with the id of the new measurement on success,
      * [Result.success] with `-1` if the (userId, timestamp) slot is already taken (duplicate),
      * or [Result.failure] on an unexpected error.
      */
@@ -70,103 +66,123 @@ class MeasurementCrudUseCases @Inject constructor(
         measurement: Measurement,
         values: List<MeasurementValue>
     ): Result<Int> = runCatching {
+        require(measurement.id == 0) { "Use updateMeasurement() for a stored measurement" }
         val correctedValues = transformation.applyAmputationCorrection(measurement, values)
-        // The edit form does not show disabled types (e.g. the raw impedance), so their stored
-        // values are missing from the list but were not removed. Keep them, also as formula input.
-        val hiddenValues = databaseRepository.getMeasurementWithValuesById(measurement.id).first()
-            ?.values.orEmpty()
-            .filter { !it.type.isEnabled && !it.type.isDerived && values.none { v -> v.typeId == it.type.id } }
-            .map { it.value }
-        val finalValues : List<MeasurementValue> = transformation.applySelectedFormulasForMeasurement(measurement, correctedValues + hiddenValues)
-
-        if (measurement.id == 0) {
-            // Insert path
-            // Measurement and values go in together; a (userId, timestamp) duplicate is ignored
-            // and signalled via the sentinel.
-            val (insertedIds, ignored) = databaseRepository.insertMeasurementsWithValues(
-                listOf(measurement to finalValues)
-            )
-            val newId = insertedIds.firstOrNull()?.toInt()
-                ?: if (ignored.isNotEmpty()) return@runCatching -1 else error("Measurement could not be saved")
-            // Only now, with every value in place, so derived values see the complete measurement.
-            databaseRepository.recalculateDerivedValuesForMeasurement(newId)
-            val measurementWithId = measurement.copy(id = newId)
-
-            // Sync what was stored, not finalValues: the derived values (BMI, BMR, …) only exist
-            // after the recalculation that follows the insert, and the sync app must see the same
-            // measurement here as through the ContentProvider.
-            val syncValues = databaseRepository.getValuesForMeasurement(newId).first()
-            sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync")
-            sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync.oss")
-            sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync.debug")
-
-            MeasurementWidget.refreshAll(appContext)
-
-            maybeVibrateOnMeasurement()
-
-            newId
-        } else {
-            // Update path. Editing the timestamp onto another measurement's (userId, timestamp) slot
-            // violates the unique index; signal that as a duplicate via the sentinel (nothing written).
-            try {
-                databaseRepository.updateMeasurement(measurement)
-            } catch (_: SQLiteConstraintException) {
-                return@runCatching -1
-            }
-
-            // Derived values (BMI, BMR, TDEE, …) are owned by the recalculation below — they must not
-            // be touched by the raw-value reconciliation, otherwise they are deleted and recreated on
-            // every edit (id churn). Only reconcile non-derived (raw) values.
-            val derivedTypeIds = databaseRepository.getAllMeasurementTypes().first()
-                .filter { it.isDerived }
-                .map { it.id }
-                .toSet()
-
-            val existing = databaseRepository.getValuesForMeasurement(measurement.id).first()
-            val existingRawIds = existing
-                .filter { it.typeId !in derivedTypeIds }
-                .map { it.id }
-                .toSet()
-            // A measurement holds one value per type. A value without an id (e.g. one a formula
-            // just calculated) therefore replaces the stored row of its type instead of adding a
-            // second one.
-            val targets = finalValues.map { v ->
-                v to (existing.firstOrNull { v.id != 0 && it.id == v.id }
-                    ?: existing.firstOrNull { v.id == 0 && it.typeId == v.typeId })
-            }
-            val keptIds = targets.mapNotNull { (_, target) -> target?.id }.toSet()
-            val previousImages = imageFileNames(existing)
-
-            // Delete raw values that are no longer present.
-            (existingRawIds - keptIds).forEach { id -> databaseRepository.deleteMeasurementValueById(id) }
-
-            // Update or insert values.
-            targets.forEach { (v, target) ->
-                if (target != null) {
-                    databaseRepository.updateMeasurementValue(v.copy(id = target.id, measurementId = measurement.id))
-                } else {
-                    databaseRepository.insertMeasurementValue(v.copy(measurementId = measurement.id))
-                }
-            }
-
-            // Ensure derived values reflect the final raw state once (also covers the case where all
-            // raw values were cleared, so the loop above triggered no recalculation).
-            databaseRepository.recalculateDerivedValuesForMeasurement(measurement.id)
-
-            deleteImageFiles(appContext, previousImages - imageFileNames(finalValues))
-
-            // Stored state incl. the recalculated derived values, as for the insert above.
-            val syncValues = databaseRepository.getValuesForMeasurement(measurement.id).first()
-            sync.triggerSyncUpdate(measurement, syncValues, "com.health.openscale.sync")
-            sync.triggerSyncUpdate(measurement, syncValues,"com.health.openscale.sync.oss")
-            sync.triggerSyncUpdate(measurement, syncValues,"com.health.openscale.sync.debug")
-
-            MeasurementWidget.refreshAll(appContext)
-
-            measurement.id
-        }
+        insert(measurement, transformation.applySelectedFormulasForMeasurement(measurement, correctedValues))
     }
 
+    /**
+     * Re-inserts a deleted [measurement] with the [values] it had. They are stored as they are:
+     * the weight already carries the amputation correction.
+     *
+     * @return see [saveMeasurement].
+     */
+    suspend fun restoreMeasurement(
+        measurement: Measurement,
+        values: List<MeasurementValue>
+    ): Result<Int> = runCatching { insert(measurement.copy(id = 0), values) }
+
+    private suspend fun insert(measurement: Measurement, values: List<MeasurementValue>): Int {
+        // Measurement and values go in together; a (userId, timestamp) duplicate is ignored
+        // and signalled via the sentinel.
+        val (insertedIds, ignored) = databaseRepository.insertMeasurementsWithValues(
+            listOf(measurement to values)
+        )
+        val newId = insertedIds.firstOrNull()?.toInt()
+            ?: if (ignored.isNotEmpty()) return -1 else error("Measurement could not be saved")
+        // Only now, with every value in place, so derived values see the complete measurement.
+        databaseRepository.recalculateDerivedValuesForMeasurement(newId)
+        val measurementWithId = measurement.copy(id = newId)
+
+        // Sync what was stored, not the passed values: the derived values (BMI, BMR, …) only exist
+        // after the recalculation that follows the insert, and the sync app must see the same
+        // measurement here as through the ContentProvider.
+        val syncValues = databaseRepository.getValuesForMeasurement(newId).first()
+        sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync")
+        sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync.oss")
+        sync.triggerSyncInsert(measurementWithId, syncValues,"com.health.openscale.sync.debug")
+
+        MeasurementWidget.refreshAll(appContext)
+
+        maybeVibrateOnMeasurement()
+
+        return newId
+    }
+
+    /**
+     * Updates a stored [measurement] and only those of its values that were edited: [changedValues]
+     * are written, the values of [clearedTypeIds] are deleted, every other value stays as it is.
+     *
+     * The formulas run again only if one of their inputs (a number, the time or the user) changed.
+     *
+     * @return [Result.success] with the measurement id on success, [Result.success] with `-1` if the
+     * (userId, timestamp) slot is already taken (nothing written), or [Result.failure] on an
+     * unexpected error.
+     */
+    suspend fun updateMeasurement(
+        measurement: Measurement,
+        changedValues: List<MeasurementValue> = emptyList(),
+        clearedTypeIds: Set<Int> = emptySet()
+    ): Result<Int> = runCatching {
+        val stored = databaseRepository.getMeasurementWithValuesById(measurement.id).first()
+            ?: error("Measurement ${measurement.id} does not exist")
+        val existing = stored.values.map { it.value }
+        val types = databaseRepository.getAllMeasurementTypes().first().associateBy { it.id }
+
+        val (removed, remaining) = existing.partition { it.typeId in clearedTypeIds }
+        val changed = transformation.applyAmputationCorrection(measurement, changedValues) +
+            transformation.transferAmputationCorrection(stored.measurement.userId, measurement.userId, remaining)
+                .filter { moved -> changedValues.none { it.typeId == moved.typeId } }
+        val changedTypeIds = changed.map { it.typeId }.toSet()
+
+        val formulaInputChanged = measurement.userId != stored.measurement.userId ||
+            measurement.timestamp != stored.measurement.timestamp ||
+            (changedTypeIds + clearedTypeIds).any {
+                types[it]?.inputType == InputFieldType.FLOAT || types[it]?.inputType == InputFieldType.INT
+            }
+        val newValues = if (formulaInputChanged) {
+            // The stored BMI, BMR, … belong to the old inputs and must not feed the formulas.
+            val inputs = remaining.filter { it.typeId !in changedTypeIds && types[it.typeId]?.key?.isDerived != true }
+            transformation.applySelectedFormulasForMeasurement(measurement, inputs + changed)
+        } else {
+            changed
+        }
+
+        // Editing the timestamp onto another measurement's (userId, timestamp) slot violates the
+        // unique index; signal that as a duplicate via the sentinel (nothing written).
+        try {
+            databaseRepository.updateMeasurement(measurement)
+        } catch (_: SQLiteConstraintException) {
+            return@runCatching -1
+        }
+
+        removed.forEach { databaseRepository.deleteMeasurementValueById(it.id) }
+        newValues.forEach { v ->
+            // A measurement holds one value per type, so a value without an id (e.g. one a formula
+            // just calculated) replaces the stored row of its type.
+            val target = remaining.firstOrNull { v.id != 0 && it.id == v.id }
+                ?: remaining.firstOrNull { it.typeId == v.typeId }
+            val row = v.copy(id = target?.id ?: 0, measurementId = measurement.id)
+            when (target) {
+                null -> databaseRepository.insertMeasurementValue(row)
+                row -> Unit
+                else -> databaseRepository.updateMeasurementValue(row)
+            }
+        }
+        databaseRepository.recalculateDerivedValuesForMeasurement(measurement.id)
+
+        // Stored state incl. the recalculated derived values, as for the insert above.
+        val syncValues = databaseRepository.getValuesForMeasurement(measurement.id).first()
+        deleteImageFiles(appContext, imageFileNames(existing) - imageFileNames(syncValues))
+
+        sync.triggerSyncUpdate(measurement, syncValues, "com.health.openscale.sync")
+        sync.triggerSyncUpdate(measurement, syncValues,"com.health.openscale.sync.oss")
+        sync.triggerSyncUpdate(measurement, syncValues,"com.health.openscale.sync.debug")
+
+        MeasurementWidget.refreshAll(appContext)
+
+        measurement.id
+    }
 
     /**
      * Deletes the given [measurement].
