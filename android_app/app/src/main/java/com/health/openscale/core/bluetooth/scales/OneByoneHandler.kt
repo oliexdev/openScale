@@ -318,6 +318,7 @@ class OneByoneHandler : ScaleDeviceHandler() {
             val ss    = bytes[17].toInt() and 0xFF
             try {
                 whenCal.set(year, month - 1, day, hh, mm, ss)
+                whenCal.set(Calendar.MILLISECOND, 0)
                 whenCal.isLenient = false
                 whenCal.time // throws if invalid → caught below
             } catch (_: Exception) {

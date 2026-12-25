@@ -401,7 +401,7 @@ private fun drawHeader(pen: Pen, data: MeasurementReportData, today: String) {
     y += 18f
 
     val user = data.user
-    val birth = localDate(user.birthDate)
+    val birth = LocaleUtils.fromStoredDate(user.birthDate)
     val locale = ctx.resources.configuration.locales[0]
     val age = MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
         .format(Measure(Period.between(birth, LocalDate.now()).years, MeasureUnit.YEAR))

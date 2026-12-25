@@ -18,11 +18,12 @@
 package com.health.openscale.core.utils
 
 import java.time.Period
+import java.time.ZoneId
 
 object CalculationUtils {
-    fun ageOn(dateMillis: Long, birthDateMillis: Long): Int {
-        val birth = LocaleUtils.toLocalDate(birthDateMillis)
-        val onDate = LocaleUtils.toLocalDate(dateMillis)
+    fun ageOn(dateMillis: Long, birthDateMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Int {
+        val birth = LocaleUtils.fromStoredDate(birthDateMillis, zone)
+        val onDate = LocaleUtils.toLocalDate(dateMillis, zone)
         return Period.between(birth, onDate).years.coerceAtLeast(0)
     }
 

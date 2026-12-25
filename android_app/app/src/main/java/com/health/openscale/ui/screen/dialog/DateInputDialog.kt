@@ -39,8 +39,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementTypeIcon
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
 
+/** Lets the user pick another day for [initialTimestamp]; [onConfirm] gets it with the time of day kept. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateInputDialog(
@@ -52,7 +54,7 @@ fun DateInputDialog(
     onConfirm: (Long) -> Unit
 ) {
     val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = initialTimestamp
+        initialSelectedDateMillis = LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(initialTimestamp))
     )
 
     DatePickerDialog(
@@ -62,7 +64,7 @@ fun DateInputDialog(
                 onClick = {
                     val selectedDate = datePickerState.selectedDateMillis
                     if (selectedDate != null) {
-                        onConfirm(selectedDate)
+                        onConfirm(LocaleUtils.moveDate(initialTimestamp, LocaleUtils.fromStoredDate(selectedDate)))
                         onDismiss()
                     }
                 }

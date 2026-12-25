@@ -200,11 +200,11 @@ class MeasurementTransformationUseCase @Inject constructor(
 
         // Helper: overwrite existing or insert new value if missing (only if newValue != null)
         fun upsertFloat(type: MeasurementType, newValue: Float?) {
+            if (newValue == null) return
             val idx = out.indexOfFirst { it.typeId == type.id }
             if (idx >= 0) {
-                // Update existing (can set to null)
                 out[idx] = out[idx].copy(floatValue = newValue)
-            } else if (newValue != null) {
+            } else {
                 // Insert new row only when we have a concrete value
                 out.add(
                     MeasurementValue(
@@ -265,7 +265,8 @@ class MeasurementTransformationUseCase @Inject constructor(
                     BodyFatFormulaOption.EDDY_1976 ->
                         if (isMale) (1.281 * bmi) - 10.13 else (1.48 * bmi) - 7.0
                     BodyFatFormulaOption.GALLAGHER_2000_NON_ASIAN ->
-                        64.5 - (848.0 / bmi) + (0.079 * ageYears)
+                        64.5 - (848.0 / bmi) + (0.079 * ageYears) +
+                            if (isMale) -16.4 + (0.05 * ageYears) + (39.0 / bmi) else 0.0
                     BodyFatFormulaOption.GALLAGHER_2000_ASIAN ->
                         if (isMale) 51.9 - (740.0 / bmi) + (0.029 * ageYears)
                         else         64.8 - (752.0 / bmi) + (0.016 * ageYears)
@@ -460,41 +461,40 @@ class MeasurementTransformationUseCase @Inject constructor(
         measurement: Measurement,
         values: List<MeasurementValue>
     ): List<MeasurementValue> {
-        val user = userUseCases.observeUserById(measurement.userId).first()
-            ?: return values
-
-        if (user.amputations.isEmpty()) {
-            return values
-        }
+        val weightFraction = remainingWeightFraction(measurement.userId)
+        if (weightFraction == 1f) return values
 
         val weightTypeId = weightTypeId() ?: return values
-        val weightIndex = values.indexOfFirst { it.typeId == weightTypeId }
-        if (weightIndex == -1) {
-            return values
+        return values.map { v ->
+            if (v.typeId == weightTypeId) v.copy(floatValue = v.floatValue?.div(weightFraction)) else v
         }
+    }
 
-        val originalWeightValue = values[weightIndex]
-        val measuredWeight = originalWeightValue.floatValue ?: return values
+    /**
+     * Converts the stored weight in [values] for a measurement that moves from one user to another:
+     * the correction of [fromUserId] is taken out and the one of [toUserId] applied.
+     *
+     * @return the converted weight, or an empty list if it stays the same.
+     */
+    suspend fun transferAmputationCorrection(
+        fromUserId: Int,
+        toUserId: Int,
+        values: List<MeasurementValue>
+    ): List<MeasurementValue> {
+        if (fromUserId == toUserId) return emptyList()
+        val from = remainingWeightFraction(fromUserId)
+        val to = remainingWeightFraction(toUserId)
+        if (from == to) return emptyList()
 
-        val totalCorrection = user.amputations.values
-            .sumOf { it.correctionValue.toDouble() }
-            .toFloat()
-            .coerceIn(0f, 100f)
+        val weightTypeId = weightTypeId() ?: return emptyList()
+        return values.filter { it.typeId == weightTypeId && it.floatValue != null }
+            .map { it.copy(floatValue = it.floatValue!! * from / to) }
+    }
 
-        if (totalCorrection <= 0f) {
-            return values
-        }
-
-        val remainingPercentage = 100.0f - totalCorrection
-        val correctedWeight = if (remainingPercentage > 0f) {
-            (measuredWeight * 100.0f) / remainingPercentage
-        } else {
-            measuredWeight
-        }
-
-        val updatedValues = values.toMutableList()
-        updatedValues[weightIndex] = originalWeightValue.copy(floatValue = correctedWeight)
-
-        return updatedValues
+    /** Share of the full body weight a scale sees for this user; 1 without amputations. */
+    private suspend fun remainingWeightFraction(userId: Int): Float {
+        val user = userUseCases.observeUserById(userId).first() ?: return 1f
+        val missingPercent = user.amputations.values.sumOf { it.correctionValue.toDouble() }.toFloat()
+        return if (missingPercent > 0f && missingPercent < 100f) (100f - missingPercent) / 100f else 1f
     }
 }

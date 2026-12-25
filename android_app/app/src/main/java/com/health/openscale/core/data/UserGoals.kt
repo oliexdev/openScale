@@ -52,6 +52,7 @@ data class UserGoals (
     val userId: Int,
     val measurementTypeId: Int,
     var goalValue: Float,
+    /** UTC midnight of the calendar day; use LocaleUtils.fromStoredDate / toStoredDate. */
     var goalTargetDate: Long? = null,
     var startDate: Long
 )

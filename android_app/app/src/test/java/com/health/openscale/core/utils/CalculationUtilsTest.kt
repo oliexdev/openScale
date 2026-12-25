@@ -18,9 +18,14 @@
 package com.health.openscale.core.utils
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 class CalculationUtilsTest {
 
@@ -117,5 +122,75 @@ class CalculationUtilsTest {
         assertThat(CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f), 5)).isEmpty()
         assertThat(CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f, 3f), 1))
             .containsExactly(1f, 2f, 3f).inOrder()
+    }
+
+    // --- date picker conversion (LocaleUtils) ---
+
+    private val pickerZones = listOf("America/Buenos_Aires", "UTC", "Europe/Berlin", "Pacific/Auckland").map(ZoneId::of)
+    private val timesOfDay = listOf(LocalTime.of(0, 0, 1), LocalTime.of(12, 33, 27), LocalTime.of(23, 59, 59))
+
+    private fun forEachPickerCase(check: (label: String, zone: ZoneId, local: ZonedDateTime) -> Unit) {
+        for (zone in pickerZones) for (time in timesOfDay) {
+            check("$zone $time", zone, LocalDate.of(2026, 12, 25).atTime(time).atZone(zone))
+        }
+    }
+
+    private fun utcMidnight(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    @Test
+    fun picker_opensOnTheLocalDay() = forEachPickerCase { label, zone, local ->
+        assertWithMessage(label).that(LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(local.toInstant().toEpochMilli(), zone)))
+            .isEqualTo(utcMidnight(LocalDate.of(2026, 12, 25)))
+    }
+
+    @Test
+    fun moveDate_confirmingThePreselectedDay_changesNothing() = forEachPickerCase { label, zone, local ->
+        val timestamp = local.toInstant().toEpochMilli()
+        val preselected = LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(timestamp, zone))
+        assertWithMessage(label).that(LocaleUtils.moveDate(timestamp, LocaleUtils.fromStoredDate(preselected, zone), zone)).isEqualTo(timestamp)
+    }
+
+    @Test
+    fun moveDate_movesToThePickedDay_andKeepsTheTime() = forEachPickerCase { label, zone, local ->
+        // Summer, so the UTC offset differs from the one of the original day.
+        val picked = LocalDate.of(2026, 7, 8)
+        val result = LocaleUtils.moveDate(local.toInstant().toEpochMilli(), LocaleUtils.fromStoredDate(utcMidnight(picked), zone), zone)
+        assertWithMessage(label).that(Instant.ofEpochMilli(result).atZone(zone).toLocalDateTime())
+            .isEqualTo(picked.atTime(local.toLocalTime()))
+    }
+
+    // ---- stored calendar dates ------------------------------------------------------------------
+
+    private val zones = listOf(
+        "America/Argentina/Buenos_Aires", "America/New_York", "UTC", "Europe/Berlin", "Pacific/Auckland",
+    ).map(ZoneId::of)
+    private val birthday = LocalDate.of(1990, 6, 15)
+
+    @Test
+    fun storedDate_isTheSameDayInEveryZone() = zones.forEach { zone ->
+        assertWithMessage("$zone")
+            .that(LocaleUtils.fromStoredDate(LocaleUtils.toStoredDate(birthday), zone)).isEqualTo(birthday)
+    }
+
+    @Test
+    fun storedDate_beforeTheEpoch_isTheSameDay() = zones.forEach { zone ->
+        val date = LocalDate.of(1955, 1, 1)
+        assertWithMessage("$zone")
+            .that(LocaleUtils.fromStoredDate(LocaleUtils.toStoredDate(date), zone)).isEqualTo(date)
+    }
+
+    @Test
+    fun storedDate_localMidnightFromOldVersions_keepsItsLocalDay() = zones.forEach { zone ->
+        val old = birthday.atStartOfDay(zone).toInstant().toEpochMilli()
+        assertWithMessage("$zone").that(LocaleUtils.fromStoredDate(old, zone)).isEqualTo(birthday)
+    }
+
+    @Test
+    fun ageOn_changesOnTheBirthdayInEveryZone() = zones.forEach { zone ->
+        fun ageAt(date: LocalDate, hour: Int) = CalculationUtils.ageOn(
+            date.atTime(hour, 30).atZone(zone).toInstant().toEpochMilli(), LocaleUtils.toStoredDate(birthday), zone,
+        )
+        assertWithMessage("$zone day before").that(ageAt(LocalDate.of(2020, 6, 14), 23)).isEqualTo(29)
+        assertWithMessage("$zone birthday").that(ageAt(LocalDate.of(2020, 6, 15), 0)).isEqualTo(30)
     }
 }

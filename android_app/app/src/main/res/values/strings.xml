@@ -561,7 +561,7 @@
     <string name="dialog_title_delete_goal">Delete goal for %1$s?</string>
     <string name="dialog_text_delete_goal">This will remove the goal. Your measurement history will not be affected.</string>
     <string name="dialog_title_delete_item">Delete measurement?</string>
-    <string name="dialog_message_delete_item">Are you sure you want to delete the measurement from %1$s (%2$s)? This action cannot be undone.</string>
+    <string name="dialog_message_delete_item">Are you sure you want to delete the measurement from %1$s (%2$s)?</string>
     <string name="dialog_title_delete_selected_items">Delete Items?</string>
     <string name="dialog_message_delete_selected_item">Are you sure you want to delete the selected item? This action cannot be undone.</string>
     <string name="dialog_message_delete_selected_items">Are you sure you want to delete the selected %1$d items? This action cannot be undone.</string>

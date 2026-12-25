@@ -50,6 +50,14 @@ class ReminderSchedulingTest {
     }
 
     @Test
+    fun computeNext_exactScheduledTime_firesNextWeek() {
+        val from = at(2025, 4, 9, 9, 0)
+        val next = ReminderUseCase.computeNext(from, setOf(from.dayOfWeek.name), 9, 0)
+        assertThat(next.dayOfWeek).isEqualTo(from.dayOfWeek)
+        assertThat(next.toLocalDate()).isEqualTo(from.toLocalDate().plusDays(7))
+    }
+
+    @Test
     fun computeNext_picksNextSelectedDay() {
         val from = at(2025, 4, 9, 8, 0)
         val target = from.dayOfWeek.plus(2)

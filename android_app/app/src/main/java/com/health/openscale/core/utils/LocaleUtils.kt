@@ -33,6 +33,7 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
@@ -267,8 +268,26 @@ object LocaleUtils {
 
     /** An epoch timestamp as the calendar date it falls on in the device's zone. */
     @JvmStatic
-    fun toLocalDate(timestampMillis: Long): LocalDate =
-        Instant.ofEpochMilli(timestampMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+    fun toLocalDate(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+        Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
+
+    // Pure calendar dates (birth date, goal target date) are stored as UTC midnight of that day.
+    // The Material date picker takes and returns the same form, so use these two for it as well.
+
+    /** Writes a pure calendar date in its stored form. */
+    fun toStoredDate(date: LocalDate): Long =
+        date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    /**
+     * Reads a pure calendar date from its stored form. Values that are not UTC midnight come from
+     * old app versions, which stored a local time.
+     */
+    fun fromStoredDate(storedMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+        toLocalDate(storedMillis, if (storedMillis % MILLIS_PER_DAY == 0L) ZoneOffset.UTC else zone)
+
+    /** Moves [timestamp] to [date], keeping its local time of day. */
+    fun moveDate(timestamp: Long, date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(timestamp).atZone(zone).with(date).toInstant().toEpochMilli()
 
     /**
      * A short localized date, e.g. "Oct 31" or "31. Okt". The year is only spelled out when the
@@ -300,6 +319,7 @@ object LocaleUtils {
         MeasureFormat.getInstance(effectiveLocale(), width)
 
     private const val DAYS_PER_WEEK = 7
+    private const val MILLIS_PER_DAY = 86_400_000L
 
     /**
      * Locale-aware number formatting with clamped fraction digits.

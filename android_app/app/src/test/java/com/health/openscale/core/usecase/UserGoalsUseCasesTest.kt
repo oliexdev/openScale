@@ -21,6 +21,7 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.testutil.Fixtures
 import java.time.LocalDate
 import java.time.ZoneId
@@ -51,7 +52,7 @@ class UserGoalsUseCasesTest {
         userId = 1,
         measurementTypeId = type.id,
         goalValue = goalValue,
-        goalTargetDate = goalTargetDate?.let(::millis),
+        goalTargetDate = goalTargetDate?.let(LocaleUtils::toStoredDate),
         startDate = millis(startDate),
     )
 
@@ -246,6 +247,22 @@ class UserGoalsUseCasesTest {
 
         // 84 days planned, 42 of them gone.
         assertThat(progress.daysToTarget).isEqualTo(42)
+    }
+
+    @Test
+    fun targetDateIsTheSameDayInEveryZone() {
+        listOf("America/New_York", "Europe/Berlin", "Pacific/Auckland").map(ZoneId::of).forEach { zone ->
+            val progress = UserGoalsUseCases.computeProgress(
+                measurements = series(weight, 0L to 85.0f, 42L to 82.0f),
+                goals = listOf(goal(weight, goalTargetDate = start.plusDays(84))),
+                types = listOf(weight),
+                zone = zone,
+                today = today,
+            ).single()
+
+            assertThat(progress.goalTargetDate).isEqualTo(start.plusDays(84))
+            assertThat(progress.daysToTarget).isEqualTo(42)
+        }
     }
 
     @Test

@@ -65,14 +65,13 @@ import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UserGoals
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.navigation.Routes
-import java.text.DateFormat
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.Date
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,20 +128,23 @@ fun UserGoalDialog(
     }
 
     var startDateMillis by remember(existingUserGoal) {
-        mutableStateOf(existingUserGoal?.startDate ?: todayStartOfDayMillis())
+        mutableStateOf(existingUserGoal?.startDate ?: startOfDayMillis(LocalDate.now()))
     }
     var showStartDatePicker by remember { mutableStateOf(false) }
 
-    val initialDateMillis = existingUserGoal?.goalTargetDate
-    var selectedDateMillis by remember { mutableStateOf(initialDateMillis) }
+    var targetDate by remember {
+        mutableStateOf(existingUserGoal?.goalTargetDate?.let { LocaleUtils.fromStoredDate(it) })
+    }
     var showGoalDatePicker by remember { mutableStateOf(false) }
 
-    val dateFormat = remember { DateFormat.getDateInstance(DateFormat.SHORT, Locale.getDefault()) }
-    val formattedDate = remember(selectedDateMillis) {
-        selectedDateMillis?.let { dateFormat.format(Date(it)) }
+    val dateFormat = remember {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(Locale.getDefault())
+    }
+    val formattedDate = remember(targetDate) {
+        targetDate?.let { dateFormat.format(it) }
             ?: resources.getString(R.string.text_none)
     }
-    val formattedStartDate = remember(startDateMillis) { dateFormat.format(Date(startDateMillis)) }
+    val formattedStartDate = remember(startDateMillis) { dateFormat.format(LocaleUtils.toLocalDate(startDateMillis)) }
 
     val dialogTitle = remember(isEditing, selectedTypeState) {
         val typeName = selectedTypeState?.getDisplayName(context) ?: resources.getString(R.string.measurement_type_custom_default_name)
@@ -177,14 +179,14 @@ fun UserGoalDialog(
 
     if (showStartDatePicker) {
         val startPickerState = rememberDatePickerState(
-            initialSelectedDateMillis = localStartOfDayToPickerMillis(startDateMillis)
+            initialSelectedDateMillis = LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(startDateMillis))
         )
         DatePickerDialog(
             onDismissRequest = { showStartDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     startPickerState.selectedDateMillis
-                        ?.let { startDateMillis = pickerMillisToLocalStartOfDay(it) }
+                        ?.let { startDateMillis = startOfDayMillis(LocaleUtils.fromStoredDate(it)) }
                     showStartDatePicker = false
                 }) {
                     Text(stringResource(R.string.dialog_ok))
@@ -201,12 +203,14 @@ fun UserGoalDialog(
     }
 
     if (showGoalDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = targetDate?.let { LocaleUtils.toStoredDate(it) }
+        )
         DatePickerDialog(
             onDismissRequest = { showGoalDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    selectedDateMillis = datePickerState.selectedDateMillis
+                    targetDate = datePickerState.selectedDateMillis?.let { LocaleUtils.fromStoredDate(it) }
                     showGoalDatePicker = false
                 }) {
                     Text(stringResource(R.string.dialog_ok))
@@ -215,7 +219,7 @@ fun UserGoalDialog(
             dismissButton = {
                 Row {
                     TextButton(onClick = {
-                        selectedDateMillis = null
+                        targetDate = null
                         showGoalDatePicker = false
                     }) {
                         Text(stringResource(R.string.text_none))
@@ -416,7 +420,7 @@ fun UserGoalDialog(
                         return@TextButton
                     }
 
-                    onConfirm(type.id, goalValue, selectedDateMillis, startDateMillis)
+                    onConfirm(type.id, goalValue, targetDate?.let { LocaleUtils.toStoredDate(it) }, startDateMillis)
                     onDismiss()
                 },
                 enabled = selectedTypeState != null && currentGoalValueString.isNotBlank()
@@ -449,19 +453,5 @@ fun UserGoalDialog(
 private fun String.parseInputValue(): Float? =
     takeIf { it.isNotBlank() }?.replace(',', '.')?.toFloatOrNull()
 
-private fun todayStartOfDayMillis(zone: ZoneId = ZoneId.systemDefault()): Long =
-    LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
-
-/**
- * The Material date picker hands back UTC midnight of the picked calendar day, but a start date is
- * compared against measurement timestamps, which are local. Convert, so "12 March" means the local
- * 12 March rather than a point that can land on the 11th or 13th east or west of UTC.
- */
-private fun pickerMillisToLocalStartOfDay(pickerMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
-    Instant.ofEpochMilli(pickerMillis).atZone(ZoneOffset.UTC).toLocalDate()
-        .atStartOfDay(zone).toInstant().toEpochMilli()
-
-/** Inverse of [pickerMillisToLocalStartOfDay], so the picker opens on the stored day. */
-private fun localStartOfDayToPickerMillis(localMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
-    Instant.ofEpochMilli(localMillis).atZone(zone).toLocalDate()
-        .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun startOfDayMillis(date: LocalDate): Long =
+    date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
