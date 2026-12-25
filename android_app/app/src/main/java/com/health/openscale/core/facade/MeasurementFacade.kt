@@ -311,6 +311,17 @@ class MeasurementFacade @Inject constructor(
         values: List<MeasurementValue>,
     ) = crud.saveMeasurement(measurement, values)
 
+    suspend fun updateMeasurement(
+        measurement: Measurement,
+        changedValues: List<MeasurementValue> = emptyList(),
+        clearedTypeIds: Set<Int> = emptySet(),
+    ) = crud.updateMeasurement(measurement, changedValues, clearedTypeIds)
+
+    suspend fun restoreMeasurement(
+        measurement: Measurement,
+        values: List<MeasurementValue>,
+    ) = crud.restoreMeasurement(measurement, values)
+
     suspend fun deleteMeasurement(measurement: Measurement) =
         crud.deleteMeasurement(measurement)
 

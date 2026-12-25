@@ -468,7 +468,16 @@ fun MeasurementDetailScreen(
                     // navigate away immediately; the result snackbar is shown by the ViewModel
                     // (and may appear on the previous screen).
                     savedImages = valueList.mapNotNull { it.textValue }.toSet()
-                    sharedViewModel.saveMeasurement(measurementToSave, valueList)
+                    if (measurementToSave.id == 0) {
+                        sharedViewModel.saveMeasurement(measurementToSave, valueList)
+                    } else {
+                        val loaded = initialValues.orEmpty()
+                        sharedViewModel.updateMeasurement(
+                            measurementToSave,
+                            changedValues = valueList.filter { valuesState[it.typeId] != loaded[it.typeId] },
+                            clearedTypeIds = loaded.keys.filter { valuesState[it].isNullOrBlank() }.toSet(),
+                        )
+                    }
                     pendingUserId = null
                     isPendingNavigation = true
                     navController.popBackStack()

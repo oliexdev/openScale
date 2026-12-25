@@ -768,13 +768,20 @@ class SharedViewModel @Inject constructor(
         measurementFacade.getMeasurementWithValuesById(id)
 
     /**
-     * Fire-and-forget save (insert or edit): owns its coroutine on the internal [viewModelScope] so
+     * Fire-and-forget save of a new measurement: owns its coroutine on the internal [viewModelScope] so
      * it completes even if the edit screen is left (e.g. navigated back) mid-save. The result is
      * reported via snackbar (which may appear on the previous screen if the user already navigated).
      */
-    fun saveMeasurement(measurement: Measurement, values: List<MeasurementValue>) {
+    fun saveMeasurement(measurement: Measurement, values: List<MeasurementValue>) =
+        launchSave(measurement) { measurementFacade.saveMeasurement(measurement, values) }
+
+    /** Like [saveMeasurement] for a stored measurement; values that are not passed stay as they are. */
+    fun updateMeasurement(measurement: Measurement, changedValues: List<MeasurementValue>, clearedTypeIds: Set<Int>) =
+        launchSave(measurement) { measurementFacade.updateMeasurement(measurement, changedValues, clearedTypeIds) }
+
+    private fun launchSave(measurement: Measurement, save: suspend () -> Result<Int>) {
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { measurementFacade.saveMeasurement(measurement, values) }
+            val result = withContext(Dispatchers.IO) { save() }
             val dateStr = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                 .format(Date(measurement.timestamp))
             when {
@@ -882,13 +889,12 @@ class SharedViewModel @Inject constructor(
                     actionLabelResId = if (snapshot != null) R.string.action_undo else null,
                     onAction = snapshot?.let { snap ->
                         {
-                            // Re-insert as a new measurement; raw values only (derived are recomputed).
                             viewModelScope.launch {
                                 withContext(Dispatchers.IO) {
                                     copyImages(undoImages, from = undoImageDir(), to = imageDir())
-                                    measurementFacade.saveMeasurement(
-                                        snap.measurement.copy(id = 0),
-                                        snap.values.filter { !it.type.isDerived }.map { it.value },
+                                    measurementFacade.restoreMeasurement(
+                                        snap.measurement,
+                                        snap.values.map { it.value },
                                     )
                                 }
                             }
@@ -945,9 +951,8 @@ class SharedViewModel @Inject constructor(
             val failed = withContext(Dispatchers.IO) {
                 items.count {
                     // Failed = error (null) or a (userId, timestamp) clash (-1 sentinel) → not moved.
-                    val movedId = measurementFacade.saveMeasurement(
+                    val movedId = measurementFacade.updateMeasurement(
                         it.measurement.copy(userId = newUserId),
-                        it.values.map { v -> v.value },
                     ).getOrNull()
                     movedId == null || movedId <= 0
                 }
