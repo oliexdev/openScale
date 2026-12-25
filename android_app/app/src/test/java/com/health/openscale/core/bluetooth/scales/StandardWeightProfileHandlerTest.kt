@@ -737,6 +737,44 @@ class StandardWeightProfileHandlerTest {
     }
 
     @Test
+    fun `a body water mass below 20 kg is still published as a percentage`() {
+        val callbacks = CapturingCallbacks()
+        val handler = attachedHandler(StandardBeurerSanitasHandler(), "BF500", callbacks)
+
+        // 42.00 kg; then 33.0 % fat with 19.32 kg water mass.
+        handler.handleNotification(chrWeight, hex("00 D0 20"))
+        handler.handleNotification(chrBodyComposition, hex("00 01 4A 01 18 0F"))
+        handler.handleDisconnected()
+
+        assertThat(callbacks.published.single()[MeasurementType.WATER]?.value).isWithin(0.01f).of(46f)
+    }
+
+    @Test
+    fun `a body water mass without a weight is not published as a percentage`() {
+        val capture = captures.first { it.deviceName == "BF105" } // 41.54 kg water mass
+        val callbacks = CapturingCallbacks()
+        val handler = attachedHandler(StandardBeurerSanitasHandler(), "BF105", callbacks)
+
+        handler.handleNotification(chrBodyComposition, hex(capture.compositionPacket))
+        handler.handleDisconnected()
+
+        assertThat(callbacks.published.single()[MeasurementType.WATER]).isNull()
+    }
+
+    @Test
+    fun `BF450 water is only read from its own layout`() {
+        val capture = captures.first { it.deviceName == "BF450" } // 52.0 kg water mass, 2.6 kg if read as standard
+        val callbacks = CapturingCallbacks()
+        val handler = attachedHandler(BeurerBF450Handler(), "BF450", callbacks)
+
+        handler.handleNotification(chrWeight, hex("00 E8 03")) // 5.00 kg, as from a live frame while stepping on
+        handler.handleNotification(chrBodyComposition, hex(capture.compositionPacket))
+        handler.handleDisconnected()
+
+        assertThat(callbacks.published.single()[MeasurementType.WATER]).isNull()
+    }
+
+    @Test
     fun `unknown or impossible timestamps leave the reading without a date`() {
         val stamps = listOf(
             "00 00 00 00 0F 0A 1C", // year, month and day "not known"
