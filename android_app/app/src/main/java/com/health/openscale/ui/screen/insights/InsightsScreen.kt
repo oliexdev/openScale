@@ -247,7 +247,7 @@ private fun TypeChoice(type: MeasurementType, sharedViewModel: SharedViewModel, 
     if (isOpen) {
         OptionSheet(
             title = stringResource(R.string.history_choose_value),
-            options = types.filter { it.isEnabled && it.isNumeric && !it.isInternal },
+            options = types.filter { it.isActiveNumber },
             selected = type,
             onSelect = sharedViewModel::setInsightsType,
             onDismiss = { isOpen = false },
@@ -562,6 +562,4 @@ private fun magnitude(change: Float, unit: UnitType): String =
     LocaleUtils.formatMeasurement(abs(change), unit, computed = true)
 
 private fun changeWithoutUnit(change: Float, unit: UnitType): String =
-    LocaleUtils.formatChange(change, unit, computed = true).let {
-        if (unit == UnitType.ST) it else it.removeSuffix(unit.displayName).trimEnd()
-    }
+    LocaleUtils.withoutUnit(LocaleUtils.formatChange(change, unit, computed = true), unit)

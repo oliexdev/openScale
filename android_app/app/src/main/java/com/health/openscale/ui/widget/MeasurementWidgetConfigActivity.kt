@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,9 +71,8 @@ import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.EvaluationDot
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
-import com.health.openscale.ui.screen.components.PageMaxWidth
-import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
 import com.health.openscale.ui.screen.components.SegmentedChoice
@@ -137,7 +135,7 @@ class MeasurementWidgetConfigViewModel @Inject constructor(
     private val measurementFacade: MeasurementFacade,
 ) : ViewModel() {
     val types = measurementFacade.getAllMeasurementTypes()
-        .map { types -> types.filter { it.isEnabled && it.isNumeric && !it.isInternal } }
+        .map { types -> types.filter { it.isActiveNumber } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun contentOf(type: MeasurementType): WidgetContent? = loadWidgetContent(userFacade, measurementFacade, type.id)
@@ -166,11 +164,12 @@ private fun WidgetConfigScreen(stored: Preferences, onBack: () -> Unit, onSave: 
                     label = { stringResource(it.labelRes) },
                 )
             }
-            PrimaryButton(
-                text = stringResource(if (WidgetPrefs.KEY_TYPE in stored) R.string.report_save else R.string.measurement_add_photo),
-                onClick = { onSave(type.id, theme) },
-                modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = PageMaxWidth).padding(horizontal = PagePadding, vertical = 12.dp),
-            )
+            PageButtons {
+                PrimaryButton(
+                    text = stringResource(if (WidgetPrefs.KEY_TYPE in stored) R.string.report_save else R.string.measurement_add_photo),
+                    onClick = { onSave(type.id, theme) },
+                )
+            }
         }
     }
 

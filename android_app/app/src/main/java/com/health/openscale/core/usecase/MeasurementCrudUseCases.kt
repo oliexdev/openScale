@@ -145,9 +145,7 @@ class MeasurementCrudUseCases @Inject constructor(
 
         val formulaInputChanged = measurement.userId != stored.measurement.userId ||
             measurement.timestamp != stored.measurement.timestamp ||
-            (changedTypeIds + clearedTypeIds).any {
-                types[it]?.inputType == InputFieldType.FLOAT || types[it]?.inputType == InputFieldType.INT
-            }
+            (changedTypeIds + clearedTypeIds).any { types[it]?.isNumeric == true }
         val newValues = if (formulaInputChanged) {
             // The stored BMI, BMR, … belong to the old inputs and must not feed the formulas.
             val inputs = remaining.filter { it.typeId !in changedTypeIds && types[it.typeId]?.key?.isDerived != true }

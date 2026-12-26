@@ -43,31 +43,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.TimeRangeFilter
+import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.screen.dialog.DateInputDialog
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
+import com.health.openscale.ui.shared.SharedViewModel.UiState
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.flow.flowOf
+
+/**
+ * What a page shows and the measurements for it: the period from [startMillis] to [endMillis], or
+ * without one the time range saved for [pageContext].
+ */
+@Composable
+fun rememberPageData(
+    pageContext: String,
+    sharedViewModel: SharedViewModel,
+    startMillis: Long?,
+    endMillis: Long?,
+): Pair<PageFilter, UiState<List<AggregatedMeasurement>>> {
+    val isFixedPeriod = startMillis != null && endMillis != null
+    val period = PageFilter(startMillis = startMillis, endMillis = endMillis)
+    val filter by remember(pageContext, period) {
+        if (isFixedPeriod) flowOf(period) else sharedViewModel.pageFilter(pageContext)
+    }.collectAsState(period)
+    val state by remember(pageContext, period) {
+        if (isFixedPeriod) sharedViewModel.drillDownFlow(startMillis, endMillis) else sharedViewModel.screenFlow(pageContext)
+    }.collectAsStateWithLifecycle()
+    return filter to state
+}
 
 /** Name of the time range for a page header: "3 months", "Since Sep 1, 2026", "Sep 1 – 30, 2026". */
 @Composable
-fun PageFilter.rangeTitle(): String {
-    if (range != TimeRangeFilter.CUSTOM || startMillis == null) return stringResource(range.displayNameResId)
-    return periodTitle(startMillis, endMillis)
+fun PageFilter.rangeTitle(): String = when {
+    range != TimeRangeFilter.CUSTOM || startMillis == null -> stringResource(range.displayNameResId)
+    endMillis != null -> LocaleUtils.formatPeriod(startMillis, endMillis)
+    else -> stringResource(R.string.time_range_custom_since, LocaleUtils.toLocalDate(startMillis).format(LocaleUtils.dateFormatter("yMMMd")))
 }
-
-/** @param endMillis inclusive; null = open. */
-@Composable
-fun periodTitle(startMillis: Long, endMillis: Long?): String =
-    if (endMillis != null) LocaleUtils.formatPeriod(startMillis, endMillis)
-    else stringResource(R.string.time_range_custom_since, LocaleUtils.toLocalDate(startMillis).format(LocaleUtils.dateFormatter("yMMMd")))
 
 /**
  * Header button with its sheet for everything that changes how a page shows its data. Time range
@@ -187,8 +207,7 @@ private fun CustomRangeSheet(
         val isStart = field == R.string.time_range_from
         DateInputDialog(
             title = stringResource(field),
-            initialTimestamp = (if (isStart) start else end)
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            initialTimestamp = LocaleUtils.startOfDay(if (isStart) start else end),
             measurementIcon = MeasurementTypeIcon.IC_DATE,
             iconBackgroundColor = MaterialTheme.colorScheme.secondaryContainer,
             onDismiss = { pickedField = null },

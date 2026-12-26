@@ -537,7 +537,7 @@ private fun drawCard(
         val y = y0 + 19f + i * 11f
         val line = "${ctx.getString(label)}: ${withUnit(value)}"
         c.drawText(line, xr, y, statPaint)
-        at?.let { c.drawText(shortDate.format(localDate(it)), xr - statPaint.measureText(line) - 5f, y, statDatePaint) }
+        at?.let { c.drawText(shortDate.format(LocaleUtils.toLocalDate(it)), xr - statPaint.measureText(line) - 5f, y, statDatePaint) }
     }
 
     // Chart in the type's color, as in the app.
@@ -586,9 +586,9 @@ private fun drawCard(
     val valuePaint = text(10f, INK, weight = 600)
     val datePaint = text(6.8f, INK_3)
     c.drawText(withUnit(s.first.second), x0 + 14f, by, valuePaint)
-    c.drawText(longDate.format(localDate(s.first.first)), x0 + 14f, by + 11f, datePaint)
+    c.drawText(longDate.format(LocaleUtils.toLocalDate(s.first.first)), x0 + 14f, by + 11f, datePaint)
     c.drawText(withUnit(s.last.second), xr, by, text(10f, INK, weight = 600, align = Paint.Align.RIGHT))
-    c.drawText(longDate.format(localDate(s.last.first)), xr, by + 11f, text(6.8f, INK_3, align = Paint.Align.RIGHT))
+    c.drawText(longDate.format(LocaleUtils.toLocalDate(s.last.first)), xr, by + 11f, text(6.8f, INK_3, align = Paint.Align.RIGHT))
 
     val diff = s.last.second - s.first.second
     val change = withUnit(diff, sign = true)
@@ -706,10 +706,10 @@ private fun drawTable(pen: Pen, data: MeasurementReportData) {
 private fun rowLabel(table: ReportTable, row: AggregatedMeasurement): Pair<String, String> {
     val zone = ZoneId.systemDefault()
     return when (table) {
-        ReportTable.MONTH -> LocaleUtils.dateFormatter("yMMM").format(localDate(row.periodStartMillis)) to "(${row.aggregatedFromCount})"
+        ReportTable.MONTH -> LocaleUtils.dateFormatter("yMMM").format(LocaleUtils.toLocalDate(row.periodStartMillis)) to "(${row.aggregatedFromCount})"
         ReportTable.WEEK -> {
-            val start = localDate(row.periodStartMillis)
-            val end = localDate(row.periodEndMillis - 1)
+            val start = LocaleUtils.toLocalDate(row.periodStartMillis)
+            val end = LocaleUtils.toLocalDate(row.periodEndMillis - 1)
             "${LocaleUtils.dateFormatter("MMdd").format(start)} – ${LocaleUtils.dateFormatter("yyMMdd").format(end)}" to "(${row.aggregatedFromCount})"
         }
         else -> {
@@ -768,7 +768,7 @@ private fun drawImageVector(c: Canvas, vector: ImageVector, size: Float, color: 
 /** Average change per week between the first and the last value, or null for less than a week. */
 private fun weeklyRate(context: Context, type: MeasurementType, series: List<Pair<Long, Float>>): String? {
     if (series.size < 2) return null
-    val weeks = ChronoUnit.DAYS.between(localDate(series.first().first), localDate(series.last().first)) / 7f
+    val weeks = ChronoUnit.DAYS.between(LocaleUtils.toLocalDate(series.first().first), LocaleUtils.toLocalDate(series.last().first)) / 7f
     if (weeks < 1f) return null
     val rate = (series.last().second - series.first().second) / weeks
     return context.getString(R.string.report_per_week, "${fmt(rate, type.unit, sign = true)} ${type.unit.displayName}".trim())
@@ -782,9 +782,6 @@ private fun MeasurementWithValues.number(type: MeasurementType): Float? = valueO
 private fun periodText(measurements: List<MeasurementWithValues>): String =
     if (measurements.isEmpty()) ""
     else LocaleUtils.formatPeriod(measurements.first().measurement.timestamp, measurements.last().measurement.timestamp)
-
-private fun localDate(millis: Long): LocalDate =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
 
 private fun fmt(v: Float, unit: UnitType, sign: Boolean = false): String {
     val plain = LocaleUtils.formatValueWithoutUnit(v.toString(), unit, fixedDecimals = true)

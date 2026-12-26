@@ -55,6 +55,7 @@ import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.AppSheet
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
@@ -186,7 +187,7 @@ fun WeighingScreen(
             }
         }
         if (step == WeighingStep.NO_CONNECTION || step == WeighingStep.NOTHING_NEW) {
-            ScaleStatusButtons { PrimaryButton(stringResource(R.string.weighing_try_again), ::connect) }
+            PageButtons { PrimaryButton(stringResource(R.string.weighing_try_again), ::connect) }
         }
     }
 }

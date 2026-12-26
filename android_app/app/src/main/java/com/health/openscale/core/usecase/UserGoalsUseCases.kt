@@ -25,7 +25,6 @@ import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.service.TrendPoint
 import com.health.openscale.core.service.recentTrend
 import com.health.openscale.core.utils.LocaleUtils
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -159,7 +158,7 @@ class UserGoalsUseCases @Inject constructor(
             // the reported start is always a reading that exists.
             val (startMillis, startValue) = series.minByOrNull { abs(it.time - anchorMillis) }
                 ?: return null
-            val startDate = toLocalDate(startMillis, zone)
+            val startDate = LocaleUtils.toLocalDate(startMillis, zone)
 
             // An older reading than the start would report progress that has not happened yet.
             val currentValue = series.lastOrNull { it.time >= startMillis }?.value ?: return null
@@ -201,10 +200,7 @@ class UserGoalsUseCases @Inject constructor(
             val perDay = series.recentTrend(until = last.time)?.perDay ?: return null
             val days = remaining / perDay
             if (days.isNaN() || days <= 0 || days > MAX_FORECAST_DAYS) return null
-            return toLocalDate(last.time, zone).plusDays(days.roundToLong()).takeIf { it > today }
+            return LocaleUtils.toLocalDate(last.time, zone).plusDays(days.roundToLong()).takeIf { it > today }
         }
-
-        private fun toLocalDate(timestampMillis: Long, zone: ZoneId): LocalDate =
-            Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
     }
 }

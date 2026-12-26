@@ -97,9 +97,8 @@ import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.NumberStepper
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
-import com.health.openscale.ui.screen.components.PageMaxWidth
-import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
@@ -193,15 +192,7 @@ fun MeasurementFormScreen(
     ) {
         if (form == null) return@AppPage
         PageColumn(Modifier.weight(1f)) { Fields(form, viewModel, sharedViewModel) }
-        PrimaryButton(
-            text = stringResource(R.string.report_save),
-            enabled = form.texts.isNotEmpty(),
-            onClick = ::save,
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = PageMaxWidth)
-                .padding(horizontal = PagePadding, vertical = 12.dp),
-        )
+        PageButtons { PrimaryButton(stringResource(R.string.report_save), ::save, enabled = form.texts.isNotEmpty()) }
     }
 
     if (isTimeSheetOpen && form != null) {

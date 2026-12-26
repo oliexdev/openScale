@@ -59,7 +59,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.DateFormat
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -318,10 +317,9 @@ class SharedViewModel @Inject constructor(
 
     /** @param end Last day of the range, or null to keep it open for new measurements. */
     fun setCustomTimeRange(pageContext: String, start: LocalDate, end: LocalDate?) {
-        fun millis(date: LocalDate) = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         viewModelScope.launch {
-            saveSetting(pageContext + CUSTOM_START_SUFFIX, millis(start))
-            saveSetting(pageContext + CUSTOM_END_SUFFIX, end?.let(::millis) ?: 0L)
+            saveSetting(pageContext + CUSTOM_START_SUFFIX, LocaleUtils.startOfDay(start))
+            saveSetting(pageContext + CUSTOM_END_SUFFIX, end?.let { LocaleUtils.startOfDay(it) } ?: 0L)
             saveSetting(pageContext + TIME_RANGE_SUFFIX, TimeRangeFilter.CUSTOM.name)
         }
     }
@@ -452,7 +450,7 @@ class SharedViewModel @Inject constructor(
     /** What the insights are about: the type picked last or, without one, the first type. */
     val insightsType: StateFlow<MeasurementType?> =
         combine(measurementTypes, observeSetting(INSIGHTS_TYPE_KEY, emptySet<String>())) { types, picked ->
-            val candidates = types.filter { it.isEnabled && it.isNumeric && !it.isInternal }
+            val candidates = types.filter { it.isActiveNumber }
             candidates.find { it.id.toString() in picked } ?: candidates.firstOrNull()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

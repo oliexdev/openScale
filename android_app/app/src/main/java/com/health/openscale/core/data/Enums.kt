@@ -79,7 +79,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.health.openscale.R
 import com.health.openscale.core.utils.LocaleUtils
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
@@ -532,25 +531,21 @@ enum class TimeRangeFilter(@param:StringRes val displayNameResId: Int) {
         today: LocalDate = LocalDate.now(zone),
     ): Pair<Long?, Long?> = when (this) {
         ALL_DAYS      -> null to null
-        LAST_7_DAYS   -> today.minusDays(7).startOfDayMillis(zone) to null
-        LAST_30_DAYS  -> today.minusDays(30).startOfDayMillis(zone) to null
-        LAST_90_DAYS  -> today.minusDays(90).startOfDayMillis(zone) to null
-        LAST_365_DAYS -> today.minusDays(365).startOfDayMillis(zone) to null
+        LAST_7_DAYS   -> LocaleUtils.startOfDay(today.minusDays(7), zone) to null
+        LAST_30_DAYS  -> LocaleUtils.startOfDay(today.minusDays(30), zone) to null
+        LAST_90_DAYS  -> LocaleUtils.startOfDay(today.minusDays(90), zone) to null
+        LAST_365_DAYS -> LocaleUtils.startOfDay(today.minusDays(365), zone) to null
         CUSTOM        -> {
             val start = customStartMillis.takeIf { it > 0L }
             // An unset end is a deliberate choice, not missing input: the range runs up to today
             // and stays open for whatever is measured after it.
             val end = customEndMillis.takeIf { it > 0L }?.let { endDayStart ->
-                Instant.ofEpochMilli(endDayStart).atZone(zone).toLocalDate()
-                    .plusDays(1).startOfDayMillis(zone) - 1
+                LocaleUtils.startOfDay(LocaleUtils.toLocalDate(endDayStart, zone).plusDays(1), zone) - 1
             }
             start to end
         }
     }
 }
-
-private fun LocalDate.startOfDayMillis(zone: ZoneId): Long =
-    atStartOfDay(zone).toInstant().toEpochMilli()
 
 enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
     NONE(R.string.aggregation_single),
@@ -579,7 +574,7 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
         zone: ZoneId = ZoneId.systemDefault(),
         weekFields: WeekFields = LocaleUtils.systemWeekFields(),
     ): Pair<Long, Long> {
-        val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        val date = LocaleUtils.toLocalDate(timestamp, zone)
         val (start, end) = when (this) {
             NONE,
             DAY   -> date to date.plusDays(1)
@@ -590,8 +585,7 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
             MONTH -> { val f = date.withDayOfMonth(1); f to f.plusMonths(1) }
             YEAR  -> { val f = date.withDayOfYear(1); f to f.plusYears(1) }
         }
-        return start.atStartOfDay(zone).toInstant().toEpochMilli() to
-                end.atStartOfDay(zone).toInstant().toEpochMilli()
+        return LocaleUtils.startOfDay(start, zone) to LocaleUtils.startOfDay(end, zone)
     }
 
     /**
@@ -610,7 +604,7 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
         zone: ZoneId = ZoneId.systemDefault(),
         weekFields: WeekFields = LocaleUtils.systemWeekFields(),
     ): String {
-        val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        val date = LocaleUtils.toLocalDate(timestamp, zone)
         return when (this) {
             NONE,
             DAY   -> date.toString()

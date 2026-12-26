@@ -51,6 +51,7 @@ import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.NumberStepper
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
@@ -100,7 +101,7 @@ fun ScaleSettingsScreen(
             if (isDeveloperMode) LogFileRows(sharedViewModel)
             support?.implemented?.takeIf { it.isNotEmpty() }?.let { Abilities(it) }
         }
-        ScaleStatusButtons { PrimaryButton(stringResource(R.string.scale_weigh_now), onWeigh) }
+        PageButtons { PrimaryButton(stringResource(R.string.scale_weigh_now), onWeigh) }
     }
 
     if (isDeleteDialogOpen && scale != null) {

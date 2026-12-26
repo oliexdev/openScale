@@ -264,6 +264,10 @@ object LocaleUtils {
         return sign + formatMeasurement(amount, unit, computed)
     }
 
+    /** Cuts the [unit] off a formatted value. Stones and pounds stay, they carry their units inside the number. */
+    fun withoutUnit(text: String, unit: UnitType): String =
+        if (unit == UnitType.ST) text else text.removeSuffix(unit.displayName).trimEnd()
+
     /**
      * How many decimals a value of this [unit] is shown with. Single source of truth for
      * [formatValueForDisplay] and for callers that need the bare number — a table that puts the

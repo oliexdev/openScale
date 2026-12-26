@@ -25,9 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -76,9 +74,8 @@ import com.health.openscale.ui.screen.components.AppSheet
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
-import com.health.openscale.ui.screen.components.PageMaxWidth
-import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RadioRow
@@ -172,20 +169,18 @@ fun MeasurementTypeDetailScreen(
             }
         }
         if (isNew) {
-            PrimaryButton(
-                text = stringResource(R.string.report_save),
-                enabled = !type.name.isNullOrBlank(),
-                onClick = {
-                    settingsViewModel.addMeasurementType(
-                        type.copy(name = type.name?.trim(), displayOrder = (types.maxOfOrNull { it.displayOrder } ?: 0) + 1)
-                    )
-                    onBack()
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = PageMaxWidth)
-                    .padding(horizontal = PagePadding, vertical = 12.dp),
-            )
+            PageButtons {
+                PrimaryButton(
+                    text = stringResource(R.string.report_save),
+                    enabled = !type.name.isNullOrBlank(),
+                    onClick = {
+                        settingsViewModel.addMeasurementType(
+                            type.copy(name = type.name?.trim(), displayOrder = (types.maxOfOrNull { it.displayOrder } ?: 0) + 1)
+                        )
+                        onBack()
+                    },
+                )
+            }
         }
     }
 

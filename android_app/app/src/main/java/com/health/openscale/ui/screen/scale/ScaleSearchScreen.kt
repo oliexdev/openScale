@@ -56,6 +56,7 @@ import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.ConfirmDialog
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
@@ -110,7 +111,7 @@ fun ScaleSearchScreen(bluetoothViewModel: BluetoothViewModel, onBack: () -> Unit
             isSearching -> ScaleStatus(ScaleBadge.SEARCHING, stringResource(R.string.scale_search_running), stringResource(R.string.scale_wake_up))
             else -> {
                 ScaleStatus(ScaleBadge.IDLE, stringResource(R.string.scale_search_nothing), stringResource(R.string.scale_wake_up), error)
-                ScaleStatusButtons {
+                PageButtons {
                     PrimaryButton(stringResource(R.string.scale_search_again), { bluetoothViewModel.requestStartDeviceScan() })
                     if (unknownDevices.isNotEmpty()) TonalButton(stringResource(R.string.scale_missing), { isMissingOpen = true })
                 }

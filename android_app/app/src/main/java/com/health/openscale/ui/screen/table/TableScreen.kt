@@ -88,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
@@ -123,8 +122,8 @@ import com.health.openscale.ui.screen.components.ValueMark
 import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.displayText
 import com.health.openscale.ui.screen.components.highlightTags
-import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.rememberPageData
 import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.measurement.MeasurementScreen
@@ -135,7 +134,6 @@ import com.health.openscale.ui.shared.SharedViewModel.UiState
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private val MinDateColumnWidth = 128.dp
@@ -176,14 +174,7 @@ fun TableScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val isFixedPeriod = startMillis != null && endMillis != null
-    val filter by remember(isFixedPeriod) {
-        if (isFixedPeriod) flowOf(PageFilter(startMillis = startMillis, endMillis = endMillis))
-        else sharedViewModel.pageFilter(TABLE_SCREEN_CONTEXT)
-    }.collectAsState(PageFilter())
-    val state by remember(startMillis, endMillis) {
-        if (isFixedPeriod) sharedViewModel.drillDownFlow(startMillis, endMillis)
-        else sharedViewModel.screenFlow(TABLE_SCREEN_CONTEXT)
-    }.collectAsStateWithLifecycle()
+    val (filter, state) = rememberPageData(TABLE_SCREEN_CONTEXT, sharedViewModel, startMillis, endMillis)
     val rows = (state as? UiState.Success)?.data.orEmpty()
 
     val types by sharedViewModel.measurementTypes.collectAsState()
@@ -212,7 +203,7 @@ fun TableScreen(
             title = if (selectedRows.isEmpty()) stringResource(R.string.route_title_table)
             else stringResource(R.string.items_selected_count, selectedRows.sumOf { it.aggregatedFromCount }),
             subtitle = if (selectedRows.isNotEmpty()) null else {
-                { HeaderSubtitle(if (isFixedPeriod) periodTitle(startMillis, endMillis) else filter.rangeTitle()) }
+                { HeaderSubtitle(filter.rangeTitle()) }
             },
             onBack = if (selectedRows.isEmpty()) onBack else clearSelection,
             closeInsteadOfBack = selectedRows.isNotEmpty(),
@@ -666,7 +657,7 @@ private fun NumberCell(
                 InheritedValueIcon()
             } else entry.difference?.let {
                 Text(
-                    text = LocaleUtils.formatChange(it, unit, computed = isAverage).withoutUnit(unit),
+                    text = LocaleUtils.withoutUnit(LocaleUtils.formatChange(it, unit, computed = isAverage), unit),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -677,13 +668,9 @@ private fun NumberCell(
     }
 }
 
-/** Stones and pounds carry their units inside the number. */
-private fun String.withoutUnit(unit: UnitType): String =
-    if (unit == UnitType.ST || unit.displayName.isEmpty()) this else removeSuffix(unit.displayName).trimEnd()
-
 @Composable
 private fun String.withSmallUnit(unit: UnitType): AnnotatedString {
-    val number = withoutUnit(unit)
+    val number = LocaleUtils.withoutUnit(this, unit)
     val style = SpanStyle(
         fontSize = MaterialTheme.typography.bodyMedium.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.R
 import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.ui.screen.components.AppLogo
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PrimaryButton
@@ -138,19 +139,6 @@ fun ColumnScope.ScaleStatus(
         }
         content()
     }
-}
-
-/** The buttons below a [ScaleStatus]. */
-@Composable
-fun ColumnScope.ScaleStatusButtons(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .align(Alignment.CenterHorizontally)
-            .widthIn(max = PageMaxWidth)
-            .padding(horizontal = PagePadding, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
 }
 
 /** openScale's logo stands for the scale; waves go out from it while it is being searched. */
@@ -249,7 +237,7 @@ fun ColumnScope.BluetoothAccessRequest(access: BluetoothAccess) {
     }
     if (access == BluetoothAccess.OFF) {
         ScaleStatus(ScaleBadge.BLUETOOTH_OFF, stringResource(R.string.bluetooth_disabled_title), text = null)
-        ScaleStatusButtons {
+        PageButtons {
             PrimaryButton(stringResource(R.string.enable_bluetooth_button), { switchOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) })
         }
     } else {
@@ -258,7 +246,7 @@ fun ColumnScope.BluetoothAccessRequest(access: BluetoothAccess) {
             title = stringResource(R.string.permissions_required_title),
             text = stringResource(R.string.permissions_required_message_bluetooth),
         )
-        ScaleStatusButtons {
+        PageButtons {
             PrimaryButton(stringResource(R.string.grant_permissions_button), { requestPermissions.launch(BluetoothPermissions) })
         }
     }

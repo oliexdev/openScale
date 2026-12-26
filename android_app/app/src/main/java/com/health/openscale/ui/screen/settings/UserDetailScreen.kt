@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -74,9 +72,8 @@ import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.NumberStepper
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
-import com.health.openscale.ui.screen.components.PageMaxWidth
-import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
@@ -177,18 +174,16 @@ fun UserDetailScreen(
             if (!isNew) Goals(user, sharedViewModel)
         }
         if (isNew) {
-            PrimaryButton(
-                text = stringResource(R.string.user_create),
-                enabled = user.name.isNotBlank() && hasGender && hasBirthDate && isHeightValid,
-                onClick = {
-                    settingsViewModel.createUser(user)
-                    onBack()
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = PageMaxWidth)
-                    .padding(horizontal = PagePadding, vertical = 12.dp),
-            )
+            PageButtons {
+                PrimaryButton(
+                    text = stringResource(R.string.user_create),
+                    enabled = user.name.isNotBlank() && hasGender && hasBirthDate && isHeightValid,
+                    onClick = {
+                        settingsViewModel.createUser(user)
+                        onBack()
+                    },
+                )
+            }
         }
     }
 

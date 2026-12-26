@@ -523,6 +523,19 @@ fun PrimaryButton(
     }
 }
 
+/** Buttons that stay at the lower end of a page, below its scrolling content. */
+@Composable
+fun ColumnScope.PageButtons(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .align(Alignment.CenterHorizontally)
+            .widthIn(max = PageMaxWidth)
+            .padding(horizontal = PagePadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
 /** The second choice next to a [PrimaryButton], or an action that merely belongs to a section. */
 @Composable
 fun TonalButton(

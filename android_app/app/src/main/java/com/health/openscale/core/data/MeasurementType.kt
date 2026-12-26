@@ -88,6 +88,9 @@ data class MeasurementType(
 
     val isNumeric: Boolean get() = inputType == InputFieldType.FLOAT || inputType == InputFieldType.INT
 
+    /** A number the user can pick to look at. */
+    val isActiveNumber: Boolean get() = isEnabled && isNumeric && !isInternal
+
     /**
      * Display name: predefined types resolve their localized string resource (the stored
      * [name] stays null and is ignored), all other types show the stored [name].

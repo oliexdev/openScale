@@ -71,7 +71,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
@@ -105,14 +104,12 @@ import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.ValueWithMark
 import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.groupedRowShape
-import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.rememberPageData
 import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.shared.SharedViewModel
-import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import com.health.openscale.ui.shared.SharedViewModel.UiState
 import com.health.openscale.ui.theme.lineColor
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** One value picked for the page: its type and its readings in the shown period, oldest first. */
@@ -152,19 +149,12 @@ fun HistoryScreen(
     endMillis: Long? = null,
 ) {
     val isFixedPeriod = startMillis != null && endMillis != null
-    val filter by remember(isFixedPeriod) {
-        if (isFixedPeriod) flowOf(PageFilter(startMillis = startMillis, endMillis = endMillis))
-        else sharedViewModel.pageFilter(HISTORY_SCREEN_CONTEXT)
-    }.collectAsState(PageFilter())
-    val state by remember(startMillis, endMillis) {
-        if (isFixedPeriod) sharedViewModel.drillDownFlow(startMillis, endMillis)
-        else sharedViewModel.screenFlow(HISTORY_SCREEN_CONTEXT)
-    }.collectAsStateWithLifecycle()
+    val (filter, state) = rememberPageData(HISTORY_SCREEN_CONTEXT, sharedViewModel, startMillis, endMillis)
     val types by sharedViewModel.measurementTypes.collectAsState()
     val userContext by sharedViewModel.userEvaluationContext.collectAsState()
 
     val selectableTypes = remember(types) {
-        types.filter { it.isEnabled && !it.isInternal && (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT) }
+        types.filter { it.isActiveNumber }
     }
     var typeId by rememberSaveable { mutableStateOf(initialTypeId) }
     var comparedTypeId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -182,7 +172,7 @@ fun HistoryScreen(
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = {
-            HistorySubtitle(if (isFixedPeriod) periodTitle(startMillis, endMillis) else filter.rangeTitle(), values)
+            HistorySubtitle(filter.rangeTitle(), values)
         },
         onBack = onBack,
         actions = { if (!isFixedPeriod) HistoryOptions(sharedViewModel, isComparing = values.size > 1) },
@@ -210,7 +200,7 @@ fun HistoryScreen(
             HistoryChart(
                 values = values,
                 newest = shownItems.first(),
-                canProject = !isFixedPeriod && filter.range != TimeRangeFilter.CUSTOM,
+                canProject = filter.range != TimeRangeFilter.CUSTOM,
                 selectedTime = selected?.measurement?.timestamp,
                 onSelect = { selectedTime = it },
                 level = filter.level,
