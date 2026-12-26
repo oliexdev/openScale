@@ -32,13 +32,16 @@ import com.health.openscale.core.data.Kg
 /**
  * Runstar R5 handler.
  *
- * Protocol derived from the captured openScale session log:
+ * Protocol derived from captured openScale session logs (two firmware variants exist):
  * - Service 0xFFB0
  * - Write characteristic 0xFFB1
  * - Notify characteristic 0xFFB2
  * - Initialization sequence matches the observed Runstar session exactly
- * - Notification frames are 20 bytes and carry a 24-bit big-endian weight value in bytes 6..8
- * - Stable measurements are flagged by mode 0x02 in byte 4
+ * - Variant A: 20-byte frames with a 0xA2 marker in byte 3, weight in bytes 6..8 and a
+ *   mode in byte 4 (0x01 measuring, 0x02 stable). See PR #1337.
+ * - Variant B (FG2431WB and others): 19- or 20-byte frames `AC 27 00 <weight 3 bytes> 02 …`,
+ *   weight 24-bit big-endian in bytes 3..5, byte 6 is always 0x02 and is not a stability
+ *   flag. The measurement is stable once the same raw weight is repeated (issue #1443).
  * - Captured BLE traffic exposed weight only; body-composition values were not observed on the
  *   accessible characteristics, so this handler intentionally implements weight-only support
  *
@@ -67,6 +70,9 @@ class RunstarR5Handler : ScaleDeviceHandler() {
         )
 
         private const val WEIGHT_RAW_BASE = 0x680000
+        // Variant B frames arrive roughly four times a second. Intermediate values repeat
+        // fewer times (capture in issue #1443: 4, 2, 2, then 26 frames at the final weight).
+        private const val CLASSIC_STABLE_REPEATS = 5
     }
 
     private val service = uuid16(0xFFB0)
@@ -75,6 +81,8 @@ class RunstarR5Handler : ScaleDeviceHandler() {
 
     private var lastPublishedWeightRaw: Int? = null
     private var lastPreviewWeightKg = -1f
+    private var lastClassicRaw: Int? = null
+    private var classicRepeatCount = 0
 
     override val models = listOf(RUNSTAR_R5)
 
@@ -121,12 +129,32 @@ class RunstarR5Handler : ScaleDeviceHandler() {
 
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
         if (characteristic != notifyCharacteristic) return
-        if (data.size != 20) return
-        if (data[3] != 0xA2.toByte()) {
-            logD("Unhandled Runstar frame ${data.toHexPreview(20)}")
+
+        // Variant A: 20-byte frames with a 0xA2 marker in byte 3 (firmware captured in PR #1337).
+        if (data.size == 20 && data[3] == 0xA2.toByte()) {
+            onMarkerFrame(data, user)
             return
         }
 
+        // Variant B: AC 27 00 header, weight at bytes 3..5 (FG2431WB, issue #1443).
+        if (data.size >= 7 &&
+            data[0] == 0xAC.toByte() &&
+            data[1] == 0x27.toByte() &&
+            data[2] == 0x00.toByte()
+        ) {
+            onClassicFrame(data, user)
+            return
+        }
+
+        logD("Unhandled Runstar frame ${data.toHexPreview(20)}")
+    }
+
+    override fun onDisconnected() {
+        lastClassicRaw = null
+        classicRepeatCount = 0
+    }
+
+    private fun onMarkerFrame(data: ByteArray, user: ScaleUser) {
         val mode = data[4].toInt() and 0xFF
         val rawWeight = u24be(data, 6)
         val weightKg = decodeWeightKg(rawWeight)
@@ -140,21 +168,52 @@ class RunstarR5Handler : ScaleDeviceHandler() {
                 logD("Runstar measuring frame weight=$weightKg kg raw=$rawWeight")
             }
 
-            0x02 -> {
-                if (lastPublishedWeightRaw == rawWeight) return
-
-                val measurement = ScaleMeasurement().apply {
-                    dateTime = Date()
-                    this[MeasurementType.WEIGHT] = Kg(weightKg)
-                }
-                publish(measurement)
-                lastPublishedWeightRaw = rawWeight
-                logI("Runstar final weight=$weightKg kg raw=$rawWeight")
-                requestDisconnect()
-            }
+            0x02 -> publishFinal(rawWeight, weightKg)
 
             else -> logD("Runstar unknown frame mode=$mode ${data.toHexPreview(20)}")
         }
+    }
+
+    private fun onClassicFrame(data: ByteArray, user: ScaleUser) {
+        val rawWeight = u24be(data, 3)
+        // 0 kg means the scale is empty or still settling.
+        if (rawWeight <= WEIGHT_RAW_BASE) {
+            lastClassicRaw = null
+            classicRepeatCount = 0
+            return
+        }
+
+        if (rawWeight == lastClassicRaw) {
+            classicRepeatCount++
+        } else {
+            lastClassicRaw = rawWeight
+            classicRepeatCount = 1
+        }
+
+        val weightKg = decodeWeightKg(rawWeight)
+        if (classicRepeatCount < CLASSIC_STABLE_REPEATS) {
+            if (kotlin.math.abs(weightKg - lastPreviewWeightKg) >= 0.05f) {
+                userInfo(R.string.bluetooth_scale_info_measuring_weight, weightKg)
+                lastPreviewWeightKg = weightKg
+            }
+            logD("Runstar measuring frame weight=$weightKg kg raw=$rawWeight")
+            return
+        }
+
+        publishFinal(rawWeight, weightKg)
+    }
+
+    private fun publishFinal(rawWeight: Int, weightKg: Float) {
+        if (lastPublishedWeightRaw == rawWeight) return
+
+        val measurement = ScaleMeasurement().apply {
+            dateTime = Date()
+            this[MeasurementType.WEIGHT] = Kg(weightKg)
+        }
+        publish(measurement)
+        lastPublishedWeightRaw = rawWeight
+        logI("Runstar final weight=$weightKg kg raw=$rawWeight")
+        requestDisconnect()
     }
 
     private fun writeConfig(b2: Int, b3: Int, b4: Int, b5: Int) {
