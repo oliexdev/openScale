@@ -17,6 +17,10 @@
  */
 package com.health.openscale.ui.theme
 
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -25,13 +29,19 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.ThemeMode
+import com.health.openscale.core.facade.SettingsFacade
 
-private val lightScheme = lightColorScheme(
+internal val lightScheme = lightColorScheme(
     primary = primaryLight,
     onPrimary = onPrimaryLight,
     primaryContainer = primaryContainerLight,
@@ -69,7 +79,7 @@ private val lightScheme = lightColorScheme(
     surfaceContainerHighest = surfaceContainerHighestLight,
 )
 
-private val darkScheme = darkColorScheme(
+internal val darkScheme = darkColorScheme(
     primary = primaryDark,
     onPrimary = onPrimaryDark,
     primaryContainer = primaryContainerDark,
@@ -315,6 +325,35 @@ private fun ColorScheme.toPureBlack(): ColorScheme = copy(
 )
 
 // ── Theme Entry Point ─────────────────────────────────────────────────────────
+
+/** The theme as the user has set it up, for a whole activity including its system bars. */
+@Composable
+fun ComponentActivity.OpenScaleTheme(settingsFacade: SettingsFacade, content: @Composable () -> Unit) {
+    val useDynamicColor by settingsFacade.useDynamicColor.collectAsStateWithLifecycle(initialValue = false)
+    val useHighContrast by settingsFacade.useHighContrast.collectAsStateWithLifecycle(initialValue = false)
+    val usePureBlack by settingsFacade.usePureBlack.collectAsStateWithLifecycle(initialValue = false)
+    val themeMode by settingsFacade.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+    val darkTheme = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    // The system bars follow the app's theme, not the system's: otherwise a forced dark
+    // theme keeps dark icons on a dark background.
+    LaunchedEffect(darkTheme) {
+        val barStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { darkTheme }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+    }
+
+    OpenScaleTheme(
+        darkTheme = darkTheme,
+        highContrast = useHighContrast,
+        useDynamicColor = useDynamicColor,
+        pureBlack = usePureBlack,
+        content = content,
+    )
+}
 
 @Composable
 fun OpenScaleTheme(

@@ -1338,4 +1338,6 @@
         <item quantity="other">%1$d users</item>
     </plurals>
     <string name="restore_content">It contains %1$s and %2$s, and replaces everything that is in openScale now.</string>
+    <string name="widget_title">Widget</string>
+    <string name="widget_hint">For the home screen</string>
 </resources>

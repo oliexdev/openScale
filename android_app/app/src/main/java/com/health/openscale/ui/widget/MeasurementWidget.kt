@@ -1,6 +1,6 @@
 /*
  * openScale
- * Copyright (C) 2025 olie.xdev <olie.xdeveloper@googlemail.com>
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,46 +17,89 @@
  */
 package com.health.openscale.ui.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.*
-import androidx.compose.ui.unit.Dp
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.annotation.StringRes
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import androidx.datastore.preferences.core.Preferences
-import androidx.glance.*
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.*
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.layout.*
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.material3.ColorProviders
 import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.glance.text.*
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.health.openscale.MainActivity
 import com.health.openscale.R
 import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.IconResource
-import com.health.openscale.core.data.InputFieldType
-import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.UserFacade
+import com.health.openscale.core.utils.LocaleUtils
+import com.health.openscale.core.utils.LogManager
+import com.health.openscale.ui.screen.components.displayText
+import com.health.openscale.ui.theme.darkScheme
+import com.health.openscale.ui.theme.evaluation
+import com.health.openscale.ui.theme.lightScheme
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.graphics.Color
-import androidx.glance.color.ColorProvider
-import androidx.glance.unit.ColorProvider
-import com.health.openscale.core.data.UnitType
-import com.health.openscale.core.utils.LocaleUtils
-
-// ---------------------------------------------------------------------------
-// Widget entry point
-// ---------------------------------------------------------------------------
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -65,27 +108,65 @@ interface WidgetEntryPoint {
     fun measurementFacade(): MeasurementFacade
 }
 
-// ---------------------------------------------------------------------------
-// Display model — all data pre-computed on IO thread, ready for Glance UI
-// ---------------------------------------------------------------------------
+/** Stored by ordinal. */
+enum class WidgetTheme(@param:StringRes val labelRes: Int) {
+    LIGHT(R.string.theme_light),
+    DARK(R.string.theme_dark),
+    SYSTEM(R.string.theme_system);
 
-private data class DisplayData(
-    val label: String,
-    val icon: MeasurementTypeIcon,
-    val badgeColor: ColorProvider?,
-    val symbolRes: Int?,
-    val symbolSize: Dp,
-    val symbolColor: ColorProvider,
-    val valueWithUnit: String,
-    val deltaText: String,
-    val deltaArrowRes: Int?,
+    val dayScheme: ColorScheme get() = if (this == DARK) darkScheme else lightScheme
+    val nightScheme: ColorScheme get() = if (this == LIGHT) lightScheme else darkScheme
+
+    companion object {
+        fun of(ordinal: Int?): WidgetTheme = entries.getOrNull(ordinal ?: SYSTEM.ordinal) ?: SYSTEM
+    }
+}
+
+object WidgetPrefs {
+    val KEY_TYPE = intPreferencesKey("widget_selectedTypeId")
+    val KEY_THEME = intPreferencesKey("widget_selectedTheme")
+    val KEY_TRIGGER = intPreferencesKey("widget_trigger")
+}
+
+/**
+ * The latest value of a type, ready to be shown.
+ *
+ * @property change since the value before; null for the first one.
+ */
+data class WidgetContent(
+    val type: MeasurementType,
+    val value: String,
+    val change: String?,
+    val state: EvaluationState,
+    val isPlausible: Boolean,
 )
 
-// ---------------------------------------------------------------------------
-// Widget
-// ---------------------------------------------------------------------------
+/** @return null if the selected user has no value of the type with [typeId]; without one it is the weight. */
+suspend fun loadWidgetContent(userFacade: UserFacade, measurementFacade: MeasurementFacade, typeId: Int?): WidgetContent? {
+    val userId = userFacade.observeSelectedUser().first()?.id ?: return null
+    val types = measurementFacade.getAllMeasurementTypes().first()
+    val type = types.find { it.id == typeId } ?: types.find { it.key == MeasurementType.WEIGHT } ?: return null
 
-class MeasurementWidget : GlanceAppWidget() {
+    val newestFirst = measurementFacade.getMeasurementsForUser(userId).first()
+        .filter { it.valueOf(type.id)?.number != null }
+        .sortedByDescending { it.measurement.timestamp }
+    val latest = newestFirst.firstOrNull() ?: return null
+    val value = latest.valueOf(type.id)!!
+    val number = value.number!!
+    val previous = newestFirst.getOrNull(1)?.valueOf(type.id)?.number
+
+    return WidgetContent(
+        type = type,
+        value = value.displayText(),
+        change = previous?.let { LocaleUtils.formatChange(number - it, type.unit) },
+        state = userFacade.observeUserEvaluationContext().first()
+            ?.let { measurementFacade.evaluate(type, number, it, latest)?.state } ?: EvaluationState.UNDEFINED,
+        isPlausible = measurementFacade.plausibleRangeFor(type, latest)?.contains(number) != false,
+    )
+}
+
+/** @param previewTypeId what a preview shows, which has no stored settings yet. */
+class MeasurementWidget(private val previewTypeId: Int? = null) : GlanceAppWidget() {
 
     override val stateDefinition = PreferencesGlanceStateDefinition
     override val sizeMode = SizeMode.Exact
@@ -94,317 +175,174 @@ class MeasurementWidget : GlanceAppWidget() {
         /** Bump trigger key on all instances to force recomposition. */
         suspend fun refreshAll(context: Context) {
             withContext(Dispatchers.IO) {
-                val gm = GlanceAppWidgetManager(context)
-                val ids = gm.getGlanceIds(MeasurementWidget::class.java)
-                if (ids.isEmpty()) return@withContext
-                ids.forEach { glanceId ->
+                GlanceAppWidgetManager(context).getGlanceIds(MeasurementWidget::class.java).forEach { glanceId ->
                     updateAppWidgetState(context, glanceId) { prefs ->
                         prefs[WidgetPrefs.KEY_TRIGGER] = (prefs[WidgetPrefs.KEY_TRIGGER] ?: 0) + 1
                     }
-                    // update triggers provideGlance/provideContent recomposition
                     MeasurementWidget().update(context, glanceId)
                 }
             }
         }
+
+        suspend fun configure(context: Context, appWidgetId: Int, typeId: Int, theme: WidgetTheme) {
+            val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+            updateAppWidgetState(context, glanceId) { prefs ->
+                prefs[WidgetPrefs.KEY_TYPE] = typeId
+                prefs[WidgetPrefs.KEY_THEME] = theme.ordinal
+            }
+            MeasurementWidget().update(context, glanceId)
+        }
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // Strings must be loaded here — stringResource() is unavailable in Glance
-        val txtNoUser = context.getString(R.string.no_user_selected_title)
-        val txtNoMeas = context.getString(R.string.no_measurements_title)
-        val txtNA     = context.getString(R.string.not_available)
-
-        // Resolve Hilt entry point once per provideGlance call, not per recomposition
-        val entry = runCatching {
-            EntryPointAccessors.fromApplication(
-                context.applicationContext, WidgetEntryPoint::class.java
-            )
-        }.getOrNull()
-        val userFacade        = entry?.userFacade()
-        val measurementFacade = entry?.measurementFacade()
+        val entry = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+        suspend fun load(typeId: Int?) = withContext(Dispatchers.IO) {
+            try {
+                loadWidgetContent(entry.userFacade(), entry.measurementFacade(), typeId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogManager.e("MeasurementWidget", "Could not load the widget's value", e)
+                null
+            }
+        }
+        val initialContent = load(previewTypeId ?: getAppWidgetState<Preferences>(context, id)[WidgetPrefs.KEY_TYPE])
 
         provideContent {
-            GlanceTheme {
-                val prefs           = currentState<Preferences>()
-                val selectedTypeId  = prefs[WidgetPrefs.KEY_TYPE]
-                val selectedThemeIx = prefs[WidgetPrefs.KEY_THEME] ?: WidgetTheme.LIGHT.ordinal
-                val trigger         = prefs[WidgetPrefs.KEY_TRIGGER]
+            val prefs = currentState<Preferences>()
+            val typeId = prefs[WidgetPrefs.KEY_TYPE]
+            val theme = WidgetTheme.of(prefs[WidgetPrefs.KEY_THEME])
+            val content by produceState(initialContent, typeId, prefs[WidgetPrefs.KEY_TRIGGER]) { value = load(typeId) }
 
-                // Derive text colors from theme preference
-                val isDark = selectedThemeIx == WidgetTheme.DARK.ordinal
-                val baseColor = if (isDark) Color(0xFF111111) else Color(0xFFECECEC)
-                val textColor = ColorProvider(day = baseColor, night = baseColor)
-                val subTextColor = ColorProvider(day = baseColor, night = baseColor)
-
-                var uiPayload   by remember { mutableStateOf<DisplayData?>(null) }
-                var userMissing by remember { mutableStateOf(false) }
-
-                // Reload data whenever trigger, type selection, or theme changes
-                LaunchedEffect(trigger, selectedTypeId, selectedThemeIx) {
-                    uiPayload   = null
-                    userMissing = false
-                    uiPayload   = withContext(Dispatchers.IO) {
-                        loadDisplayData(context, userFacade, measurementFacade, selectedTypeId)
-                            .also { if (it == null) userMissing = (userFacade == null) }
-                    }
-                }
-
-                val themeColors = GlanceTheme.colors
-                val scaleFactor = with(LocalSize.current) {
-                    minOf(width.value / 110f, height.value / 40f, 4f).coerceAtLeast(0.5f)
-                }
-
+            GlanceTheme(ColorProviders(light = theme.dayScheme, dark = theme.nightScheme)) {
                 Box(
-                    modifier           = GlanceModifier
+                    modifier = GlanceModifier
                         .fillMaxSize()
+                        .appWidgetBackground()
+                        .background(GlanceTheme.colors.surface)
+                        .cornerRadius(android.R.dimen.system_app_widget_background_radius)
                         .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
-                    contentAlignment   = Alignment.Center,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    when {
-                        userMissing ->
-                            Text(text = txtNoUser, style = TextStyle(color = textColor))
-
-                        uiPayload == null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = txtNoMeas, style = TextStyle(color = textColor))
-                            Text(text = txtNA,     style = TextStyle(color = subTextColor))
-                        }
-
-                        else -> {
-                            val payload = uiPayload!!
-                            ValueWithDeltaRow(
-                                icon                   = payload.icon,
-                                iconContentDescription = context.getString(
-                                    R.string.measurement_type_icon_desc, payload.label
-                                ),
-                                label         = payload.label,
-                                symbolRes     = payload.symbolRes,
-                                symbolSize    = payload.symbolSize * scaleFactor,
-                                symbolColor   = payload.symbolColor,
-                                valueWithUnit = payload.valueWithUnit,
-                                deltaText     = payload.deltaText,
-                                deltaArrowRes = payload.deltaArrowRes,
-                                circleColor   = payload.badgeColor ?: themeColors.secondary,
-                                textColor     = textColor,
-                                subTextColor  = subTextColor,
-                                scaleFactor   = scaleFactor,
-                            )
-                        }
-                    }
+                    content?.let { ValueCard(it, theme) } ?: Text(
+                        text = context.getString(R.string.no_measurements_title),
+                        style = TextStyle(color = GlanceTheme.colors.onSurface),
+                    )
                 }
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Data loading — pure IO, no Composable context needed
-// ---------------------------------------------------------------------------
-
-/**
- * Loads and pre-computes all data needed to render the widget.
- * Returns null if the user or measurement data is unavailable.
- */
-private suspend fun loadDisplayData(
-    context: Context,
-    userFacade: UserFacade?,
-    measurementFacade: MeasurementFacade?,
-    selectedTypeId: Int?,
-): DisplayData? {
-    val userId = runCatching { userFacade?.observeSelectedUser()?.first()?.id }.getOrNull()
-        ?: return null
-    if (measurementFacade == null) return null
-
-    val userEvalContext = runCatching {
-        userFacade?.observeUserEvaluationContext()?.first()
-    }.getOrNull()
-
-    val allTypes   = measurementFacade.getAllMeasurementTypes().first()
-    val all        = measurementFacade.getMeasurementsForUser(userId).first()
-
-    // Resolve target type: explicit selection → weight → first enabled numeric
-    val targetType = selectedTypeId?.let { sel -> allTypes.firstOrNull { it.id == sel } }
-        ?: allTypes.firstOrNull { it.key == MeasurementType.WEIGHT }
-        ?: allTypes.firstOrNull { it.isEnabled && (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT) }
-        ?: return null
-
-    // Extract numeric values for the target type, newest first
-    val valuesDesc = all.mapNotNull { mwv ->
-        val v   = mwv.values.firstOrNull { it.type.id == targetType.id } ?: return@mapNotNull null
-        val num = v.value.floatValue ?: v.value.intValue?.toFloat() ?: return@mapNotNull null
-        mwv to num
-    }.sortedByDescending { it.first.measurement.timestamp }
-
-    if (valuesDesc.isEmpty()) return null
-
-    val current   = valuesDesc[0].second
-    val previous  = valuesDesc.getOrNull(1)?.second
-    val latest    = valuesDesc[0].first
-
-    val valueWithUnit = LocaleUtils.formatValueForDisplay(
-        value = current.toString(),
-        unit  = targetType.unit,
-    )
-
-    // Evaluate against clinical reference bands when context is available
-    val evalResult = if (userEvalContext != null) {
-        runCatching {
-            measurementFacade.evaluate(targetType, current, userEvalContext, latest)
-        }.getOrNull()
-    } else null
-
-    // Match Overview flagging logic exactly
-    val noAgeBand = evalResult?.state == EvaluationState.UNDEFINED
-    val outOfPlausibleRange = measurementFacade.plausibleRangeFor(targetType, latest)?.let { current !in it } == true
-
-    val flagged   = noAgeBand || outOfPlausibleRange
-    val evalState = evalResult?.state ?: EvaluationState.UNDEFINED
-
-    // Match Overview icon/size/color logic exactly
-    val symbolRes: Int? = if (flagged) R.drawable.ic_widget_warning
-    else when (evalState) {
-        EvaluationState.LOW, EvaluationState.NORMAL, EvaluationState.HIGH -> R.drawable.ic_widget_circle
-        EvaluationState.UNDEFINED -> null
-    }
-    val symbolSize  = if (flagged) 10.dp else 6.dp
-    val sColor = if (flagged) Color(0xFFB00020) else evalState.toColor()
-    val symbolColor = ColorProvider(day = sColor, night = sColor)
-
-    // Delta arrow matches Overview trend arrow direction
-    val deltaArrowRes = previous?.let {
-        when {
-            current > it + 1e-4f -> R.drawable.ic_widget_arrow_up
-            current < it - 1e-4f -> R.drawable.ic_widget_arrow_down
-            else                 -> null
-        }
-    }
-    val deltaText = previous?.let {
-        LocaleUtils.formatValueForDisplay(
-            value        = (current - it).toString(),
-            unit         = targetType.unit,
-            includeSign  = true,
-        )
-    } ?: ""
-
-    return DisplayData(
-        label         = targetType.getDisplayName(context),
-        icon          = targetType.icon,
-        badgeColor = if (targetType.color != 0) {
-            ColorProvider(day = Color(targetType.color), night = Color(targetType.color))
-        } else null,
-        symbolRes     = symbolRes,
-        symbolSize    = symbolSize,
-        symbolColor   = symbolColor,
-        valueWithUnit = valueWithUnit,
-        deltaText     = deltaText,
-        deltaArrowRes = deltaArrowRes,
-    )
-}
-
-// ---------------------------------------------------------------------------
-// Composables
-// ---------------------------------------------------------------------------
-
 @Composable
-private fun ValueWithDeltaRow(
-    icon: MeasurementTypeIcon,
-    iconContentDescription: String,
-    label: String,
-    symbolRes: Int?,
-    symbolSize: Dp,
-    symbolColor: ColorProvider,
-    valueWithUnit: String,
-    deltaText: String,
-    deltaArrowRes: Int?,
-    circleColor: ColorProvider,
-    textColor: ColorProvider,
-    subTextColor: ColorProvider,
-    scaleFactor: Float,
-) {
-    val fontSize = 8.sp
+private fun ValueCard(content: WidgetContent, theme: WidgetTheme) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val scale = minOf(size.width / 220.dp, size.height / 96.dp).coerceIn(0.5f, 2f)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GlanceRoundMeasurementIcon(
-            icon               = icon,
-            contentDescription = iconContentDescription,
-            size               = 21.dp * scaleFactor,
-            circleColor        = circleColor,
-            fallbackDrawable   = R.drawable.ic_widget_warning,
-        )
-        Spacer(GlanceModifier.size(10.dp * scaleFactor))
-        Column {
-            Text(
-                text  = label,
-                style = TextStyle(fontSize = fontSize * scaleFactor, fontWeight = FontWeight.Medium, color = textColor),
+        val typeColor = Color(content.type.color)
+        Box(
+            modifier = GlanceModifier.size(48.dp * scale).cornerRadius(24.dp * scale).background(typeColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = when (val icon = content.type.icon.resource) {
+                    is IconResource.PainterResource -> ImageProvider(icon.id)
+                    is IconResource.VectorResource -> ImageProvider(icon.imageVector.toBitmap(sizePx = 96))
+                },
+                contentDescription = content.type.getDisplayName(context),
+                modifier = GlanceModifier.size(30.dp * scale),
             )
-            // Value row with optional evaluation state icon
+        }
+        Spacer(GlanceModifier.width(16.dp * scale))
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text  = valueWithUnit,
-                    style = TextStyle(fontSize = fontSize * scaleFactor, color = textColor),
+                    text = content.value,
+                    style = TextStyle(fontSize = 26.sp * scale, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSurface),
+                    maxLines = 1,
                 )
-                if (symbolRes != null) {
-                    Spacer(GlanceModifier.size(4.dp * scaleFactor))
+                fun mark(pick: (ColorScheme) -> Color?): ColorProvider? =
+                    pick(theme.dayScheme)?.let { day -> ColorProvider(day = day, night = pick(theme.nightScheme) ?: day) }
+                val (markRes, markColor) = if (content.isPlausible) R.drawable.ic_widget_circle to mark { it.evaluation(content.state) }
+                else R.drawable.ic_widget_warning to mark { it.error }
+                if (markColor != null) {
+                    Spacer(GlanceModifier.width(8.dp * scale))
                     Image(
-                        provider     = ImageProvider(symbolRes),
+                        provider = ImageProvider(markRes),
                         contentDescription = null,
-                        modifier     = GlanceModifier.size(symbolSize),
-                        colorFilter  = ColorFilter.tint(symbolColor),
+                        modifier = GlanceModifier.size((if (content.isPlausible) 10.dp else 16.dp) * scale),
+                        colorFilter = ColorFilter.tint(markColor),
                     )
                 }
             }
-            // Delta row with optional trend arrow — only shown when a previous value exists
-            if (deltaText.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (deltaArrowRes != null) {
-                        Image(
-                            provider           = ImageProvider(deltaArrowRes),
-                            contentDescription = null,
-                            modifier           = GlanceModifier.size(8.dp * scaleFactor),
-                            colorFilter        = ColorFilter.tint(subTextColor),
-                        )
-                        Spacer(GlanceModifier.size(3.dp * scaleFactor))
-                    }
-                    Text(
-                        text  = deltaText,
-                        style = TextStyle(fontSize = fontSize * scaleFactor, color = subTextColor),
-                    )
-                }
+            if (content.change != null) {
+                Text(
+                    text = content.change,
+                    style = TextStyle(fontSize = 16.sp * scale, color = GlanceTheme.colors.onSurfaceVariant),
+                    maxLines = 1,
+                )
             }
         }
     }
 }
 
-@Composable
-private fun GlanceRoundMeasurementIcon(
-    icon: MeasurementTypeIcon,
-    contentDescription: String,
-    size: Dp,
-    circleColor: ColorProvider,
-    fallbackDrawable: Int,
-) {
-    // VectorResource cannot be rendered in Glance — fall back to a static drawable
-    val resId = when (val r = icon.resource) {
-        is IconResource.PainterResource -> r.id
-        is IconResource.VectorResource  -> fallbackDrawable
+/** Widgets only show drawables and bitmaps, so an icon that exists as code has to be painted first. */
+private fun ImageVector.toBitmap(sizePx: Int): Bitmap {
+    val bitmap = createBitmap(sizePx, sizePx)
+    val canvas = Canvas(bitmap).apply { scale(sizePx / viewportWidth, sizePx / viewportHeight) }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun draw(group: VectorGroup): Unit = group.forEach { node ->
+        when (node) {
+            is VectorGroup -> draw(node)
+            is VectorPath -> canvas.drawPath(node.pathData.toPath().apply { fillType = node.pathFillType }.asAndroidPath(), paint)
+        }
     }
-    Box(
-        modifier         = GlanceModifier
-            .size(size + 24.dp)
-            .cornerRadius((size + 18.dp) / 2f)
-            .background(circleColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            provider           = ImageProvider(resId),
-            contentDescription = contentDescription,
-            modifier           = GlanceModifier.size(size),
-        )
-    }
+    draw(root)
+    return bitmap
 }
-
-// ---------------------------------------------------------------------------
-// Receiver
-// ---------------------------------------------------------------------------
 
 class MeasurementWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = MeasurementWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action != ACTION_PINNED) return
+        val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val typeId = intent.getIntExtra(EXTRA_TYPE, -1)
+        val theme = WidgetTheme.of(intent.getIntExtra(EXTRA_THEME, WidgetTheme.SYSTEM.ordinal))
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                MeasurementWidget.configure(context, appWidgetId, typeId, theme)
+            } catch (e: IllegalArgumentException) {
+                LogManager.w("MeasurementWidget", "The pinned widget $appWidgetId is gone", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        private const val ACTION_PINNED = "com.health.openscale.WIDGET_PINNED"
+        private const val EXTRA_TYPE = "type"
+        private const val EXTRA_THEME = "theme"
+
+        /** Asks the launcher to put a widget on the home screen; what it shows arrives with the launcher's answer. */
+        suspend fun requestPin(context: Context, typeId: Int, theme: WidgetTheme) {
+            val onPinned = Intent(context, MeasurementWidgetReceiver::class.java)
+                .setAction(ACTION_PINNED)
+                .putExtra(EXTRA_TYPE, typeId)
+                .putExtra(EXTRA_THEME, theme.ordinal)
+            GlanceAppWidgetManager(context).requestPinGlanceAppWidget(
+                receiver = MeasurementWidgetReceiver::class.java,
+                preview = MeasurementWidget(previewTypeId = typeId),
+                previewState = preferencesOf(WidgetPrefs.KEY_TYPE to typeId, WidgetPrefs.KEY_THEME to theme.ordinal),
+                // Mutable, because the launcher adds the id of the new widget.
+                successCallback = PendingIntent.getBroadcast(
+                    context, 0, onPinned, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                ),
+            )
+        }
+    }
 }

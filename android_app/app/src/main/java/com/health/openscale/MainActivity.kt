@@ -17,19 +17,15 @@
  */
 package com.health.openscale
 
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.health.openscale.core.data.ThemeMode
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.navigation.AppNavigation
@@ -37,7 +33,6 @@ import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.theme.OpenScaleTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-
 
 /**
  * The main entry point of the application.
@@ -61,29 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The main UI of the app.
             val sharedViewModel: SharedViewModel = hiltViewModel()
-            val useDynamicColor by settingsFacade.useDynamicColor.collectAsStateWithLifecycle(initialValue = false)
-            val useHighContrast by settingsFacade.useHighContrast.collectAsStateWithLifecycle(initialValue = false)
-            val usePureBlack by settingsFacade.usePureBlack.collectAsStateWithLifecycle(initialValue = false)
-            val themeMode by settingsFacade.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-            val darkTheme = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-
-            // The system bars follow the app's theme, not the system's: otherwise a forced dark
-            // theme keeps dark icons on a dark background.
-            LaunchedEffect(darkTheme) {
-                val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
-                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-            }
-
-            OpenScaleTheme(
-                darkTheme       = darkTheme,
-                highContrast    = useHighContrast,
-                useDynamicColor = useDynamicColor,
-                pureBlack       = usePureBlack,
-            ) {
+            OpenScaleTheme(settingsFacade) {
                 // For APIs before Android 13 (Tiramisu), we need to manually
                 // listen for language changes and recreate the activity.
                 // For API 33+, the system handles this automatically via LocaleManager.

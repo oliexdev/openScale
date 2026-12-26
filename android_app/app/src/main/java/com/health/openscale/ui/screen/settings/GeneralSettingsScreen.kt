@@ -18,6 +18,7 @@
 package com.health.openscale.ui.screen.settings
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -70,6 +71,7 @@ import com.health.openscale.ui.screen.components.TextSheet
 import com.health.openscale.ui.screen.components.ValueRow
 import com.health.openscale.ui.screen.dialog.TimeInputDialog
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.widget.MeasurementWidgetConfigActivity
 import java.text.Collator
 import java.time.DayOfWeek
 import java.time.Instant
@@ -124,6 +126,16 @@ fun AppearanceScreen(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?) {
                     checked = isHapticOn,
                     onCheckedChange = { scope.launch { sharedViewModel.setHapticOnMeasurement(it) } },
                 )
+            }
+            val context = LocalContext.current
+            if (remember { AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported }) {
+                RowGroup {
+                    ValueRow(
+                        title = stringResource(R.string.widget_title),
+                        supporting = stringResource(R.string.widget_hint),
+                        onClick = { context.startActivity(Intent(context, MeasurementWidgetConfigActivity::class.java)) },
+                    )
+                }
             }
         }
     }
