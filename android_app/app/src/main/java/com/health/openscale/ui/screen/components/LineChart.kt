@@ -124,8 +124,10 @@ fun LineChart(
                 }
             }
             .drawWithCache {
-                val top = 28.dp.toPx()
-                val bottom = size.height - 48.dp.toPx()
+                // Room for a value above the curve, and for a value and the dates below it.
+                val lineHeight = valueStyle.lineHeight.toPx()
+                val top = 8.dp.toPx() + lineHeight
+                val bottom = size.height - 8.dp.toPx() - 2 * lineHeight
                 fun x(time: Long) = fraction(time) * size.width
                 val curves = series.filter { it.points.isNotEmpty() }.map { s ->
                     val scale = ValueScale(s, top, bottom)

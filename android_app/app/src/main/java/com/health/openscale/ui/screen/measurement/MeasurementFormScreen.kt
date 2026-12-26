@@ -91,6 +91,7 @@ import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.MeasurementImageThumbnail
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.AppSheet
+import com.health.openscale.ui.screen.components.ControlRow
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
@@ -255,9 +256,12 @@ private val TextFieldWidth = 176.dp
 @Composable
 private fun NumberRow(type: MeasurementType, form: Form, viewModel: MeasurementFormViewModel) {
     val problem = viewModel.problemOf(type, form)
-    GroupRow(contentPadding = FieldRowPadding) {
-        TypeIcon(type)
-        RowLabel(type.getDisplayName(LocalContext.current), problem?.plausibleRange, supportingColor = MaterialTheme.colorScheme.error)
+    ControlRow(
+        title = type.getDisplayName(LocalContext.current),
+        supporting = problem?.plausibleRange,
+        supportingColor = MaterialTheme.colorScheme.error,
+        leading = { TypeIcon(type) },
+    ) {
         NumberStepper(
             type = type,
             text = form.texts[type.id].orEmpty(),
@@ -288,9 +292,7 @@ private fun CalculatedRow(type: MeasurementType, value: Float?) {
 @Composable
 private fun TextRow(type: MeasurementType, text: String, onTextChange: (String) -> Unit) {
     val name = type.getDisplayName(LocalContext.current)
-    GroupRow(contentPadding = FieldRowPadding) {
-        TypeIcon(type)
-        RowLabel(name)
+    ControlRow(name, leading = { TypeIcon(type) }) {
         PillTextField(text, onTextChange, name, Modifier.width(TextFieldWidth))
     }
 }
@@ -308,7 +310,7 @@ private fun UserRow(users: List<User>, userId: Int, type: MeasurementType?, onSe
     )
     if (isSheetOpen) {
         OptionSheet(
-            title = stringResource(R.string.user_sheet_title),
+            title = stringResource(R.string.measurement_type_user),
             options = users,
             selected = user,
             onSelect = { onSelect(it.id) },

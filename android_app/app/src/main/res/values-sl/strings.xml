@@ -581,4 +581,5 @@
     <string name="bmr_katch_mcardle_short">Na podlagi mišične mase</string>
     <string name="bmr_harris_benedict_revised_short">Classic Harris-Benedict</string>
     <string name="bt_wyze_scale_x_user_rejected">Wyze Scale X: tehtnica je zavrnila uporabniški profil.</string>
+    <string name="all">Vsi</string>
 </resources>

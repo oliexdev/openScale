@@ -95,7 +95,7 @@
     <!-- %1$s is date -->
     <string name="action_delete_measurement_desc">Delete measurement from %1$s</string>
     <!-- %1$s is date -->
-    <string name="no_measurements_title">No Measurements Yet</string>
+    <string name="no_measurements_title">No measurements yet</string>
     <!-- Measurement Input & Validation Toasts -->
     <string name="toast_invalid_number_format_short">Invalid number for %1$s</string>
     <!-- Dialogs (General & Measurement Edit) -->
@@ -752,23 +752,19 @@
     <string name="display_group_by">Group by</string>
     <string name="display_in_chart">In the chart</string>
     <string name="display_data_points">Data points</string>
-    <string name="display_goal">Goal</string>
     <string name="display_normal_range">Normal range</string>
     <string name="display_smoothing">Smooth the line</string>
     <string name="display_projection">Projection</string>
     <string name="projection_1_month">1 month</string>
     <string name="projection_3_months">3 months</string>
     <string name="projection_label">about %1$s</string>
-    <string name="smoothing_none">Off</string>
     <string name="smoothing_light">Light</string>
     <string name="smoothing_strong">Strong</string>
     <string name="normal_range_between">Normal range %1$s – %2$s</string>
     <string name="normal_range_up_to">Normal range up to %1$s</string>
-    <string name="time_range_week">Week</string>
     <string name="time_range_month">Month</string>
     <string name="time_range_3_months">3 months</string>
-    <string name="time_range_year">Year</string>
-    <string name="time_range_all">All</string>
+    <string name="all">All</string>
     <string name="time_range_custom_title">Custom period</string>
     <string name="time_range_from">From</string>
     <string name="time_range_to">To</string>
@@ -792,7 +788,6 @@
     <string name="start_begin">Get started</string>
     <string name="show_fewer">Show fewer</string>
     <string name="value_inherited">Carried over</string>
-    <string name="user_sheet_title">User</string>
     <plurals name="overview_more_values">
         <item quantity="one">%1$d more</item>
         <item quantity="other">%1$d more</item>

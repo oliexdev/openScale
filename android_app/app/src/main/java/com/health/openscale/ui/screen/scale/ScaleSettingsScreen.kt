@@ -20,7 +20,6 @@ package com.health.openscale.ui.screen.scale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,15 +46,14 @@ import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.ControlRow
 import com.health.openscale.ui.screen.components.EmptyMessage
-import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.NumberStepper
 import com.health.openscale.ui.screen.components.OptionSheet
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
-import com.health.openscale.ui.screen.components.RowLabel
 import com.health.openscale.ui.screen.components.SectionTitle
 import com.health.openscale.ui.screen.components.SwitchRow
 import com.health.openscale.ui.screen.components.ValueRow
@@ -204,8 +202,7 @@ private fun ToleranceRow(bluetoothViewModel: BluetoothViewModel) {
         text = newText
         newText.toIntOrNull()?.takeIf { it in ToleranceRange }?.let { bluetoothViewModel.setSmartAssignmentTolerancePercent(it) }
     }
-    GroupRow(contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)) {
-        RowLabel(title)
+    ControlRow(title) {
         NumberStepper(
             text = text,
             unit = UnitType.PERCENT.displayName,

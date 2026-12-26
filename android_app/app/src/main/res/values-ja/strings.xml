@@ -508,4 +508,5 @@
     <string name="bt_error_omron_read_failed">体重計に保存されている測定値の読み取りに失敗しました。</string>
     <string name="bt_error_omron_timeout">計量器が反応しなくなったため、送信はキャンセルされました。</string>
     <string name="bt_warn_low_battery_unknown">バッテリー残量が少なくなったことを知らせるだけで、残量を表示しない計量器で使用されます。</string>
+    <string name="all">全て</string>
 </resources>

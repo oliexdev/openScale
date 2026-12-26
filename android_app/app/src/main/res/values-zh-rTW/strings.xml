@@ -454,4 +454,5 @@
   <string name="bt_sbf72_choice_slot_other_user">P%1$d：由 %2$s 使用（接管？）</string>
   <string name="bt_sbf72_choice_slot_occupied_unmapped">P%1$d：已占用（未連結）</string>
   <string name="bt_sbf72_choice_slot_create_new">P%1$d：在此建立「%2$s」</string>
+    <string name="all">全部</string>
 </resources>

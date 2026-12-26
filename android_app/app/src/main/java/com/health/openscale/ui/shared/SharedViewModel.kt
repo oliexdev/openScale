@@ -279,7 +279,18 @@ class SharedViewModel @Inject constructor(
         val startMillis: Long? = null,
         val endMillis: Long? = null,
         val level: AggregationLevel = AggregationLevel.NONE,
-    )
+    ) {
+        /** The shown part of the period a row stands for: a range may begin in the middle of a month. */
+        fun shownPeriodOf(row: AggregatedMeasurement): LongRange =
+            maxOf(row.periodStartMillis, startMillis ?: Long.MIN_VALUE)..minOf(row.periodEndMillis - 1, endMillis ?: Long.MAX_VALUE)
+
+        /** Finds the measurements behind [rows] in [all]. Grouped rows have no id, even those with a single measurement. */
+        fun measurementIdsOf(rows: List<AggregatedMeasurement>, all: List<AggregatedMeasurement>): List<Int> {
+            if (level == AggregationLevel.NONE) return rows.map { it.measurement.id }
+            val periods = rows.map(::shownPeriodOf)
+            return all.map { it.measurement }.filter { item -> periods.any { item.timestamp in it } }.map { it.id }
+        }
+    }
 
     /** @param pageContext One of the *_SCREEN_CONTEXT constants in [SettingsPreferenceKeys]. */
     fun pageFilter(pageContext: String): Flow<PageFilter> {

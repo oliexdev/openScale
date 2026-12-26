@@ -81,6 +81,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -92,6 +94,7 @@ import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.TimeRangeFilter
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.facade.SettingsPreferenceKeys.TABLE_SCREEN_CONTEXT
 import com.health.openscale.core.model.AggregatedMeasurement
@@ -135,7 +138,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-private val DateColumnWidth = 122.dp
+private val MinDateColumnWidth = 128.dp
 private val ValueColumnWidth = 88.dp
 private val TextColumnWidth = 160.dp
 private val EndPadding = 12.dp
@@ -218,19 +221,21 @@ fun TableScreen(
                     SelectionActions(
                         sharedViewModel = sharedViewModel,
                         selectedRows = selectedRows,
-                        level = filter.level,
+                        filter = filter,
                         onSelectAll = { selectedKeys = rows.map { it.rowKey } },
                         onDone = clearSelection,
                     )
                 } else if (!isFixedPeriod) {
-                    TableOptions(sharedViewModel, selectableTypes, columns, rows)
+                    TableOptions(sharedViewModel, selectableTypes, columns, rows, filter)
                     MainActions(navController, sharedViewModel, bluetoothViewModel)
                 }
             },
         ) {
             when {
                 state is UiState.Loading -> Unit
-                rows.isEmpty() -> EmptyMessage(stringResource(R.string.history_no_data))
+                rows.isEmpty() -> EmptyMessage(
+                    stringResource(if (filter.range == TimeRangeFilter.ALL_DAYS) R.string.no_measurements_title else R.string.history_no_data)
+                )
                 else -> MeasurementTable(
                     rows = rows,
                     columns = columns,
@@ -247,7 +252,10 @@ fun TableScreen(
                         when {
                             hasPane -> openedId = id.takeIf { it != openedId }
                             filter.level == AggregationLevel.NONE -> navController.navigate(Routes.measurement(id))
-                            else -> navController.navigate(Routes.tableDrillDown(row.periodStartMillis, row.periodEndMillis - 1))
+                            else -> {
+                                val period = filter.shownPeriodOf(row)
+                                navController.navigate(Routes.tableDrillDown(period.first, period.last))
+                            }
                         }
                     },
                 )
@@ -280,6 +288,7 @@ private fun TableOptions(
     selectableTypes: List<MeasurementType>,
     columns: List<MeasurementType>,
     rows: List<AggregatedMeasurement>,
+    filter: PageFilter,
 ) {
     val scope = rememberCoroutineScope()
     var isExporting by remember { mutableStateOf(false) }
@@ -307,7 +316,7 @@ private fun TableOptions(
         if (isExporting) {
             ExportSheet(
                 sharedViewModel = sharedViewModel,
-                measurementIds = rememberMeasurementIds(rows, sharedViewModel),
+                measurementIds = rememberMeasurementIds(rows, filter, sharedViewModel),
                 onDismiss = { isExporting = false },
             )
         }
@@ -344,7 +353,7 @@ private fun ColumnToggle(type: MeasurementType, isShown: Boolean, modifier: Modi
         }
         Text(
             text = type.getDisplayName(LocalContext.current),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.Auto),
             color = if (isShown) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -355,25 +364,24 @@ private fun ColumnToggle(type: MeasurementType, isShown: Boolean, modifier: Modi
 
 /** The single measurements behind table rows, which may be averages. */
 @Composable
-private fun rememberMeasurementIds(rows: List<AggregatedMeasurement>, sharedViewModel: SharedViewModel): List<Int> {
+private fun rememberMeasurementIds(
+    rows: List<AggregatedMeasurement>,
+    filter: PageFilter,
+    sharedViewModel: SharedViewModel,
+): List<Int> {
     val all by sharedViewModel.allMeasurements.collectAsState()
-    return remember(rows, all) {
-        if (rows.none { it.isAggregated }) return@remember rows.map { it.measurement.id }
-        (all as? UiState.Success)?.data.orEmpty()
-            .filter { item -> rows.any { item.measurement.timestamp in it.periodStartMillis until it.periodEndMillis } }
-            .map { it.measurement.id }
-    }
+    return remember(rows, filter, all) { filter.measurementIdsOf(rows, (all as? UiState.Success)?.data.orEmpty()) }
 }
 
 @Composable
 private fun SelectionActions(
     sharedViewModel: SharedViewModel,
     selectedRows: List<AggregatedMeasurement>,
-    level: AggregationLevel,
+    filter: PageFilter,
     onSelectAll: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val measurementIds = rememberMeasurementIds(selectedRows, sharedViewModel)
+    val measurementIds = rememberMeasurementIds(selectedRows, filter, sharedViewModel)
     val users by sharedViewModel.allUsers.collectAsState()
     val selectedUserId by sharedViewModel.selectedUserId.collectAsState()
     val otherUsers = users.filter { it.id != selectedUserId }
@@ -400,7 +408,7 @@ private fun SelectionActions(
         ComparisonSheet(
             older = selectedRows.last(),
             newer = selectedRows.first(),
-            isAverage = level != AggregationLevel.NONE,
+            isAverage = filter.level != AggregationLevel.NONE,
             sharedViewModel = sharedViewModel,
             onDismiss = { isComparing = false },
         )
@@ -464,7 +472,7 @@ private fun MeasurementTable(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fontScale = LocalDensity.current.fontScale
-        val dateWidth = DateColumnWidth * fontScale
+        val dateWidth = rememberDateColumnWidth()
         val needed = columns.fold(0.dp) { sum, type -> sum + type.columnWidth() * fontScale }
         // With room to spare the columns share the whole width.
         val stretch = if (needed > 0.dp) ((maxWidth - dateWidth - EndPadding) / needed).coerceAtLeast(1f) else 1f
@@ -583,6 +591,19 @@ private fun TableRow(
     }
 }
 
+/** Fits the longest date: not every language has short names for weekdays and months. */
+@Composable
+private fun rememberDateColumnWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    return remember(measurer, style, density) {
+        val formatter = LocaleUtils.dateFormatter("EdMMM")
+        val longest = (1..12).flatMap { month -> (20..26).map { LocalDate.of(2026, month, it).format(formatter) } }.maxBy { it.length }
+        with(density) { maxOf(MinDateColumnWidth * fontScale, PagePadding + measurer.measure(longest, style).size.width.toDp() + 4.dp) }
+    }
+}
+
 @Composable
 private fun DateCell(row: AggregatedMeasurement, level: AggregationLevel, showCheck: Boolean, modifier: Modifier) {
     val time = row.measurement.timestamp
@@ -615,6 +636,7 @@ private fun DateCell(row: AggregatedMeasurement, level: AggregationLevel, showCh
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

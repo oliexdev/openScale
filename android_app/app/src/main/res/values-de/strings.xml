@@ -507,4 +507,5 @@
     <string name="bt_s400_missing_bind_key">S400: Der Bindungsschlüssel ist nicht konfiguriert. Rufen Sie die Bluetooth-Einstellungen auf, um Ihren BLE-Schlüssel einzugeben.</string>
     <string name="snackbar_items_delete_partial_failure">Konnte %1$d von %2$d Messungen nicht löschen.</string>
     <string name="snackbar_items_move_partial_failure">Konnte %1$d von %2$d Messungen nicht verschieben (existieren bereits für diesen Benutzer).</string>
+    <string name="all">Alle</string>
 </resources>

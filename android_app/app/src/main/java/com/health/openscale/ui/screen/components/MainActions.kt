@@ -111,7 +111,7 @@ private fun UserSheet(
     onDismiss: () -> Unit,
 ) {
     val users by sharedViewModel.allUsers.collectAsState()
-    AppSheet(title = stringResource(R.string.user_sheet_title), onDismiss = onDismiss) {
+    AppSheet(title = stringResource(R.string.measurement_type_user), onDismiss = onDismiss) {
         RowGroup {
             users.forEach { user ->
                 ValueRow(

@@ -584,4 +584,5 @@
     <string name="bt_sbf72_choice_slot_other_user">P%1$d: %2$s द्वारा उपयोग में (कब्जा लें?)</string>
     <string name="bt_sbf72_choice_slot_occupied_unmapped">P%1$d: व्यस्त/भरा हुआ (लिंक नहीं है)</string>
     <string name="bt_sbf72_choice_slot_create_new">P%1$d: यहाँ \'%2$s\' बनाएं</string>
+    <string name="all">सभी</string>
 </resources>

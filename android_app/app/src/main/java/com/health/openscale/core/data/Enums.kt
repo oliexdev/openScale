@@ -498,11 +498,11 @@ enum class Trend {
 }
 
 enum class TimeRangeFilter(@param:StringRes val displayNameResId: Int) {
-    LAST_7_DAYS(R.string.time_range_week),
+    LAST_7_DAYS(R.string.aggregation_level_week),
     LAST_30_DAYS(R.string.time_range_month),
     LAST_90_DAYS(R.string.time_range_3_months),
-    LAST_365_DAYS(R.string.time_range_year),
-    ALL_DAYS(R.string.time_range_all),
+    LAST_365_DAYS(R.string.aggregation_level_year),
+    ALL_DAYS(R.string.all),
     CUSTOM(R.string.time_range_custom_title);
 
     fun getDisplayName(context: Context): String {
@@ -658,7 +658,7 @@ enum class ThemeMode(@param:StringRes val displayNameResId: Int) {
 
 /** How far the history line averages over its neighbouring points. Persisted by name. */
 enum class SmoothingLevel(@param:StringRes val displayNameResId: Int, val reach: Int) {
-    NONE(R.string.smoothing_none, 0),
+    NONE(R.string.switch_off, 0),
     LIGHT(R.string.smoothing_light, 1),
     STRONG(R.string.smoothing_strong, 4),
 }

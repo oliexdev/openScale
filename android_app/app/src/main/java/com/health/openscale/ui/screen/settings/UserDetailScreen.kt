@@ -69,6 +69,7 @@ import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.AppSheet
+import com.health.openscale.ui.screen.components.ControlRow
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.NumberStepper
@@ -79,7 +80,6 @@ import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
-import com.health.openscale.ui.screen.components.RowLabel
 import com.health.openscale.ui.screen.components.SectionTitle
 import com.health.openscale.ui.screen.components.SegmentedChoice
 import com.health.openscale.ui.screen.components.SwitchRow
@@ -303,8 +303,7 @@ private fun HeightRow(user: User, sharedViewModel: SharedViewModel, onValid: (Bo
         if (height != null && height in HeightRangeCm) onChange(height)
     }
 
-    GroupRow(contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)) {
-        RowLabel(title)
+    ControlRow(title) {
         NumberStepper(
             text = text,
             unit = unit.displayName,

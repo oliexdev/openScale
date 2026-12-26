@@ -142,4 +142,5 @@
     <string name="route_title_insights">بینش کلی</string>
     <string name="error_duplicate_timestamp">ذخیره نشد - در %1$s یک اندازه گیری از پیش موجود است.</string>
     <string name="action_keep_editing">ادامه دادن ویرایش</string>
+    <string name="all">همه</string>
 </resources>

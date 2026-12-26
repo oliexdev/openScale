@@ -231,7 +231,8 @@ fun HistoryScreen(
                     if (filter.level == AggregationLevel.NONE) {
                         navController.navigate(Routes.measurement(item.measurement.id))
                     } else {
-                        navController.navigate(Routes.history(type.id, item.periodStartMillis, item.periodEndMillis - 1))
+                        val period = filter.shownPeriodOf(item)
+                        navController.navigate(Routes.history(type.id, period.first, period.last))
                     }
                 },
             )
@@ -313,7 +314,7 @@ private fun RowScope.HistoryOptions(sharedViewModel: SharedViewModel, isComparin
                 }
                 // Both belong to one value scale and would say nothing about the second curve.
                 if (!isComparing) {
-                    ChartChip(R.string.display_goal, options.showGoal) {
+                    ChartChip(R.string.measurement_type_label_goal, options.showGoal) {
                         scope.launch { sharedViewModel.setShowChartGoalLines(it) }
                     }
                     ChartChip(R.string.display_normal_range, options.showNormalRange) {
@@ -338,7 +339,7 @@ private fun RowScope.HistoryOptions(sharedViewModel: SharedViewModel, isComparin
                 label = {
                     stringResource(
                         when (it) {
-                            0 -> R.string.smoothing_none
+                            0 -> R.string.switch_off
                             30 -> R.string.projection_1_month
                             else -> R.string.projection_3_months
                         }

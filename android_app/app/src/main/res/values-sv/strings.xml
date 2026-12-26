@@ -442,4 +442,5 @@
     <string name="measurement_type_ecw">Extracellulärt vatten</string>
     <string name="measurement_type_icw">Intracellulärt vatten</string>
     <string name="snackbar_items_move_partial_failure">Kunde inte flytta %1$d av %2$d mätvärden (de finns redan för den användaren).</string>
+    <string name="all">Alla</string>
 </resources>

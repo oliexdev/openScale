@@ -463,4 +463,5 @@
     <string name="picooc_calibration_description">PICOOC, yakın BIA ölçümlerinden tutarlı bir kompozisyonu öğrenir.</string>
     <string name="picooc_calibration_no_measurements">Kalibrasyon henüz başlamadı.</string>
     <string name="picooc_calibration_learning">%1$s: 4\'te %2$d öğreniliyor, ön beta %3$d, referans %4$d kg</string>
+    <string name="all">Tümü</string>
 </resources>

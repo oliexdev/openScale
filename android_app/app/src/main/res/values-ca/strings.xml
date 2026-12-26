@@ -574,4 +574,5 @@
     <string name="qardio_config_resend_profiles_desc">Torna a enviar el perfil de cada usuari de l’openScale en aquest telèfon durant la següent connexió.</string>
     <string name="bt_info_qardio_reset_done">La bàscula s’ha reinicialitzat. El vostre perfil es tornarà a afegir la següent vegada que us hi connecteu.</string>
     <string name="qardio_config_reset_pending">Pendent: la bàscula es reinicialitzarà la següent vegada que aquest telèfon s’hi connecti.</string>
+    <string name="all">Tots</string>
 </resources>

@@ -19,7 +19,6 @@ package com.health.openscale.ui.screen.settings
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -52,13 +51,12 @@ import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.AppSheet
-import com.health.openscale.ui.screen.components.GroupRow
+import com.health.openscale.ui.screen.components.ControlRow
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.NumberStepper
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.RadioRow
 import com.health.openscale.ui.screen.components.RowGroup
-import com.health.openscale.ui.screen.components.RowLabel
 import com.health.openscale.ui.screen.components.SectionTitle
 import com.health.openscale.ui.screen.components.SegmentedChoice
 import com.health.openscale.ui.screen.components.ValueRow
@@ -338,8 +336,7 @@ private fun StepperRow(
     onTextChange: (String) -> Unit,
 ) {
     val label = stringResource(labelResId)
-    GroupRow(contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)) {
-        RowLabel(label)
+    ControlRow(label) {
         NumberStepper(
             text = text,
             unit = unit.displayName,

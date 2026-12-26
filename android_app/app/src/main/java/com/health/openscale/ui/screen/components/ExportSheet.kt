@@ -83,7 +83,7 @@ fun ExportSheet(
 
     if (isPickingUser) {
         OptionSheet(
-            title = stringResource(R.string.user_sheet_title),
+            title = stringResource(R.string.measurement_type_user),
             options = users,
             selected = user,
             onSelect = { pickedUser = it },
@@ -97,7 +97,7 @@ fun ExportSheet(
     AppSheet(title = stringResource(R.string.export_title), onDismiss = onDismiss) {
         RowGroup {
             if (measurementIds == null && users.size > 1) {
-                ValueRow(stringResource(R.string.user_sheet_title), value = user.name, onClick = { isPickingUser = true })
+                ValueRow(stringResource(R.string.measurement_type_user), value = user.name, onClick = { isPickingUser = true })
             }
             ValueRow(
                 title = stringResource(R.string.report_label_measurements),

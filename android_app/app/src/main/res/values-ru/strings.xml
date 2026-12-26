@@ -662,4 +662,5 @@
     <string name="qardio_config_resend_profiles_desc">Повторно отправляет профиль каждого пользователя openScale на этом телефоне при его следующем подключении.</string>
     <string name="bt_info_qardio_reset_done">Весы сброшены. Ваш профиль будет добавлен снова при следующем подключении весов.</string>
     <string name="qardio_config_reset_pending">Ожидает выполнения: весы будут сброшены при следующем подключении этого телефона.</string>
+    <string name="all">Все</string>
 </resources>

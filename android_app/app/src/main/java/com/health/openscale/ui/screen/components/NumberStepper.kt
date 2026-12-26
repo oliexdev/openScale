@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -109,6 +110,7 @@ fun NumberStepper(
     onTextClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val widthScale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     val textStyle = (if (isLarge) MaterialTheme.typography.displaySmall else MaterialTheme.typography.bodyLarge).copy(
         color = if (muted) colors.onSurfaceVariant else colors.onSurface,
         fontWeight = if (isLarge) null else FontWeight.Medium,
@@ -118,12 +120,12 @@ fun NumberStepper(
             .clip(CircleShape)
             .background(colors.surface)
             .border(2.dp, if (isError) colors.error else Color.Transparent, CircleShape)
-            .height(48.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepButton(Icons.Default.Remove, stringResource(R.string.content_desc_decrease_value, label), isLarge) { onStep(false) }
         Row(
-            modifier = if (isLarge) Modifier.weight(1f) else Modifier.width(StepperValueWidth),
+            modifier = if (isLarge) Modifier.weight(1f) else Modifier.width(StepperValueWidth * widthScale),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -146,7 +148,7 @@ fun NumberStepper(
                     maxLines = 1,
                     modifier = Modifier
                         .then(if (onUnitClick != null) Modifier.clip(CircleShape).clickable(onClickLabel = unitClickLabel, onClick = onUnitClick) else Modifier)
-                        .then(if (isLarge) Modifier else Modifier.width(UnitWidth))
+                        .then(if (isLarge) Modifier else Modifier.width(UnitWidth * widthScale))
                         .padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
                 )
             }

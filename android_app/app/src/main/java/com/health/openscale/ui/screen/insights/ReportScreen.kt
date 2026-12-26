@@ -197,7 +197,7 @@ fun ReportScreen(sharedViewModel: SharedViewModel, onBack: () -> Unit) {
             RowGroup {
                 if (users.size > 1) {
                     ValueRow(
-                        title = stringResource(R.string.user_sheet_title),
+                        title = stringResource(R.string.measurement_type_user),
                         value = user?.name,
                         onClick = { openChoice = ReportChoice.USER },
                     )
@@ -233,7 +233,7 @@ fun ReportScreen(sharedViewModel: SharedViewModel, onBack: () -> Unit) {
     val closeChoice = { openChoice = null }
     when (openChoice) {
         ReportChoice.USER -> OptionSheet(
-            title = stringResource(R.string.user_sheet_title),
+            title = stringResource(R.string.measurement_type_user),
             options = users,
             selected = user,
             onSelect = { pickedUser = it },

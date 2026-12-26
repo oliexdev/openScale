@@ -416,4 +416,5 @@
     <string name="bt_sbf72_choice_slot_other_user">P%1$d: Folosit de %2$s (Preiei controlul?)</string>
     <string name="bt_sbf72_choice_slot_occupied_unmapped">P%1$d: Ocupat (nu e legat)</string>
     <string name="bt_sbf72_choice_slot_create_new">P%1$d: Creează \'%2$s\' here</string>
+    <string name="all">All</string>
 </resources>

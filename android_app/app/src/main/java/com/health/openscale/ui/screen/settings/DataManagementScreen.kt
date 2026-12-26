@@ -177,7 +177,7 @@ private fun ImportSheet(
     var isPickingUser by remember { mutableStateOf(false) }
     if (isPickingUser) {
         OptionSheet(
-            title = stringResource(R.string.user_sheet_title),
+            title = stringResource(R.string.measurement_type_user),
             options = users,
             selected = import.user,
             onSelect = { settingsViewModel.prepareImport(import.uri, it) },
@@ -198,7 +198,7 @@ private fun ImportSheet(
         }
         RowGroup {
             if (users.size > 1) {
-                ValueRow(stringResource(R.string.user_sheet_title), value = import.user.name, onClick = { isPickingUser = true })
+                ValueRow(stringResource(R.string.measurement_type_user), value = import.user.name, onClick = { isPickingUser = true })
             }
             report.period?.let { period ->
                 ValueRow(stringResource(R.string.import_new), value = "${report.importedMeasurementsCount}")

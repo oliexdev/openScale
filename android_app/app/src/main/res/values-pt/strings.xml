@@ -507,4 +507,5 @@
     <string name="bt_error_omron_read_failed">Falha ao ler as medições armazenadas na balança.</string>
     <string name="bt_error_omron_timeout">A balança parou de responder; a transferência foi cancelada.</string>
     <string name="bt_warn_low_battery_unknown">A bateria da balança está fraca.</string>
+    <string name="all">Todos</string>
 </resources>

@@ -603,4 +603,5 @@
     <string name="evaluation_high">Horní mez</string>
     <string name="evaluation_age_range">%1$d–%2$d let</string>
     <string name="evaluation_age_open">%1$d+ let</string>
+    <string name="all">Vše</string>
 </resources>

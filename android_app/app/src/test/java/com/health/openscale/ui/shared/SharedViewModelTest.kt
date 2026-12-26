@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
+import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
@@ -31,13 +32,19 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
+import com.health.openscale.core.model.EnrichedMeasurement
+import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.usecase.GoalProgress
+import com.health.openscale.core.usecase.MeasurementAggregationUseCase
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.usecase.SyncUseCases
 import com.health.openscale.testutil.FakeBluetoothFacade
 import com.health.openscale.testutil.MainDispatcherRule
 import com.health.openscale.testutil.RoomTestSupport
+import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -288,5 +295,25 @@ class SharedViewModelTest {
 
         val goals = withTimeout(5_000) { repo.getAllGoalsForUser(userId).first { goals -> goals.any { it.goalValue == 72f } } }
         assertThat(goals.filter { it.measurementTypeId == type }).hasSize(1)
+    }
+
+    @Test
+    fun measurementIdsOf_groupedRows_findsExactlyTheShownMeasurements() {
+        fun at(date: String) = LocalDate.parse(date).atTime(8, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val measurements = listOf("2026-10-20", "2026-11-05", "2026-11-28", "2026-12-07").mapIndexed { index, date ->
+            EnrichedMeasurement(MeasurementWithValues(Measurement(id = index + 1, userId = 1, timestamp = at(date)), emptyList()), emptyList())
+        }
+        val aggregation = MeasurementAggregationUseCase()
+        val all = aggregation.aggregate(measurements, AggregationLevel.NONE)
+
+        // A single measurement per month still makes a row without an id.
+        val open = PageFilter(level = AggregationLevel.MONTH)
+        val months = aggregation.aggregate(measurements, AggregationLevel.MONTH)
+        assertThat(open.measurementIdsOf(months, all)).containsExactly(1, 2, 3, 4)
+        assertThat(open.measurementIdsOf(months.take(1), all)).containsExactly(4)
+
+        // The range begins within November, so the row of that month leaves the 5th out.
+        val sinceMidNovember = open.copy(startMillis = at("2026-11-26"))
+        assertThat(sinceMidNovember.measurementIdsOf(months.take(2), all)).containsExactly(3, 4)
     }
 }

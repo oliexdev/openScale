@@ -450,4 +450,5 @@
     <string name="bt_sbf72_choice_slot_other_user">P%1$d: Използва се от %2$s (Да го поема?)</string>
     <string name="bt_sbf72_choice_slot_occupied_unmapped">P%1$d: Зает (без връзка)</string>
     <string name="bt_sbf72_choice_slot_create_new">P%1$d: Създайте „%2$s“ тук</string>
+    <string name="all">Всичко</string>
 </resources>

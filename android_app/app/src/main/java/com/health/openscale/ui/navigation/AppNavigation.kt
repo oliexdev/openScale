@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.NavigationRail
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -216,7 +219,14 @@ private fun MainNavigationBar(activeRoute: String?, iconBesideLabel: Boolean, on
                 selected = selected,
                 onClick = { onNavigate(route) },
                 icon = { Icon(Routes.mainIcon(route, selected), contentDescription = null) },
-                label = { Text(stringResource(Routes.mainTitle(route))) },
+                label = {
+                    Text(
+                        text = stringResource(Routes.mainTitle(route)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                    )
+                },
                 iconPosition = if (iconBesideLabel) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top,
             )
         }

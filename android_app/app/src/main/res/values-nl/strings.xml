@@ -670,4 +670,5 @@
     <string name="success_photo_exported">Foto geëxporteerd.</string>
     <string name="error_saving_image">De foto kon niet worden opgeslagen.</string>
     <string name="error_exporting_image">De foto kon niet worden geëxporteerd.</string>
+    <string name="all">Alle</string>
 </resources>

@@ -126,6 +126,7 @@ fun InsightsScreen(
     val state by sharedViewModel.insights.collectAsStateWithLifecycle()
     val filter by remember { sharedViewModel.pageFilter(INSIGHTS_SCREEN_CONTEXT) }.collectAsState(PageFilter())
     val insight = (state as? UiState.Success)?.data
+    val userId by sharedViewModel.selectedUserId.collectAsState()
 
     val layout = windowLayout()
     // Only wide windows show the report here; the others open it as a page of its own.
@@ -146,7 +147,10 @@ fun InsightsScreen(
                 MainActions(navController, sharedViewModel, bluetoothViewModel)
             },
         ) {
-            if (insight == null) return@AppPage
+            if (insight == null) {
+                if (userId == null) EmptyMessage(stringResource(R.string.no_measurements_title))
+                return@AppPage
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -530,7 +534,8 @@ private fun MonthBars(bars: List<Bar>, color: Color) {
                         val (label, value) = labels[index]
                         value?.let {
                             val y = if (bar.value < 0) barTop + length + gap / 2 else barTop - gap / 2 - it.size.height
-                            drawText(it, topLeft = Offset(center - it.size.width / 2, y), alpha = reveal.value)
+                            val x = (center - it.size.width / 2).coerceIn(0f, (size.width - it.size.width).coerceAtLeast(0f))
+                            drawText(it, topLeft = Offset(x, y), alpha = reveal.value)
                         }
                         drawText(label, topLeft = Offset(center - label.size.width / 2, size.height - lineHeight))
                     }

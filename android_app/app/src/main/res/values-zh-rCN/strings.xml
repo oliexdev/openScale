@@ -469,4 +469,5 @@
     <string name="bt_info_omron_measurements_read">从秤上读取 %1$d 个新的测量值。</string>
     <string name="bt_info_omron_no_new_measurements">秤上未存储任何新的测量数据。</string>
     <string name="bt_omron_slot_empty">用户 %1$d — 无测量数据</string>
+    <string name="all">全部</string>
 </resources>

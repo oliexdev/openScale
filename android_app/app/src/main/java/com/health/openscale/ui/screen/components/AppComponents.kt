@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -72,7 +73,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -87,7 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -98,6 +98,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -155,8 +156,7 @@ fun AppPage(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    Column(modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+    Column(modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Column(
@@ -192,11 +192,6 @@ fun AppPage(
                 Spacer(Modifier.size(8.dp))
             },
             expandedHeight = 72.dp,
-            scrollBehavior = scrollBehavior,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ),
         )
         Column(Modifier.weight(1f).fillMaxWidth().imePadding(), content = content)
     }
@@ -320,12 +315,37 @@ fun RowScope.RowLabel(
     supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = color)
+        Text(title, style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.Auto), color = color)
         if (!supporting.isNullOrEmpty()) {
             Text(supporting, style = MaterialTheme.typography.bodyMedium, color = supportingColor)
         }
     }
 }
+
+/** A row to enter something: the control stands beside the label, with large letters below it. */
+@Composable
+fun ControlRow(
+    title: String,
+    supporting: String? = null,
+    supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    leading: (@Composable () -> Unit)? = null,
+    control: @Composable () -> Unit,
+) {
+    GroupRow(contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)) {
+        leading?.invoke()
+        if (LocalDensity.current.fontScale <= MaxFontScaleBesideLabel) {
+            RowLabel(title, supporting, supportingColor = supportingColor)
+            control()
+        } else {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row { RowLabel(title, supporting, supportingColor = supportingColor) }
+                Box(Modifier.align(Alignment.End)) { control() }
+            }
+        }
+    }
+}
+
+private const val MaxFontScaleBesideLabel = 1.1f
 
 /** The usual settings row: label, current value, tap to change. */
 @Composable
@@ -452,12 +472,14 @@ fun <T> SegmentedChoice(
     ) {
         options.forEach { option ->
             val active = option == selected
+            val text = label(option)
             val container by animateColorAsState(
                 if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
             )
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    // Long words get more room, so that all of them fit into one line.
+                    .weight(text.length + 4f)
                     .heightIn(min = 48.dp)
                     .clip(CircleShape)
                     .background(container)
@@ -466,9 +488,11 @@ fun <T> SegmentedChoice(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = label(option),
+                    text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
                     color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )

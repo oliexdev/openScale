@@ -547,4 +547,5 @@
     <string name="bt_hs2s_missing_device_key">Wyze Scale : clé de l\'appareil non configurée. Accédez aux paramètres Bluetooth pour la renseigner.</string>
     <string name="bt_hs2s_wrong_device_key">Echec de l\'authentification de la balance: la clé de l\'appareil ne correspond pas à cette balance.</string>
     <string name="bt_hs2s_auth_failed">Authentification rejetée par la balance.</string>
+    <string name="all">Tous</string>
 </resources>
