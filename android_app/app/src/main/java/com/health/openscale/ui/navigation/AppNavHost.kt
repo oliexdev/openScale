@@ -17,20 +17,11 @@
  */
 package com.health.openscale.ui.navigation
 
-import com.health.openscale.ui.screen.components.rememberBackAction
-import com.health.openscale.ui.screen.components.HeaderAction
-import com.health.openscale.ui.screen.components.AppPage
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
-import com.health.openscale.ui.screen.history.HistoryScreen
-import androidx.navigation.NavBackStackEntry
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -40,22 +31,32 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.health.openscale.R
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.HeaderAction
+import com.health.openscale.ui.screen.components.rememberBackAction
+import com.health.openscale.ui.screen.history.HistoryScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
+import com.health.openscale.ui.screen.insights.ReportScreen
 import com.health.openscale.ui.screen.overview.MeasurementDetailScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
@@ -139,6 +140,7 @@ fun AppNavHost(
             composable(Routes.INSIGHTS) {
                 InsightsScreen(navController, sharedViewModel, bluetoothViewModel)
             }
+            composable(Routes.REPORT) { ReportScreen(sharedViewModel, onBack) }
             composable(Routes.SETTINGS) {
                 ListDetailRoute(
                     navController = navController,

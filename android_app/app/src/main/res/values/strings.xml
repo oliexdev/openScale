@@ -44,6 +44,7 @@
     <string name="route_title_insights">Insights</string>
     <string name="route_title_settings">Settings</string>
     <string name="route_title_table_drilldown">Details</string>
+    <!-- As short as possible, a week number follows: "CW 50" -->
     <string name="calendar_week_abbrev">CW</string>
     <string name="title_new_measurement">New Measurement</string>
     <string name="title_edit_measurement">Edit Measurement</string>
@@ -1188,8 +1189,43 @@
     <string name="export_all_measurements">All (%1$d)</string>
     <string name="export_with_photos">With photos</string>
     <string name="export_photos_supporting">As a ZIP file</string>
-    <string name="action_save">Save</string>
     <string name="table_columns">Columns</string>
     <string name="table_select_all">Select all</string>
-    <string name="export_measurements">Measurements</string>
+    <string name="insights_too_few">Too few measurements</string>
+    <string name="insights_less_per_month">%1$s less per month</string>
+    <string name="insights_more_per_month">%1$s more per month</string>
+    <string name="insights_stable">%1$s stays stable</string>
+    <string name="insights_lowest_ever">Lowest value ever</string>
+    <string name="insights_highest_ever">Highest value ever</string>
+    <!-- %1$s is a month and year in their basic form, such as "October 2025". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_lowest_since">Lowest value since %1$s</string>
+    <!-- %1$s is a month and year in their basic form, such as "October 2025". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_highest_since">Highest value since %1$s</string>
+    <string name="insights_usual_deviation">%1$s is normal</string>
+    <string name="insights_chart_desc">%1$s: measurements and trend</string>
+    <string name="insights_pace_steady">Steady pace</string>
+    <string name="insights_pace_down_again">Going down again</string>
+    <string name="insights_pace_up_again">Going up again</string>
+    <!-- %1$s is a month name in its basic form, such as "October". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_pace_slower">Slower than in %1$s</string>
+    <!-- %1$s is a month name in its basic form, such as "October". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_pace_faster">Faster than in %1$s</string>
+    <!-- %1$s is a month name in its basic form, such as "October". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_pace_as_fast">As fast as in %1$s</string>
+    <string name="insights_per_30_days">Change per 30 days</string>
+    <string name="insights_fat_lost_muscle_gained">Fat down, muscle up</string>
+    <string name="insights_mostly_fat_lost">Mostly fat lost</string>
+    <string name="insights_fat_and_muscle_lost">Fat and muscle lost</string>
+    <string name="insights_fat_and_muscle_gained">Fat and muscle gained</string>
+    <string name="insights_mostly_fat_gained">Mostly fat gained</string>
+    <string name="insights_muscle_gained">Muscle gained</string>
+    <string name="insights_mostly_muscle_lost">Mostly muscle lost</string>
+    <!-- %1$s is a month name in its basic form, such as "October". Rephrase if your language would have to inflect it here. -->
+    <string name="insights_highest_in">Highest in %1$s</string>
+    <string name="insights_distance_from_trend">Distance from the long-term trend</string>
+    <string name="insights_unusual">Unusual</string>
+    <plurals name="insights_pace_unchanged">
+        <item quantity="one">Unchanged for %1$d week</item>
+        <item quantity="other">Unchanged for %1$d weeks</item>
+    </plurals>
 </resources>

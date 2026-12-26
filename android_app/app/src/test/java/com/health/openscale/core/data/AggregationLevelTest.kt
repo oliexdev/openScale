@@ -154,7 +154,7 @@ class AggregationLevelTest {
                     calendarWeekAbbrev = "CW",
                     weekFields = weekFields,
                 )
-                assertThat(label).endsWith("CW $week")
+                assertThat(label.substringBefore(",")).isEqualTo("CW $week")
             }
         }
     }
@@ -166,18 +166,6 @@ class AggregationLevelTest {
 
         assertThat(AggregationLevel.WEEK.periodKey(newYear, zone, usWeek)).isEqualTo("2027-W1")
         assertThat(AggregationLevel.WEEK.periodKey(newYear, zone, isoWeek)).isEqualTo("2026-W53")
-    }
-
-    @Test
-    fun periodLabel_month_honoursTheShortFlag() {
-        val april = ts(2025, 4, 15)
-
-        assertThat(
-            AggregationLevel.MONTH.periodLabel(april, "CW", Locale.US, zone, isoWeek, short = false)
-        ).isEqualTo("April 2025")
-        assertThat(
-            AggregationLevel.MONTH.periodLabel(april, "CW", Locale.US, zone, isoWeek, short = true)
-        ).isEqualTo("Apr 2025")
     }
 
     /**

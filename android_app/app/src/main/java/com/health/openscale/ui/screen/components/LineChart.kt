@@ -64,6 +64,7 @@ import kotlin.math.abs
  *
  * @param points What the line runs through, oldest first.
  * @param measured Drawn as dots in addition, for a line that is smoothed.
+ * @param deviation Half the height of a band around the line: the usual ups and downs.
  * @param projection End of the dashed line that continues the curve.
  * @param format Label for the highest, the lowest and the projected value.
  */
@@ -72,6 +73,7 @@ data class ChartSeries(
     val points: List<TrendPoint>,
     val color: Color,
     val measured: List<TrendPoint> = emptyList(),
+    val deviation: Float? = null,
     val projection: TrendPoint? = null,
     val projectionLabel: String = "",
     val goal: Float? = null,
@@ -82,15 +84,17 @@ data class ChartSeries(
 /**
  * Calm line chart: nothing but the curve until a tap picks a reading, which brings up the extremes
  * and the dates. A second tap on the same reading lets go of it.
+ *
+ * @param onSelect Null for a chart that cannot be tapped; it always shows the extremes and dates.
  */
 @Composable
 fun LineChart(
     series: List<ChartSeries>,
-    selectedTime: Long?,
-    onSelect: (Long?) -> Unit,
     formatDate: (Long) -> String,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    selectedTime: Long? = null,
+    onSelect: ((Long?) -> Unit)? = null,
     height: Dp = 184.dp,
 ) {
     val times = remember(series) { series.flatMap { s -> s.points.map { it.time } }.distinct().sorted() }
@@ -104,7 +108,7 @@ fun LineChart(
     val measurer = rememberTextMeasurer()
     val valueStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
     val dateStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurfaceVariant)
-    val labelAlpha by animateFloatAsState(if (selectedTime == null) 0f else 1f)
+    val labelAlpha by animateFloatAsState(if (selectedTime == null && onSelect != null) 0f else 1f)
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(durationMillis = 600)) }
 
@@ -114,7 +118,7 @@ fun LineChart(
             .height(height)
             .semantics { this.contentDescription = contentDescription }
             .pointerInput(times, selectedTime) {
-                detectTapGestures { tap ->
+                if (onSelect != null) detectTapGestures { tap ->
                     val nearest = times.minBy { abs(fraction(it) * size.width - tap.x) }
                     onSelect(nearest.takeIf { it != selectedTime })
                 }
@@ -132,7 +136,17 @@ fun LineChart(
                             if (index == 0) moveTo(position.x, position.y) else lineTo(position.x, position.y)
                         }
                     }
-                    Curve(s, scale, path, ::at)
+                    val band = s.deviation?.let { deviation ->
+                        Path().apply {
+                            s.points.forEachIndexed { index, point ->
+                                val y = scale.y(point.value + deviation)
+                                if (index == 0) moveTo(x(point.time), y) else lineTo(x(point.time), y)
+                            }
+                            s.points.asReversed().forEach { lineTo(x(it.time), scale.y(it.value - deviation)) }
+                            close()
+                        }
+                    }
+                    Curve(s, scale, path, band, ::at)
                 }
                 val dates = listOf(firstTime, lastTime).distinct().map { measurer.measure(formatDate(it), dateStyle) }
                 val stroke = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -144,6 +158,7 @@ fun LineChart(
                     }
                     clipRect(left = -stroke.width, top = 0f, right = size.width * reveal.value + stroke.width, bottom = size.height) {
                         curves.forEach { curve ->
+                            curve.band?.let { drawPath(it, curve.series.color, alpha = 0.18f) }
                             drawPath(curve.path, curve.series.color, style = stroke)
                             curve.series.measured.forEach { drawCircle(curve.series.color, 3.dp.toPx(), curve.at(it)) }
                         }
@@ -173,8 +188,9 @@ fun LineChart(
 
                     if (labelAlpha > 0f) {
                         curves.forEach { curve ->
-                            val highest = curve.series.points.maxBy { it.value }
-                            val lowest = curve.series.points.minBy { it.value }
+                            val readings = curve.series.measured.ifEmpty { curve.series.points }
+                            val highest = readings.maxBy { it.value }
+                            val lowest = readings.minBy { it.value }
                             listOfNotNull(highest, lowest.takeIf { it.value < highest.value }).forEach { point ->
                                 val label = measurer.measure(curve.series.format(point.value), valueStyle.copy(color = curve.series.color))
                                 drawLabel(label, curve.at(point), below = point !== highest, labelAreas, background = colors.surface, alpha = labelAlpha)
@@ -195,6 +211,7 @@ private class Curve(
     val series: ChartSeries,
     private val scale: ValueScale,
     val path: Path,
+    val band: Path?,
     val at: (TrendPoint) -> Offset,
 ) {
     fun drawReferences(scope: DrawScope, goalColor: Color, rangeColor: Color) = with(scope) {
@@ -223,8 +240,9 @@ private class ValueScale(series: ChartSeries, private val top: Float, private va
 
     init {
         val values = (series.points + series.measured).map { it.value }
-        val least = values.min()
-        val most = values.max()
+        val deviation = series.deviation ?: 0f
+        val least = minOf(values.min(), series.points.minOf { it.value } - deviation)
+        val most = maxOf(values.max(), series.points.maxOf { it.value } + deviation)
         // Without this floor a week of 100 g ups and downs would look like a roller coaster.
         val room = (abs(least + most) / 2 * MIN_RELATIVE_RANGE - (most - least)).coerceAtLeast(0f) / 2
         val padding = if (room == 0f && most == least) 1f else room

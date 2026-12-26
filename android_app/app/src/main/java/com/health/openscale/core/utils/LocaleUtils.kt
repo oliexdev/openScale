@@ -26,7 +26,9 @@ import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.text.TextUtils
 import android.text.format.DateFormat
+import android.view.View
 import android.os.Build
 import android.os.LocaleList
 import androidx.activity.ComponentActivity
@@ -162,9 +164,8 @@ object LocaleUtils {
         val n = value.replace(',', '.').toDoubleOrNull() ?: return value
         val signPrefix = when {
             !includeSign -> ""
-            n > 0        -> "+"
-            n < 0        -> "−"
-            else         -> ""
+            n == 0.0     -> ""
+            else         -> signOf(n)
         }
         val absVal = kotlin.math.abs(n)
 
@@ -198,10 +199,17 @@ object LocaleUtils {
     private fun measurementFraction(unit: UnitType, computed: Boolean): Int =
         maxFractionFor(unit).coerceAtMost(if (computed) 1 else 2)
 
+    /** The mark keeps the sign in front of the number in right-to-left languages. */
+    private fun signOf(value: Double): String {
+        val sign = if (value < 0) "−" else "+"
+        val isRtl = TextUtils.getLayoutDirectionFromLocale(effectiveLocale()) == View.LAYOUT_DIRECTION_RTL
+        return if (isRtl) "\u200E$sign" else sign
+    }
+
     /** A change with its sign; "±0 kg" when it is too small to show. */
     fun formatChange(change: Float, unit: UnitType, computed: Boolean = false): String {
         val amount = kotlin.math.abs(change)
-        val sign = if (change < 0) "−" else "+"
+        val sign = signOf(change.toDouble())
         if (unit == UnitType.ST) {
             val (stones, pounds) = ConverterUtils.decimalStToStLb(amount.toDouble())
             return when {
@@ -253,9 +261,8 @@ object LocaleUtils {
         val n = value.replace(',', '.').toDoubleOrNull() ?: return value
         val signPrefix = when {
             !includeSign -> ""
-            n > 0        -> "+"
-            n < 0        -> "−"
-            else         -> ""
+            n == 0.0     -> ""
+            else         -> signOf(n)
         }
         val fractions = maxFractionFor(unit)
         return signPrefix + formatNumber(

@@ -19,13 +19,13 @@ package com.health.openscale.core.facade
 
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.User
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.core.model.MeasurementInsight
-import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.service.MeasurementEnricher
@@ -39,15 +39,14 @@ import com.health.openscale.core.usecase.MeasurementQueryUseCases
 import com.health.openscale.core.usecase.MeasurementTransformationUseCase
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.utils.LogManager
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * High-level entry point that orchestrates the typical measurement flow:
@@ -136,43 +135,18 @@ class MeasurementFacade @Inject constructor(
     // Insights
     // -------------------------------------------------------------------------
 
-    /**
-     * Returns a [Flow] emitting a computed [MeasurementInsight] for the given user.
-     * Reacts automatically to measurement data changes.
-     * Heavy computation is dispatched to [kotlinx.coroutines.Dispatchers.Default].
-     *
-     * @param userId        Database id of the user.
-     * @param primaryTypeId Optional explicit primary type ID for weekday and seasonal
-     *                      pattern computation. If null, the use case selects the type
-     *                      with the most measurements automatically.
-     * @param startMillis   Inclusive start of the time range; `null` = unbounded.
-     * @param endMillis     Inclusive end of the time range; `null` = unbounded. Same
-     *                      semantics as the pipeline's time filter, so a range picked in
-     *                      the filter menu narrows the insights the same way it narrows a
-     *                      chart.
-     */
+    /** The time range is inclusive on both ends; null leaves that end open. */
     fun insightsForUser(
         userId: Int,
-        primaryTypeId: Int? = null,
-        startMillis: Long? = null,
-        endMillis: Long? = null,
+        type: MeasurementType,
+        goalValue: Float?,
+        startMillis: Long?,
+        endMillis: Long?,
     ): Flow<MeasurementInsight> =
         getMeasurementsForUser(userId)
             .distinctUntilChanged()
-            .map { measurements ->
-                withContext(Dispatchers.Default) {
-                    val inRange = if (startMillis == null && endMillis == null) {
-                        measurements
-                    } else {
-                        measurements.filter { mwv ->
-                            val ts = mwv.measurement.timestamp
-                            (startMillis == null || ts >= startMillis) &&
-                                (endMillis == null || ts <= endMillis)
-                        }
-                    }
-                    insights.compute(inRange, primaryTypeId)
-                }
-            }
+            .map { insights.compute(it, type, goalValue, startMillis, endMillis) }
+            .flowOn(Dispatchers.Default)
 
     // -------------------------------------------------------------------------
     // BLE

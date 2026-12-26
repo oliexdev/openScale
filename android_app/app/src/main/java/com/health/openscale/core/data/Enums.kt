@@ -83,8 +83,6 @@ import com.health.openscale.core.utils.LocaleUtils
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -614,43 +612,28 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
     }
 
     /**
-     * Returns a human-readable label for the period containing [timestamp].
+     * Short label for the period containing [timestamp], such as "CW 50" or "Apr 2025"; a week of
+     * another year names that, too.
      *
-     * [locale] only drives presentation — month names, date style. The week *identity* comes
-     * from [weekFields], the same rule [periodKey] and [periodBounds] use, so the number shown
-     * always belongs to the period the row actually covers.
+     * [weekFields] is the same rule [periodKey] and [periodBounds] use, so the number shown always
+     * belongs to the period the row actually covers.
      *
      * @param calendarWeekAbbrev Localised abbreviation for "calendar week" (e.g. "CW" / "KW").
-     *                           Only used for [WEEK].
-     * @param short              For narrow layouts: "Apr 2025" instead of "April 2025", and no
-     *                           year for a [WEEK] of the current one.
      */
     fun periodLabel(
         timestamp: Long,
         calendarWeekAbbrev: String,
-        locale: Locale = Locale.getDefault(),
-        zone: ZoneId = ZoneId.systemDefault(),
         weekFields: WeekFields = LocaleUtils.systemWeekFields(),
-        short: Boolean = false,
     ): String {
-        val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        val date = LocaleUtils.toLocalDate(timestamp)
         return when (this) {
-            NONE,
-            DAY   -> date.format(
-                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-            )
+            NONE, DAY -> date.format(LocaleUtils.dateFormatter("dMMMy"))
             WEEK  -> {
                 val year = date.get(weekFields.weekBasedYear())
                 val week = "$calendarWeekAbbrev ${date.get(weekFields.weekOfWeekBasedYear())}"
-                when {
-                    !short -> "$year – $week"
-                    year == LocalDate.now(zone).year -> week
-                    else -> "$week, $year"
-                }
+                if (year == LocalDate.now().year) week else "$week, $year"
             }
-            MONTH -> date.format(
-                DateTimeFormatter.ofPattern(if (short) "MMM yyyy" else "MMMM yyyy", locale)
-            )
+            MONTH -> date.format(LocaleUtils.dateFormatter("MMMy"))
             YEAR  -> date.year.toString()
         }
     }

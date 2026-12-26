@@ -104,7 +104,7 @@ fun ComparisonSheet(
                         older = ComparedImage(sharedViewModel.imageFile(oldValue?.value?.textValue), oldDate.format(dateFormat)),
                         newer = ComparedImage(sharedViewModel.imageFile(newValue?.value?.textValue), newDate.format(dateFormat)),
                     )
-                } else if (type.isNumeric()) {
+                } else if (type.isNumeric) {
                     NumberRow(type, oldValue?.number, newValue?.number, isAverage, mode, days)
                 }
             }

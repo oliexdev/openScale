@@ -100,7 +100,7 @@ fun ExportSheet(
                 ValueRow(stringResource(R.string.user_sheet_title), value = user.name, onClick = { isPickingUser = true })
             }
             ValueRow(
-                title = stringResource(R.string.export_measurements),
+                title = stringResource(R.string.report_label_measurements),
                 value = if (measurementIds == null) stringResource(R.string.export_all_measurements, count ?: 0) else "$count",
             )
             if (hasPhotos) {
@@ -114,7 +114,7 @@ fun ExportSheet(
         }
         val isReady = (count ?: 0) > 0
         PrimaryButton(
-            text = stringResource(R.string.action_save),
+            text = stringResource(R.string.report_save),
             enabled = isReady,
             onClick = { saveLauncher.launch(sharedViewModel.exportFileName(isZip)) },
         )

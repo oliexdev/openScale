@@ -17,569 +17,300 @@
  */
 package com.health.openscale.core.usecase
 
-import com.health.openscale.core.data.InputFieldType
-import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.core.data.MeasurementType
-import com.health.openscale.core.model.BodyCompositionPattern
-import com.health.openscale.core.model.CompositionPatternType
-import com.health.openscale.core.model.InsightConfidence
-import com.health.openscale.core.model.MeasurementAnalysis
-import com.health.openscale.core.model.MeasurementAnomaly
+import com.health.openscale.core.data.UnitType
+import com.health.openscale.core.model.BodyCompositionChange
+import com.health.openscale.core.model.BodyCompositionChange.Finding
+import com.health.openscale.core.model.Development
 import com.health.openscale.core.model.MeasurementInsight
 import com.health.openscale.core.model.MeasurementWithValues
-import com.health.openscale.core.model.SeasonalPattern
-import com.health.openscale.core.model.TrendDirection
-import com.health.openscale.core.model.Volatility
-import com.health.openscale.core.model.WeekdayPattern
-import java.time.DayOfWeek
-import java.time.LocalDate
+import com.health.openscale.core.model.Pace
+import com.health.openscale.core.model.Record
+import com.health.openscale.core.model.UnusualMeasurement
+import com.health.openscale.core.model.YearRhythm
+import com.health.openscale.core.service.TrendLine
+import com.health.openscale.core.service.TrendPoint
+import com.health.openscale.core.utils.ConverterUtils
+import com.health.openscale.core.utils.LocaleUtils
 import java.time.Month
-import java.time.temporal.ChronoUnit
+import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+/**
+ * Finds what is worth saying about the readings of one type. Anything smaller than the usual ups
+ * and downs around the trend counts as noise and is never reported as a change.
+ */
 @Singleton
 class MeasurementInsightsUseCase @Inject constructor() {
 
-    companion object {
-        const val MIN_TOTAL_MEASUREMENTS = 5
-        private const val MIN_WEEKDAY_HIGH = WeekdayPattern.MIN_MEASUREMENTS_PER_DAY
-        private const val MIN_WEEKDAY_LOW = 2
-        const val ANOMALY_WINDOW_SIZE = 20
-        const val ANOMALY_Z_SCORE_THRESHOLD = 3.0f
-        const val ANOMALY_GAP_RESET_DAYS = 30L
-        private const val SHORT_TERM_TREND_DAYS = 30L
-        private const val VOLATILITY_STABLE_THRESHOLD   = 0.01f
-        private const val VOLATILITY_MODERATE_THRESHOLD = 0.03f
-        private const val PLATEAU_TOTAL_CHANGE_THRESHOLD = 0.0025f
-        private const val MIN_RELATIVE_DENOMINATOR = 1e-6f
-        const val CORRELATION_WINDOW_DAYS = 90L
-        const val CORRELATION_MIN_MEASUREMENTS = 4
-        const val PATTERN_HISTORY_WINDOWS = 5
-    }
-
-    // -------------------------------------------------------------------------
-    // Public API
-    // -------------------------------------------------------------------------
-
     /**
-     * Computes a [MeasurementInsight] for the explicitly selected [primaryTypeId].
-     * Returns an empty insight when there is insufficient data or no type is selected.
-     *
-     * @param measurements  Full measurement history for a single user, unsorted.
-     * @param primaryTypeId ID of the user-selected [MeasurementType] to analyse.
+     * @param measurements Full history of one user, in any order.
+     * @param goalValue The user's goal for [type], if there is one.
+     * @param startMillis with [endMillis] the period to look at (inclusive, null = open). Rare
+     *   things, like records and the rhythm of the year, are always looked for in the full history.
      */
     fun compute(
         measurements: List<MeasurementWithValues>,
-        primaryTypeId: Int?,
+        type: MeasurementType,
+        goalValue: Float? = null,
+        startMillis: Long? = null,
+        endMillis: Long? = null,
     ): MeasurementInsight {
-        val empty = MeasurementInsight(
-            measurementAnalysis    = null,
-            bodyCompositionPattern = null,
-            weekdayPattern         = null,
-            seasonalPattern        = null,
-            anomalies              = emptyList(),
-            basedOnCount           = measurements.size,
-            computedAt             = LocalDate.now(),
-        )
-
-        if (measurements.size < MIN_TOTAL_MEASUREMENTS || primaryTypeId == null) return empty
-
-        // Sort ascending by timestamp once — all sub-computations rely on this order
         val sorted = measurements.sortedBy { it.measurement.timestamp }
-
-        val primaryType: MeasurementType? = sorted
-            .flatMap { it.values }
-            .firstOrNull { it.type.id == primaryTypeId && isNumeric(it.type) }
-            ?.type
-
-        if (primaryType == null) return empty
+        // Carried-over values were never measured and would look like a standstill.
+        val measured = sorted.filter { m -> m.valueOf(type.id)?.let { it.number != null && !it.value.inherited } == true }
+        val history = measured.map { TrendPoint(it.measurement.timestamp, it.valueOf(type.id)!!.number!!) }
+        val period = (startMillis ?: Long.MIN_VALUE)..(endMillis ?: Long.MAX_VALUE)
+        val deviations = history.deviationsFromTrend()
 
         return MeasurementInsight(
-            measurementAnalysis    = computeMeasurementAnalysis(sorted, primaryType),
-            bodyCompositionPattern = computeBodyCompositionPattern(sorted),
-            weekdayPattern         = computeWeekdayPattern(sorted, primaryType),
-            seasonalPattern        = computeSeasonalPattern(sorted, primaryType),
-            anomalies              = computeAnomalies(sorted, primaryType),
-            basedOnCount           = sorted.size,
-            computedAt             = LocalDate.now(),
+            type = type,
+            unusual = if (history.isEmpty()) emptyList() else unusual(measured, deviations, minimum = abs(history.last().value) * 0.01f),
+            yearRhythm = yearRhythm(history, noise = 3 * typicalDeviation(deviations.values)),
+            bodyComposition = if (type.key !in compositionKeys) null
+            else bodyComposition(sorted.filter { it.measurement.timestamp in period }),
+        ).withDevelopment(history, history.filter { it.time in period }, goalValue)
+    }
+
+    private fun MeasurementInsight.withDevelopment(
+        history: List<TrendPoint>,
+        readings: List<TrendPoint>,
+        goalValue: Float?,
+    ): MeasurementInsight {
+        val line = TrendLine.through(readings)
+        if (readings.size < MIN_READINGS || line == null) return this
+
+        val trend = readings.zip(readings.neighbours(TREND_REACH_DAYS)) { reading, around ->
+            if (around.size < 4) null else TrendLine.through(around)?.let { reading.copy(value = it.valueAt(reading.time)) }
+        }
+        val residuals = readings.zip(trend).mapNotNull { (reading, local) -> local?.let { reading.value - it.value } }
+        val spread = if (residuals.size < MIN_READINGS) null else sqrt(residuals.sumOf { (it * it).toDouble() } / residuals.size).toFloat()
+
+        // Whole numbers that hardly move (visceral fat 8 or 9) say nothing about pace or fluctuation.
+        val isCoarse = LocaleUtils.maxFractionFor(type.unit) == 0 && readings.maxOf { it.value } - readings.minOf { it.value } <= 3
+        val resolution = if (type.unit == UnitType.ST) 0.1f / 14 else 0.1f
+        val noise = max(spread ?: 0f, resolution / 2)
+        val perMonth = (line.perDay * 30).toFloat()
+        val total = line.perDay * readings.daysSpanned()
+        val isStable = abs(perMonth) < resolution / 2 || abs(total) < 2 * noise
+
+        return copy(
+            development = Development(
+                readings = readings,
+                trend = trend.filterNotNull(),
+                usualDeviation = spread?.let { it * 2 }?.takeIf { it >= resolution && !isCoarse },
+                average = readings.map { it.value }.average().toFloat(),
+                changePerMonth = perMonth.takeUnless { isStable },
+                record = goalValue?.takeIf { readings.last() == history.last() }?.let { record(history, it) },
+            ),
+            pace = if (isCoarse) null else pace(readings, noise, isStable),
         )
     }
 
-    // -------------------------------------------------------------------------
-    // Measurement analysis
-    // -------------------------------------------------------------------------
-
-    /**
-     * Computes a [MeasurementAnalysis] covering first/last delta, min/max, volatility,
-     * short- and long-term trend, rate per month, plateau detection, and best period.
-     *
-     * Returns null when fewer than 2 data points exist for [primaryType].
-     */
-    private fun computeMeasurementAnalysis(
-        sorted: List<MeasurementWithValues>,
-        primaryType: MeasurementType,
-    ): MeasurementAnalysis? {
-        val dataPoints: List<Pair<LocalDate, Float>> = sorted.mapNotNull { mwv ->
-            val value = numericValueFor(mwv, primaryType) ?: return@mapNotNull null
-            LocaleUtils.toLocalDate(mwv.measurement.timestamp) to value
-        }
-
-        if (dataPoints.size < 2) return null
-
-        val confidence = if (dataPoints.size >= 10) InsightConfidence.HIGH else InsightConfidence.LOW
-
-        val firstValue = dataPoints.first().second
-        val lastValue  = dataPoints.last().second
-        val deltaAbs   = lastValue - firstValue
-        val deltaPct   = if (firstValue != 0f) (deltaAbs / firstValue) * 100f else 0f
-
-        val minPoint = dataPoints.minBy { it.second }
-        val maxPoint = dataPoints.maxBy { it.second }
-
-        // Volatility via detrended residual standard deviation relative to the mean
-        val rawValues  = dataPoints.map { it.second }
-        val mean       = rawValues.average().toFloat()
-        val stdDev     = detrendedStdDev(dataPoints)
-        val relStdDev  = if (abs(mean) > MIN_RELATIVE_DENOMINATOR) stdDev / abs(mean) else 0f
-        val volatility = when {
-            relStdDev < VOLATILITY_STABLE_THRESHOLD   -> Volatility.STABLE
-            relStdDev < VOLATILITY_MODERATE_THRESHOLD -> Volatility.MODERATE
-            else                                      -> Volatility.HIGH
-        }
-
-        // Long-term trend: first quarter avg vs last quarter avg
-        val quarterSize     = (dataPoints.size / 4).coerceAtLeast(1)
-        val firstQuarterAvg = dataPoints.take(quarterSize).map { it.second }.average().toFloat()
-        val lastQuarterAvg  = dataPoints.takeLast(quarterSize).map { it.second }.average().toFloat()
-        val longTermTrend   = classifyTrend(lastQuarterAvg - firstQuarterAvg, mean)
-
-        // Short-term trend: recent window vs preceding window of equal length
-        val lastDate        = dataPoints.last().first
-        val recentCutoff    = lastDate.minusDays(SHORT_TERM_TREND_DAYS)
-        val recentPoints    = dataPoints.filter { it.first >= recentCutoff }
-        val precedingPoints = dataPoints.filter { it.first < recentCutoff }
-            .takeLast(recentPoints.size.coerceAtLeast(1))
-        val shortTermTrend  = if (recentPoints.isNotEmpty() && precedingPoints.isNotEmpty()) {
-            classifyTrend(
-                recentPoints.map { it.second }.average().toFloat() -
-                        precedingPoints.map { it.second }.average().toFloat(),
-                mean,
-            )
-        } else longTermTrend
-
-        val totalMonths  = ChronoUnit.DAYS.between(
-            dataPoints.first().first, dataPoints.last().first,
-        ) / 30.44f
-        val ratePerMonth = if (totalMonths > 0f) deltaAbs / totalMonths else 0f
-
-        // Plateau detection at the tail of the series using total change within the window.
-        val (plateauDays, plateauStartDate) = run {
-            if (dataPoints.size < 3) return@run null to null
-            val threshold = abs(mean) * PLATEAU_TOTAL_CHANGE_THRESHOLD
-            if (threshold < 1e-6f) return@run null to null
-            var plateauStartIndex = dataPoints.size - 1
-            var windowMin = dataPoints.last().second
-            var windowMax = dataPoints.last().second
-            for (i in dataPoints.indices.reversed().drop(1)) {
-                windowMin = minOf(windowMin, dataPoints[i].second)
-                windowMax = maxOf(windowMax, dataPoints[i].second)
-                if (windowMax - windowMin > threshold) break
-                plateauStartIndex = i
-            }
-            if (plateauStartIndex == dataPoints.size - 1) return@run null to null
-            val days = ChronoUnit.DAYS.between(
-                dataPoints[plateauStartIndex].first, dataPoints.last().first,
-            ).toInt().takeIf { it > 0 }
-            days to dataPoints[plateauStartIndex].first
-        }
-
-        // Best calendar month: largest absolute delta among months with ≥ 2 measurements
-        data class MonthKey(val year: Int, val month: Month)
-        val byMonth = dataPoints.groupBy { MonthKey(it.first.year, it.first.month) }
-        var bestPeriodStart: LocalDate? = null
-        var bestPeriodDelta: Float?     = null
-        if (byMonth.size >= 2) {
-            byMonth.entries.filter { (_, pts) -> pts.size >= 2 }.forEach { (key, pts) ->
-                val monthDelta = pts.last().second - pts.first().second
-                if (bestPeriodDelta == null || abs(monthDelta) > abs(bestPeriodDelta)) {
-                    bestPeriodDelta = monthDelta
-                    bestPeriodStart = LocalDate.of(key.year, key.month, 1)
-                }
-            }
-        }
-
-        // Preserve original timestamps for sparkline rendering
-        val valueHistory = sorted.mapNotNull { mwv ->
-            val value = numericValueFor(mwv, primaryType) ?: return@mapNotNull null
-            mwv.measurement.timestamp to value
-        }
-
-        return MeasurementAnalysis(
-            type             = primaryType,
-            firstValue       = firstValue,
-            lastValue        = lastValue,
-            deltaAbsolute    = deltaAbs,
-            deltaPercent     = deltaPct,
-            minValue         = minPoint.second,
-            minValueDate     = minPoint.first,
-            maxValue         = maxPoint.second,
-            maxValueDate     = maxPoint.first,
-            volatility       = volatility,
-            shortTermTrend   = shortTermTrend,
-            longTermTrend    = longTermTrend,
-            ratePerMonth     = ratePerMonth,
-            plateauDays      = plateauDays,
-            plateauStartDate = plateauStartDate,
-            bestPeriodStart  = bestPeriodStart,
-            bestPeriodDelta  = bestPeriodDelta,
-            firstMeasuredOn  = dataPoints.first().first,
-            lastMeasuredOn   = dataPoints.last().first,
-            confidence       = confidence,
-            valueHistory     = valueHistory,
-        )
+    /** Only the direction of the user's own goal makes a reading a record. */
+    private fun record(history: List<TrendPoint>, goalValue: Float): Record? {
+        if (history.daysSpanned() < 90) return null
+        val latest = history.last()
+        val isLow = goalValue < history.first().value
+        val lastAsGood = history.dropLast(1).lastOrNull { if (isLow) it.value <= latest.value else it.value >= latest.value }
+            ?: return Record(isLow, since = null)
+        if (latest.time - lastAsGood.time <= 60 * TrendLine.DAY_MILLIS) return null
+        return Record(isLow, LocaleUtils.toLocalDate(lastAsGood.time))
     }
 
-    // -------------------------------------------------------------------------
-    // Body composition pattern
-    // -------------------------------------------------------------------------
-
-    /**
-     * Analyses weight, fat, muscle, and water together over the current
-     * [CORRELATION_WINDOW_DAYS]-day window and attaches up to [PATTERN_HISTORY_WINDOWS]
-     * preceding non-overlapping windows as history.
-     *
-     * Returns null when the current window contains no quad-complete measurements.
-     */
-    private fun computeBodyCompositionPattern(
-        sorted: List<MeasurementWithValues>,
-    ): BodyCompositionPattern? {
-        // Only predefined types take part in the pattern; ble.*/user.* rows have no Key
-        // and are skipped — before the identity refactor they fell out via the CUSTOM
-        // branch, now they fall out here.
-        val typesByKey: Map<MeasurementType.Key<*>, MeasurementType> = sorted
-            .flatMap { it.values }
-            .filter { isNumeric(it.type) }
-            .mapNotNull { v -> v.type.key?.let { it to v.type } }
-            .toMap()
-
-        val weightType = typesByKey[MeasurementType.WEIGHT]    ?: return null
-        val fatType    = typesByKey[MeasurementType.BODY_FAT]  ?: return null
-        val muscleType = typesByKey[MeasurementType.MUSCLE]    ?: return null
-        val waterType  = typesByKey[MeasurementType.WATER]     ?: return null
-
-        data class QuadPoint(
-            val date: LocalDate,
-            val weight: Float,
-            val fat: Float,
-            val muscle: Float,
-            val water: Float,
-        )
-
-        val datedSorted = sorted.map { it to LocaleUtils.toLocalDate(it.measurement.timestamp) }
-
-        fun quadPointsInWindow(start: LocalDate, end: LocalDate) =
-            datedSorted
-                .filter { (_, date) -> date in start..<end }
-                .mapNotNull { (mwv, date) ->
-                    QuadPoint(
-                        date   = date,
-                        weight = numericValueFor(mwv, weightType) ?: return@mapNotNull null,
-                        fat    = numericValueFor(mwv, fatType)    ?: return@mapNotNull null,
-                        muscle = numericValueFor(mwv, muscleType) ?: return@mapNotNull null,
-                        water  = numericValueFor(mwv, waterType)  ?: return@mapNotNull null,
-                    )
-                }
-
-        fun List<Float>.trend(): TrendDirection {
-            val mean        = average().toFloat()
-            val quarterSize = (size / 4).coerceAtLeast(1)
-            return classifyTrend(
-                takeLast(quarterSize).average().toFloat() - take(quarterSize).average().toFloat(),
-                mean,
-            )
-        }
-
-        fun buildPattern(
-            points: List<QuadPoint>,
-            windowStart: LocalDate,
-            windowEnd: LocalDate,
-            history: List<BodyCompositionPattern> = emptyList(),
-        ): BodyCompositionPattern {
-            val wTrend   = points.map { it.weight }.trend()
-            val fTrend   = points.map { it.fat }.trend()
-            val mTrend   = points.map { it.muscle }.trend()
-            val wtrTrend = points.map { it.water }.trend()
-            return BodyCompositionPattern(
-                weightTrend     = wTrend,
-                fatTrend        = fTrend,
-                muscleTrend     = mTrend,
-                waterTrend      = wtrTrend,
-                fatDelta        = points.last().fat    - points.first().fat,
-                muscleDelta     = points.last().muscle - points.first().muscle,
-                pattern         = classifyCompositionPattern(wTrend, fTrend, mTrend),
-                basedOnCount    = points.size,
-                windowStartDate = windowStart,
-                windowEndDate   = windowEnd,
-                confidence      = if (points.size >= CORRELATION_MIN_MEASUREMENTS * 2)
-                    InsightConfidence.HIGH else InsightConfidence.LOW,
-                history         = history,
-            )
-        }
-
-        val today        = LocalDate.now()
-        val currentStart = today.minusDays(CORRELATION_WINDOW_DAYS)
-
-        val historyPatterns: List<BodyCompositionPattern> = (1..PATTERN_HISTORY_WINDOWS)
-            .mapNotNull { windowIndex ->
-                val windowEnd   = today.minusDays(CORRELATION_WINDOW_DAYS * windowIndex)
-                val windowStart = windowEnd.minusDays(CORRELATION_WINDOW_DAYS)
-                val points      = quadPointsInWindow(windowStart, windowEnd)
-                if (points.size < CORRELATION_MIN_MEASUREMENTS) return@mapNotNull null
-                buildPattern(points, windowStart, windowEnd)
+    private fun pace(readings: List<TrendPoint>, noise: Float, isStable: Boolean): Pace? {
+        val byMonth = readings.groupBy { YearMonth.from(LocaleUtils.toLocalDate(it.time)) }
+        val running = byMonth.keys.max()
+        val months = (0L..12L)
+            .map { running.minusMonths(it) }
+            .map { month ->
+                val inMonth = byMonth[month].orEmpty()
+                if (inMonth.size < 4 || inMonth.daysSpanned() < 14) null
+                else TrendLine.through(inMonth)?.let { Pace.Month(month, (it.perDay * 30).toFloat()) }
             }
+            // The running month may still be too short to tell; any other gap ends the series.
+            .let { if (it.first() == null) it.drop(1) else it }
+            .takeWhile { it != null }
+            .filterNotNull()
             .reversed()
+        if (months.size < 2) return null
 
-        val currentPoints = quadPointsInWindow(currentStart, today)
+        val unchangedWeeks = unchangedWeeks(readings, noise)
+        if (isStable && unchangedWeeks > 0) return null
+        val verdict = if (unchangedWeeks > 0) Pace.Verdict.Unchanged(unchangedWeeks) else compare(months, noise) ?: return null
+        return Pace(months, verdict)
+    }
 
-        if (currentPoints.isEmpty()) return null
+    private fun compare(months: List<Pace.Month>, noise: Float): Pace.Verdict? {
+        fun differ(a: Float, b: Float) = abs(a - b) >= 2 * noise
+        fun isClear(change: Float) = abs(change) > 2 * noise
+        val (last, previous) = months.reversed()
+        val beforeThat = months.getOrNull(months.lastIndex - 2)
+        val speed = abs(last.change)
+        val previousSpeed = abs(previous.change)
 
-        if (currentPoints.size < CORRELATION_MIN_MEASUREMENTS) {
-            return BodyCompositionPattern(
-                weightTrend     = TrendDirection.STABLE,
-                fatTrend        = TrendDirection.STABLE,
-                muscleTrend     = TrendDirection.STABLE,
-                waterTrend      = TrendDirection.STABLE,
-                pattern         = CompositionPatternType.UNDEFINED,
-                basedOnCount    = currentPoints.size,
-                windowStartDate = currentPoints.first().date,
-                windowEndDate   = currentPoints.last().date,
-                confidence      = InsightConfidence.INSUFFICIENT,
-                history         = emptyList(),
+        if (!isClear(last.change) && !isClear(previous.change)) return null
+        if (last.change * previous.change < 0 && isClear(last.change) && isClear(previous.change)) {
+            return if (last.change < 0) Pace.Verdict.DownAgain else Pace.Verdict.UpAgain
+        }
+        if (differ(speed, previousSpeed)) {
+            return if (speed < previousSpeed) Pace.Verdict.SlowerThan(previous.month) else Pace.Verdict.FasterThan(previous.month)
+        }
+        if (beforeThat == null || !differ(beforeThat.change, last.change)) return Pace.Verdict.Steady
+
+        // Two small steps in the same direction can still add up to a clear one.
+        val firstSpeed = abs(beforeThat.change)
+        val sameDirection = beforeThat.change * previous.change > 0 && previous.change * last.change > 0
+        return when {
+            sameDirection && firstSpeed > previousSpeed && previousSpeed > speed -> Pace.Verdict.SlowerThan(beforeThat.month)
+            sameDirection && firstSpeed < previousSpeed && previousSpeed < speed -> Pace.Verdict.FasterThan(beforeThat.month)
+            else -> Pace.Verdict.AsFastAs(previous.month)
+        }
+    }
+
+    /** For how many weeks up to the latest reading the value has not left its usual ups and downs; 0 below four. */
+    private fun unchangedWeeks(readings: List<TrendPoint>, noise: Float): Int {
+        var unchanged = 0
+        for (weeks in 4..(readings.daysSpanned() / 7).toInt()) {
+            val days = weeks * 7
+            val recent = readings.filter { it.time >= readings.last().time - days * TrendLine.DAY_MILLIS }
+            if (recent.size < 4) continue
+            val change = TrendLine.through(recent)?.let { it.perDay * days } ?: continue
+            if (abs(change) > noise) break
+            unchanged = weeks
+        }
+        return unchanged
+    }
+
+    /** First against last fifth of the period. Scales are imprecise here, so only clear changes count. */
+    private fun bodyComposition(measurements: List<MeasurementWithValues>): BodyCompositionChange? {
+        class Reading(val timestamp: Long, val fatKg: Float, val muscleKg: Float)
+
+        val readings = measurements.mapNotNull { m ->
+            Reading(
+                timestamp = m.measurement.timestamp,
+                fatKg = m.massKg(MeasurementType.BODY_FAT) ?: return@mapNotNull null,
+                muscleKg = m.massKg(MeasurementType.MUSCLE) ?: return@mapNotNull null,
             )
         }
+        if (readings.size < 8 || readings.last().timestamp - readings.first().timestamp < 28 * TrendLine.DAY_MILLIS) return null
 
-        return buildPattern(currentPoints, currentStart, today, historyPatterns)
-    }
+        val fifth = max(3, (readings.size / 5f).roundToInt())
+        fun change(mass: (Reading) -> Float) =
+            (readings.takeLast(fifth).map(mass).average() - readings.take(fifth).map(mass).average()).toFloat()
+        val fat = change { it.fatKg }
+        val muscle = change { it.muscleKg }
 
-    private fun classifyCompositionPattern(
-        wTrend: TrendDirection,
-        fTrend: TrendDirection,
-        mTrend: TrendDirection,
-    ): CompositionPatternType = when {
-        fTrend == TrendDirection.DOWN && mTrend == TrendDirection.UP   -> CompositionPatternType.RECOMPOSITION
-        fTrend == TrendDirection.DOWN && mTrend != TrendDirection.DOWN -> CompositionPatternType.FAT_LOSS
-        fTrend == TrendDirection.DOWN && mTrend == TrendDirection.DOWN -> CompositionPatternType.WEIGHT_LOSS_MIXED
-        mTrend == TrendDirection.UP   && fTrend == TrendDirection.UP   -> CompositionPatternType.MUSCLE_AND_FAT_GAIN
-        mTrend == TrendDirection.UP                                    -> CompositionPatternType.MUSCLE_GAIN
-        fTrend == TrendDirection.UP                                    -> CompositionPatternType.FAT_GAIN
-        wTrend == TrendDirection.DOWN && mTrend == TrendDirection.DOWN -> CompositionPatternType.WEIGHT_LOSS_MIXED
-        mTrend == TrendDirection.DOWN                                  -> CompositionPatternType.WEIGHT_LOSS_MIXED
-        else                                                           -> CompositionPatternType.STABLE
-    }
-
-    // -------------------------------------------------------------------------
-    // Weekday pattern
-    // -------------------------------------------------------------------------
-
-    /**
-     * Computes the average deviation from the overall mean per [DayOfWeek].
-     * Returns null when any weekday has fewer than [MIN_WEEKDAY_LOW] measurements.
-     */
-    private fun computeWeekdayPattern(
-        sorted: List<MeasurementWithValues>,
-        primaryType: MeasurementType,
-    ): WeekdayPattern? {
-        val valuesByDay = mutableMapOf<DayOfWeek, MutableList<Float>>()
-        sorted.forEach { mwv ->
-            val date  = LocaleUtils.toLocalDate(mwv.measurement.timestamp)
-            val value = numericValueFor(mwv, primaryType) ?: return@forEach
-            valuesByDay.getOrPut(date.dayOfWeek) { mutableListOf() }.add(value)
+        val finding = when {
+            fat < -CLEAR_MASS_CHANGE_KG -> when {
+                muscle > CLEAR_MASS_CHANGE_KG -> Finding.FAT_LOST_MUSCLE_GAINED
+                abs(fat) > 2 * abs(muscle) -> Finding.MOSTLY_FAT_LOST
+                else -> Finding.FAT_AND_MUSCLE_LOST
+            }
+            fat > CLEAR_MASS_CHANGE_KG ->
+                if (muscle > CLEAR_MASS_CHANGE_KG) Finding.FAT_AND_MUSCLE_GAINED else Finding.MOSTLY_FAT_GAINED
+            muscle > CLEAR_MASS_CHANGE_KG -> Finding.MUSCLE_GAINED
+            muscle < -CLEAR_MASS_CHANGE_KG -> Finding.MOSTLY_MUSCLE_LOST
+            else -> return null
         }
-
-        val countByDay = DayOfWeek.entries.associateWith { valuesByDay[it]?.size ?: 0 }
-        if (countByDay.values.any { it < MIN_WEEKDAY_LOW }) return null
-
-        val overallMean    = valuesByDay.values.flatten().average().toFloat()
-        val deviationByDay = valuesByDay.mapValues { (_, vs) -> vs.average().toFloat() - overallMean }
-        val confidence     = if (countByDay.values.all { it >= MIN_WEEKDAY_HIGH })
-            InsightConfidence.HIGH else InsightConfidence.LOW
-
-        return WeekdayPattern(
-            type                  = primaryType,
-            overallMean           = overallMean,
-            deviationByDay        = deviationByDay,
-            measurementCountByDay = countByDay,
-            heaviestDay           = deviationByDay.maxByOrNull { it.value }?.key,
-            lightestDay           = deviationByDay.minByOrNull { it.value }?.key,
-            confidence            = confidence,
+        val types = measurements.last { it.massKg(MeasurementType.BODY_FAT) != null && it.massKg(MeasurementType.MUSCLE) != null }.values.map { it.type }
+        return BodyCompositionChange(
+            fatType = types.first { it.key == MeasurementType.BODY_FAT },
+            muscleType = types.first { it.key == MeasurementType.MUSCLE },
+            fatKg = fat,
+            muscleKg = muscle,
+            massUnit = types.find { it.key == MeasurementType.WEIGHT }?.unit ?: UnitType.KG,
+            finding = finding,
         )
     }
 
-    // -------------------------------------------------------------------------
-    // Seasonal pattern
-    // -------------------------------------------------------------------------
-
-    /**
-     * Groups measurements by year and [Month] and computes the average per cell.
-     * Returns null when no data is available.
-     */
-    private fun computeSeasonalPattern(
-        sorted: List<MeasurementWithValues>,
-        primaryType: MeasurementType,
-    ): SeasonalPattern? {
-        val byYearMonth = mutableMapOf<Int, MutableMap<Month, MutableList<Float>>>()
-        sorted.forEach { mwv ->
-            val date  = LocaleUtils.toLocalDate(mwv.measurement.timestamp)
-            val value = numericValueFor(mwv, primaryType) ?: return@forEach
-            byYearMonth
-                .getOrPut(date.year) { mutableMapOf() }
-                .getOrPut(date.month) { mutableListOf() }
-                .add(value)
+    /** Mass of a body component, which may be stored as a share of the weight. */
+    private fun MeasurementWithValues.massKg(key: MeasurementType.Key<*>): Float? {
+        fun measured(key: MeasurementType.Key<*>) = values.find { it.type.key == key && !it.value.inherited }
+        val component = measured(key) ?: return null
+        val number = component.number ?: return null
+        if (component.type.unit != UnitType.PERCENT) {
+            return ConverterUtils.convertFloatValueUnit(number, component.type.unit, UnitType.KG)
         }
+        val weight = measured(MeasurementType.WEIGHT) ?: return null
+        return weight.number?.let { ConverterUtils.convertFloatValueUnit(it, weight.type.unit, UnitType.KG) * number / 100 }
+    }
 
-        if (byYearMonth.isEmpty()) return null
-
-        val averageByYearMonth = byYearMonth.mapValues { (_, monthMap) ->
-            monthMap.mapValues { (_, vs) -> vs.average().toFloat() }
-        }
-        val yearsWithData = averageByYearMonth.size
-        val confidence    = when {
-            yearsWithData >= SeasonalPattern.MIN_YEARS_FOR_PATTERN -> InsightConfidence.HIGH
-            yearsWithData == 1                                     -> InsightConfidence.LOW
-            else                                                   -> InsightConfidence.INSUFFICIENT
-        }
-
-        val crossYearAvg = Month.entries.associateWith { month ->
-            val all = averageByYearMonth.values.mapNotNull { it[month] }
-            if (all.isEmpty()) Float.NaN else all.average().toFloat()
-        }.filterValues { !it.isNaN() }
-
-        return SeasonalPattern(
-            type                       = primaryType,
-            averageValueByMonthAndYear = averageByYearMonth,
-            highestMonth               = crossYearAvg.maxByOrNull { it.value }?.key,
-            lowestMonth                = crossYearAvg.minByOrNull { it.value }?.key,
-            yearsWithData              = yearsWithData,
-            confidence                 = confidence,
+    private fun yearRhythm(history: List<TrendPoint>, noise: Float): YearRhythm? {
+        if (history.size <= 40 || history.daysSpanned() < 730) return null
+        val distances = history.zip(history.neighbours(LONG_TREND_REACH_DAYS)) { reading, around ->
+            LocaleUtils.toLocalDate(reading.time).month to reading.value - (TrendLine.through(around)?.valueAt(reading.time) ?: reading.value)
+        }.groupBy({ it.first }, { it.second })
+        val rhythm = YearRhythm(
+            Month.entries.associateWith { month -> distances[month]?.takeIf { it.size > 2 }?.average()?.toFloat() ?: 0f }
         )
+        val swing = rhythm.deviations.getValue(rhythm.highest) - rhythm.deviations.getValue(rhythm.lowest)
+        return rhythm.takeIf { swing > max(noise, abs(history.last().value) * 0.008f) }
     }
 
-    // -------------------------------------------------------------------------
-    // Anomaly detection
-    // -------------------------------------------------------------------------
-
-    /**
-     * Detects anomalies via rolling z-score over [ANOMALY_WINDOW_SIZE] preceding values.
-     * A gap larger than [ANOMALY_GAP_RESET_DAYS] resets the baseline.
-     * Results are sorted by date descending.
-     */
-    private fun computeAnomalies(
-        sorted: List<MeasurementWithValues>,
-        primaryType: MeasurementType,
-    ): List<MeasurementAnomaly> {
-        val anomalies = mutableListOf<MeasurementAnomaly>()
-        val window    = ArrayDeque<Float>(ANOMALY_WINDOW_SIZE + 1)
-        var prevDate: LocalDate? = null
-
-        sorted.forEach { mwv ->
-            val date  = LocaleUtils.toLocalDate(mwv.measurement.timestamp)
-            val value = numericValueFor(mwv, primaryType) ?: return@forEach
-
-            if (prevDate != null &&
-                ChronoUnit.DAYS.between(prevDate, date) > ANOMALY_GAP_RESET_DAYS
-            ) window.clear()
-            prevDate = date
-
-            if (window.size >= ANOMALY_WINDOW_SIZE) {
-                val mean   = window.average().toFloat()
-                val sd     = stdDev(window, mean)
-                if (sd > 0f) {
-                    val zScore = abs((value - mean) / sd)
-                    if (zScore >= ANOMALY_Z_SCORE_THRESHOLD) {
-                        val comment = mwv.values
-                            .firstOrNull { it.type.inputType == InputFieldType.TEXT }
-                            ?.value?.textValue
-                        anomalies.add(
-                            MeasurementAnomaly(
-                                measurementId = mwv.measurement.id,
-                                date          = date,
-                                type          = primaryType,
-                                value         = value,
-                                expectedValue = mean,
-                                deviation     = value - mean,
-                                zScore        = zScore,
-                                comment       = comment,
-                            )
-                        )
-                    }
-                }
-            }
-            if (window.size == ANOMALY_WINDOW_SIZE) window.removeFirst()
-            window.addLast(value)
-        }
-
-        return anomalies.sortedByDescending { it.date }
+    private fun unusual(
+        measured: List<MeasurementWithValues>,
+        deviations: Map<Long, Float>,
+        minimum: Float,
+    ): List<UnusualMeasurement> {
+        val latest = measured.last().measurement.timestamp
+        val recent = deviations.filterKeys { it > latest - 365 * TrendLine.DAY_MILLIS }
+        val typical = typicalDeviation(recent.values)
+        if (typical == 0f) return emptyList()
+        val limit = max(3 * typical, minimum)
+        return measured.asReversed().mapNotNull { m ->
+            val deviation = recent[m.measurement.timestamp]?.takeIf { abs(it) > limit } ?: return@mapNotNull null
+            UnusualMeasurement(
+                measurementId = m.measurement.id,
+                timestamp = m.measurement.timestamp,
+                deviation = deviation,
+                comment = m.values.find { it.type.key == MeasurementType.COMMENT }?.value?.textValue?.takeIf { it.isNotBlank() },
+            )
+        }.take(3)
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
+    /** Distance of each reading from the trend of the others around it, by timestamp. */
+    private fun List<TrendPoint>.deviationsFromTrend(): Map<Long, Float> =
+        zip(neighbours(UNUSUAL_REACH_DAYS)) { reading, around ->
+            val others = around - reading
+            if (others.size <= 5) null
+            else TrendLine.through(others)?.let { reading.time to reading.value - it.valueAt(reading.time) }
+        }.filterNotNull().toMap()
 
-    /** Classifies a signed delta relative to the series mean as [TrendDirection]. */
-    private fun classifyTrend(delta: Float, mean: Float): TrendDirection {
-        val threshold = mean * 0.005f
-        return when {
-            delta >  threshold -> TrendDirection.UP
-            delta < -threshold -> TrendDirection.DOWN
-            else               -> TrendDirection.STABLE
+    /** Median based, so that an outlier cannot hide itself; 0 without enough readings. */
+    private fun typicalDeviation(deviations: Collection<Float>): Float =
+        if (deviations.size < 10) 0f else deviations.map { abs(it) }.sorted()[deviations.size / 2] * 1.4826f
+
+    /** For each reading all within [reachDays] around it, itself included. */
+    private fun List<TrendPoint>.neighbours(reachDays: Int): List<List<TrendPoint>> {
+        val reach = reachDays * TrendLine.DAY_MILLIS
+        var from = 0
+        var to = 0
+        return map { reading ->
+            while (this[from].time < reading.time - reach) from++
+            while (to < size && this[to].time <= reading.time + reach) to++
+            subList(from, to)
         }
     }
 
-    private fun isNumeric(type: MeasurementType): Boolean =
-        type.inputType == InputFieldType.FLOAT || type.inputType == InputFieldType.INT
+    private fun List<TrendPoint>.daysSpanned(): Double =
+        if (isEmpty()) 0.0 else (last().time - first().time).toDouble() / TrendLine.DAY_MILLIS
 
-    private fun numericValueFor(mwv: MeasurementWithValues, type: MeasurementType): Float? =
-        mwv.values.firstOrNull { it.type.id == type.id }?.let { vt ->
-            when (type.inputType) {
-                InputFieldType.FLOAT -> vt.value.floatValue
-                InputFieldType.INT   -> vt.value.intValue?.toFloat()
-                else                 -> null
-            }
-        }
+    companion object {
+        const val MIN_READINGS = 5
+        private const val TREND_REACH_DAYS = 21
+        private const val UNUSUAL_REACH_DAYS = 30
+        private const val LONG_TREND_REACH_DAYS = 270
+        private const val CLEAR_MASS_CHANGE_KG = 0.5f
 
-    private fun stdDev(values: Collection<Float>, mean: Float): Float {
-        if (values.size < 2) return 0f
-        val variance = values.sumOf { ((it - mean) * (it - mean)).toDouble() } / values.size
-        return sqrt(variance).toFloat()
-    }
-
-    private fun detrendedStdDev(dataPoints: List<Pair<LocalDate, Float>>): Float {
-        if (dataPoints.size < 2) return 0f
-
-        val firstDate = dataPoints.first().first
-        val xs = dataPoints.map {
-            ChronoUnit.DAYS.between(firstDate, it.first).toFloat()
-        }
-        val xMean = xs.average().toFloat()
-        val yMean = dataPoints.map { it.second }.average().toFloat()
-        val denominator = xs.sumOf { ((it - xMean) * (it - xMean)).toDouble() }.toFloat()
-
-        if (denominator < MIN_RELATIVE_DENOMINATOR) {
-            return stdDev(dataPoints.map { it.second }, yMean)
-        }
-
-        val numerator = dataPoints.indices.sumOf { i ->
-            ((xs[i] - xMean) * (dataPoints[i].second - yMean)).toDouble()
-        }.toFloat()
-        val slope = numerator / denominator
-        val intercept = yMean - slope * xMean
-        val residuals = dataPoints.indices.map { i ->
-            dataPoints[i].second - (intercept + slope * xs[i])
-        }
-        val residualMean = residuals.average().toFloat()
-        return stdDev(residuals, residualMean)
+        /** Types for which the split into fat and muscle explains the change. */
+        private val compositionKeys = setOf(
+            MeasurementType.WEIGHT, MeasurementType.BODY_FAT, MeasurementType.MUSCLE, MeasurementType.LBM,
+        )
     }
 }

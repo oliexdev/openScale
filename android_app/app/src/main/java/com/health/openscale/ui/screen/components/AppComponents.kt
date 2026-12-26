@@ -226,13 +226,14 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, style: SectionTitl
         style = when (style) {
             SectionTitleStyle.SMALL -> MaterialTheme.typography.titleMedium
             SectionTitleStyle.LARGE -> MaterialTheme.typography.titleLarge
+            SectionTitleStyle.HEADLINE -> MaterialTheme.typography.headlineMedium
         },
         fontWeight = FontWeight.Medium,
         modifier = modifier.semantics { heading() },
     )
 }
 
-enum class SectionTitleStyle { SMALL, LARGE }
+enum class SectionTitleStyle { SMALL, LARGE, HEADLINE }
 
 /** Rows that belong together; the group rounds the outer corners, whatever rows it holds. */
 @Composable

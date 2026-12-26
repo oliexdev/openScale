@@ -261,8 +261,7 @@ class MeasurementDemoUseCase @Inject constructor(
 
     /**
      * Generates weight that follows a sinusoidal seasonal curve — higher in winter,
-     * lower in summer — to reliably produce a SeasonalPattern with highestMonth/lowestMonth.
-     * Requires at least LAST_2_YEARS to reach InsightConfidence.HIGH.
+     * lower in summer — for the yearly rhythm in the insights. Needs at least two years.
      */
     private suspend fun generateSeasonal(userId: Int, count: Int, daysBack: Int) {
         val types  = enabledNonDerivedTypes()
@@ -284,8 +283,7 @@ class MeasurementDemoUseCase @Inject constructor(
 
     /**
      * Generates one measurement per day with day-of-week weight offsets to produce
-     * a clear WeekdayPattern. Monday tends high (post-weekend), Friday tends low.
-     * Requires at least LAST_6_MONTHS to reach InsightConfidence.HIGH (≥5 per weekday).
+     * a clear weekly rhythm. Monday tends high (post-weekend), Friday tends low.
      */
     private suspend fun generateWeekdayHabits(userId: Int, daysBack: Int) {
         val types = enabledNonDerivedTypes()

@@ -122,11 +122,11 @@ import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import com.health.openscale.ui.shared.SharedViewModel.UiState
+import java.time.LocalDate
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import kotlin.time.Duration.Companion.seconds
 
 private val DateColumnWidth = 122.dp
 private val ValueColumnWidth = 88.dp
@@ -438,7 +438,7 @@ private fun MeasurementTable(
                         modifier = Modifier
                             .width(widths.getValue(type))
                             .heightIn(min = 48.dp)
-                            .combinedClickable(enabled = type.isNumeric(), onClick = { onOpenColumn(type) })
+                            .combinedClickable(enabled = type.isNumeric, onClick = { onOpenColumn(type) })
                             .semantics { contentDescription = name }
                             .padding(end = 12.dp),
                         contentAlignment = Alignment.CenterEnd,
@@ -471,8 +471,6 @@ private fun MeasurementTable(
 
 private fun MeasurementType.columnWidth(): Dp =
     if (inputType == InputFieldType.TEXT || inputType == InputFieldType.SOURCE) TextColumnWidth else ValueColumnWidth
-
-internal fun MeasurementType.isNumeric() = inputType == InputFieldType.FLOAT || inputType == InputFieldType.INT
 
 /**
  * A lazy list keeps its first row in place when a new one comes in above it, so a new measurement
@@ -561,10 +559,12 @@ private fun DateCell(row: AggregatedMeasurement, level: AggregationLevel, showCh
             Text(
                 text = when (level) {
                     AggregationLevel.NONE, AggregationLevel.DAY -> date.format(LocaleUtils.dateFormatter("EdMMM"))
-                    else -> level.periodLabel(time, stringResource(R.string.calendar_week_abbrev), short = true)
+                    else -> level.periodLabel(time, stringResource(R.string.calendar_week_abbrev))
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
+                // Keeps the number of a week whose name is long.
+                overflow = TextOverflow.MiddleEllipsis,
             )
             Text(
                 text = listOfNotNull(

@@ -17,10 +17,6 @@
  */
 package com.health.openscale.ui.shared
 
-import java.time.ZoneId
-import java.time.LocalDate
-import com.health.openscale.core.model.MeasurementValueWithType
-import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -31,13 +27,13 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.health.openscale.R
-import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.AggregationLevel
+import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
-import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.TimeRangeFilter
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
@@ -45,19 +41,30 @@ import com.health.openscale.core.facade.BluetoothFacade
 import com.health.openscale.core.facade.DataManagementFacade
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.facade.SettingsPreferenceKeys
 import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.MeasurementInsight
+import com.health.openscale.core.model.MeasurementValueWithType
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.model.UserEvaluationContext
-import com.health.openscale.core.usecase.MeasurementDemoUseCase
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.MeasurementCrudUseCases
+import com.health.openscale.core.usecase.MeasurementDemoUseCase
+import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import com.health.openscale.core.usecase.SyncUseCases
 import com.health.openscale.core.utils.LogManager
-import com.health.openscale.core.facade.SettingsPreferenceKeys
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.text.DateFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -80,13 +87,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import javax.inject.Inject
 
 /**
  * Shared ViewModel coordinating user selection, measurement flows, and UI chrome.
@@ -131,6 +131,7 @@ class SharedViewModel @Inject constructor(
         private const val CUSTOM_START_SUFFIX = "_custom_start_date_millis"
         private const val CUSTOM_END_SUFFIX = "_custom_end_date_millis"
         private const val AGGREGATION_LEVEL_SUFFIX = "_aggregation_level"
+        private const val INSIGHTS_TYPE_KEY = SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT + "_selected_types"
     }
 
     // -------------------------------------------------------------------------
@@ -410,52 +411,6 @@ class SharedViewModel @Inject constructor(
     private fun measurementsOf(userId: Int, filter: PageFilter): Flow<List<AggregatedMeasurement>> =
         measurementFacade.pipeline(userId, measurementTypes, filter.startMillis, filter.endMillis, filter.level)
 
-// -------------------------------------------------------------------------
-// Insights — primary type selection + flow
-// -------------------------------------------------------------------------
-
-    /**
-     * Emits a fully computed [MeasurementInsight] for the currently selected user.
-     * Reacts automatically to user switches, measurement data changes, and primary
-     * type selection changes from insightsPrimaryTypeIdFlow.
-     *
-     * The computation is dispatched to [kotlinx.coroutines.Dispatchers.Default] inside
-     * [MeasurementFacade.insightsForUser] to keep the main thread free.
-     * [kotlinx.coroutines.flow.distinctUntilChanged] inside the facade prevents redundant
-     * recomputation when Room emits an unrelated table update that does not affect
-     * the measurement list.
-     *
-     * Emits [UiState.Loading] while the selected user is being resolved or while the
-     * first computation is in progress. Emits [UiState.Error] if the computation fails.
-     *
-     * The flow is eagerly shared for the ViewModel's lifetime — identical reasoning
-     * as [screenFlow]: a [kotlinx.coroutines.flow.SharingStarted.WhileSubscribed] gap
-     * would cause a [UiState.Loading] flash on navigation back to the Insights screen.
-     */
-    private val insightsFlowCache = mutableMapOf<Int?, StateFlow<UiState<MeasurementInsight>>>()
-
-    fun insightsFlow(primaryTypeId: Int?): StateFlow<UiState<MeasurementInsight>> =
-        // The cache key stays the type alone: the flow reads the time range from settings and
-        // re-emits on its own when the filter menu changes it.
-        insightsFlowCache.getOrPut(primaryTypeId) {
-            combine(
-                selectedUserId,
-                pageFilter(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT),
-            ) { uid, filter -> uid to filter }
-                .flatMapLatest { (uid, filter) ->
-                    if (uid == null) return@flatMapLatest flowOf(UiState.Loading)
-                    measurementFacade.insightsForUser(uid, primaryTypeId, filter.startMillis, filter.endMillis)
-                        .map<MeasurementInsight, UiState<MeasurementInsight>> { UiState.Success(it) }
-                        .onStart { emit(UiState.Loading) }
-                        .catch { emit(UiState.Error(it.message)) }
-                }
-                .stateIn(
-                    scope        = viewModelScope,
-                    started      = SharingStarted.Eagerly,
-                    initialValue = UiState.Loading,
-                )
-        }
-
     fun generateDemoData(
         scenario: MeasurementDemoUseCase.DemoScenario,
         range: MeasurementDemoUseCase.TimeRange,
@@ -505,6 +460,36 @@ class SharedViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // -------------------------------------------------------------------------
+    // Insights
+    // -------------------------------------------------------------------------
+
+    /** What the insights are about: the type picked last or, without one, the first type. */
+    val insightsType: StateFlow<MeasurementType?> =
+        combine(measurementTypes, observeSetting(INSIGHTS_TYPE_KEY, emptySet<String>())) { types, picked ->
+            val candidates = types.filter { it.isEnabled && it.isNumeric && !it.isInternal }
+            candidates.find { it.id.toString() in picked } ?: candidates.firstOrNull()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setInsightsType(type: MeasurementType) {
+        viewModelScope.launch { saveSetting(INSIGHTS_TYPE_KEY, setOf(type.id.toString())) }
+    }
+
+    val insights: StateFlow<UiState<MeasurementInsight>> =
+        combine(selectedUserId, insightsType, pageFilter(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT), ::Triple)
+            .flatMapLatest { (userId, type, filter) ->
+                if (userId == null || type == null) return@flatMapLatest flowOf(UiState.Loading)
+                getAllGoalsForUser(userId)
+                    .map { goals -> goals.find { it.measurementTypeId == type.id }?.goalValue }
+                    .distinctUntilChanged()
+                    .flatMapLatest { goal ->
+                        measurementFacade.insightsForUser(userId, type, goal, filter.startMillis, filter.endMillis)
+                    }
+                    .map<MeasurementInsight, UiState<MeasurementInsight>> { UiState.Success(it) }
+                    .catch { emit(UiState.Error(it.message)) }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    // -------------------------------------------------------------------------
     // Current measurement (detail screen)
     // -------------------------------------------------------------------------
 
@@ -535,11 +520,11 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The selected user's measurements in the time range of a page, oldest first. */
-    suspend fun reportMeasurements(pageContext: String, level: AggregationLevel): List<AggregatedMeasurement> {
-        val userId = selectedUserId.value ?: return emptyList()
-        return measurementsOf(userId, pageFilter(pageContext).first().copy(level = level)).first().asReversed()
-    }
+    /** Oldest first, for the report. */
+    suspend fun reportMeasurements(user: User, filter: PageFilter): List<AggregatedMeasurement> =
+        measurementsOf(user.id, filter).first().asReversed()
+
+    fun evaluationContextOf(user: User): UserEvaluationContext = userFacade.evaluationContextOf(user)
 
     val recentTags: StateFlow<List<Pair<String, Int>>> =
         selectedUserId
@@ -891,6 +876,19 @@ class SharedViewModel @Inject constructor(
                 .getOrDefault(0)
             file.takeIf { rows > 0 }
         }
+
+    /** Copies a finished file to the place the user picked for it. */
+    fun saveFileTo(file: File, uri: Uri) {
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val output = checkNotNull(appContext.contentResolver.openOutputStream(uri)) { "No output stream for $uri" }
+                    output.use { out -> file.inputStream().use { it.copyTo(out) } }
+                }
+            }.onFailure { LogManager.e(TAG, "Saving ${file.name} failed", it) }
+            showSnackbar(messageResId = if (result.isSuccess) R.string.saved else R.string.report_error)
+        }
+    }
 
     fun exportFileName(includePhotos: Boolean): String =
         "openScale_${LocalDate.now()}.${if (includePhotos) "zip" else "csv"}"

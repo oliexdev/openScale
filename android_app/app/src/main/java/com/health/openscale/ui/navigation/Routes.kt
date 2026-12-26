@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.health.openscale.R
-import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.UnitType
 
 object Routes {
@@ -56,6 +55,7 @@ object Routes {
     const val DATA_MANAGEMENT_SETTINGS = "settings/dataManagement"
     const val ABOUT_SETTINGS = "settings/about"
     const val TABLE_DRILLDOWN = "table_drilldown?start={start}&end={end}"
+    const val REPORT = "report"
     const val HISTORY = "history?type={type}&start={start}&end={end}"
 
     // Routes with parameters

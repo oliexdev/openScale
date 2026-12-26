@@ -52,6 +52,8 @@ class UserFacade @Inject constructor(
     fun observeUserEvaluationContext(): Flow<UserEvaluationContext?> =
         userUseCases.observeUserEvaluationContext()
 
+    fun evaluationContextOf(user: User): UserEvaluationContext = userUseCases.buildUserEvaluationContext(user)
+
     // --- Mutations / Commands ---
 
     /** Select a given user id (or clear with null). */

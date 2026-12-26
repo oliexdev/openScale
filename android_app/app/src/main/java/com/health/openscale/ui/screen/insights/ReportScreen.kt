@@ -15,11 +15,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.health.openscale.ui.screen.statistics
+package com.health.openscale.ui.screen.insights
 
 import android.content.Context
-import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -27,50 +28,51 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import android.os.ParcelFileDescriptor
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
@@ -80,26 +82,35 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
-import com.health.openscale.core.data.IconResource
-import com.health.openscale.core.data.InputFieldType
-import androidx.compose.ui.graphics.toArgb
-import com.health.openscale.core.data.Trend
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.IconResource
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.TimeRangeFilter
+import com.health.openscale.core.data.Trend
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
+import com.health.openscale.core.facade.SettingsPreferenceKeys
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.core.utils.LogManager
-import com.health.openscale.core.facade.SettingsPreferenceKeys
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageColumn
+import com.health.openscale.ui.screen.components.PrimaryButton
+import com.health.openscale.ui.screen.components.RowGroup
+import com.health.openscale.ui.screen.components.TonalButton
+import com.health.openscale.ui.screen.components.UserAvatar
+import com.health.openscale.ui.screen.components.ValueRow
+import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.shareFile
 import com.health.openscale.ui.shared.SharedViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.health.openscale.ui.shared.SharedViewModel.PageFilter
+import com.health.openscale.ui.theme.normalLight
+import com.health.openscale.ui.theme.warningLight
 import java.io.File
 import java.io.OutputStream
 import java.time.Instant
@@ -111,6 +122,10 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ReportTable(@param:StringRes val labelResId: Int, val level: AggregationLevel?) {
     NONE(R.string.report_table_none, null),
@@ -132,163 +147,192 @@ class MeasurementReportData(
     val evaluations: Map<Pair<Int, Int>, EvaluationState> = emptyMap(),
 )
 
-// ── Dialog ──────────────────────────────────────────────────────────────────────────────────
+// ── Page ────────────────────────────────────────────────────────────────────────────────────
 
-/** Builds the report from the statistics screen's time range and measurement selection. */
+private class Report(val file: File, val firstPage: Bitmap)
+
+/** Progress report as a PDF to save or to share, with a preview of its first page. */
 @Composable
-fun MeasurementReportDialog(
-    sharedViewModel: SharedViewModel,
-    types: List<MeasurementType>,
-    onDismiss: () -> Unit,
-) {
+fun ReportScreen(sharedViewModel: SharedViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val user by sharedViewModel.selectedUser.collectAsState()
-    val evaluationContext by sharedViewModel.userEvaluationContext.collectAsState()
+    val users by sharedViewModel.allUsers.collectAsState()
+    val selectedUser by sharedViewModel.selectedUser.collectAsState()
+    val types by sharedViewModel.measurementTypes.collectAsState()
+    val insightsFilter by remember { sharedViewModel.pageFilter(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT) }
+        .collectAsState(null)
+    var pickedUser by remember { mutableStateOf<User?>(null) }
+    var pickedRange by rememberSaveable { mutableStateOf<TimeRangeFilter?>(null) }
     var table by rememberSaveable { mutableStateOf(ReportTable.MONTH) }
-    var busy by remember { mutableStateOf(false) }
+    var openChoice by remember { mutableStateOf<ReportChoice?>(null) }
 
-    val measurements by produceState<List<MeasurementWithValues>?>(null) {
-        value = sharedViewModel.reportMeasurements(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT, AggregationLevel.NONE)
-            .map { it.enriched.measurementWithValues }
-    }
-    val reportTypes = remember(measurements, types) {
-        val present = measurements.orEmpty().flatMap { m -> m.values.map { it.type.id } }.toSet()
-        types.filter { it.id in present && it.isNumeric() }
-    }
-    val canCreate = user != null && !measurements.isNullOrEmpty() && reportTypes.isNotEmpty() && !busy
-
-    fun create(deliver: (File) -> Unit) {
-        val reportUser = user ?: return
-        val raw = measurements ?: return
-        busy = true
-        scope.launch {
-            val file = runCatching {
-                val rows = table.level
-                    ?.let { sharedViewModel.reportMeasurements(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT, it) }
-                    .orEmpty()
-                val evaluations = evaluationContext?.let { evalCtx ->
-                    buildMap {
-                        rows.forEachIndexed { index, row ->
-                            val m = row.enriched.measurementWithValues
-                            val weightKg = sharedViewModel.weightKgOf(m)
-                            reportTypes.forEach { type ->
-                                val v = m.number(type) ?: return@forEach
-                                val state = sharedViewModel.evaluateMeasurement(type, v, evalCtx, m, weightKg)?.state
-                                if (state != null && state != EvaluationState.UNDEFINED) put(index to type.id, state)
-                            }
-                        }
-                    }
-                }.orEmpty()
-                val data = MeasurementReportData(reportUser, raw, reportTypes, table, rows, evaluations)
-                withContext(Dispatchers.Default) { writeMeasurementReport(context, data) }
-            }.onFailure { LogManager.e("MeasurementReport", "Report generation failed", it) }.getOrNull()
-            busy = false
-            if (file == null) {
+    val user = pickedUser ?: selectedUser
+    val filter = pickedRange?.let { range ->
+        val (start, end) = range.resolveBounds(0, 0)
+        PageFilter(range, start, end)
+    } ?: insightsFilter
+    var isEmpty by remember { mutableStateOf(false) }
+    val report by produceState<Report?>(null, user, filter, table, types) {
+        value = null
+        if (user == null || filter == null || types.isEmpty()) return@produceState
+        val measurements = sharedViewModel.reportMeasurements(user, filter.copy(level = AggregationLevel.NONE))
+        isEmpty = measurements.isEmpty()
+        if (isEmpty) return@produceState
+        value = runCatching { createReport(context, sharedViewModel, user, filter, table, types, measurements) }
+            .onFailure {
+                if (it is CancellationException) throw it
+                LogManager.e("ReportScreen", "Report generation failed", it)
                 sharedViewModel.showSnackbar(messageResId = R.string.report_error)
-                return@launch
             }
-            runCatching { deliver(file) }
-                .onSuccess { onDismiss() }
-                .onFailure {
-                    LogManager.e("MeasurementReport", "Report delivery failed", it)
-                    sharedViewModel.showSnackbar(messageResId = R.string.report_error)
-                }
-        }
+            .getOrNull()
+    }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MIME_PDF)) { uri ->
+        val file = report?.file
+        if (uri != null && file != null) sharedViewModel.saveFileTo(file, uri)
     }
 
-    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) create { file ->
-            context.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                ?: error("No output stream for $uri")
-            sharedViewModel.showSnackbar(messageResId = R.string.saved)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        icon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
-        title = { Text(stringResource(R.string.report_title), textAlign = TextAlign.Center) },
-        text = {
-            Column {
-                measurements?.let {
-                    Text(
-                        text = if (it.isEmpty()) stringResource(R.string.no_data_available) else periodText(it),
-                        style = MaterialTheme.typography.titleSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    AppPage(title = stringResource(R.string.report_action), onBack = onBack) {
+        PageColumn {
+            ReportPreview(report, isEmpty)
+            RowGroup {
+                if (users.size > 1) {
+                    ValueRow(
+                        title = stringResource(R.string.user_sheet_title),
+                        value = user?.name,
+                        onClick = { openChoice = ReportChoice.USER },
                     )
                 }
-                DropdownField(
-                    label = stringResource(R.string.report_label_table),
+                ValueRow(
+                    title = stringResource(R.string.filter_section_time_range),
+                    value = filter?.rangeTitle(),
+                    onClick = { openChoice = ReportChoice.RANGE },
+                )
+                ValueRow(
+                    title = stringResource(R.string.report_label_table),
                     value = stringResource(table.labelResId),
-                    options = ReportTable.entries,
-                    optionLabel = { context.getString(it.labelResId) },
-                    onSelect = { table = it },
+                    onClick = { openChoice = ReportChoice.TABLE },
                 )
             }
-        },
-        confirmButton = {
-            Row {
-                TextButton(enabled = canCreate, onClick = { saveLauncher.launch(reportFileName()) }) {
-                    Text(stringResource(R.string.report_save))
-                }
-                TextButton(enabled = canCreate, onClick = { create { file -> shareReport(context, file) } }) {
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text(stringResource(R.string.report_share_action))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TonalButton(
+                    text = stringResource(R.string.report_save),
+                    enabled = report != null,
+                    onClick = { report?.let { saveLauncher.launch(it.file.name) } },
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    text = stringResource(R.string.report_share_action),
+                    enabled = report != null,
+                    onClick = { report?.let { context.shareFile(it.file, MIME_PDF) } },
+                    modifier = Modifier.weight(1f),
+                )
             }
-        },
-        dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel_button)) }
-        },
-    )
+        }
+    }
+
+    val closeChoice = { openChoice = null }
+    when (openChoice) {
+        ReportChoice.USER -> OptionSheet(
+            title = stringResource(R.string.user_sheet_title),
+            options = users,
+            selected = user,
+            onSelect = { pickedUser = it },
+            onDismiss = closeChoice,
+            label = { it.name },
+            leading = { UserAvatar(it) },
+        )
+        ReportChoice.RANGE -> OptionSheet(
+            title = stringResource(R.string.filter_section_time_range),
+            options = TimeRangeFilter.entries - TimeRangeFilter.CUSTOM,
+            selected = filter?.range,
+            onSelect = { pickedRange = it },
+            onDismiss = closeChoice,
+            label = { stringResource(it.displayNameResId) },
+        )
+        ReportChoice.TABLE -> OptionSheet(
+            title = stringResource(R.string.report_label_table),
+            options = ReportTable.entries,
+            selected = table,
+            onSelect = { table = it },
+            onDismiss = closeChoice,
+            label = { stringResource(it.labelResId) },
+        )
+        null -> Unit
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class ReportChoice { USER, RANGE, TABLE }
+
+private const val MIME_PDF = "application/pdf"
+
 @Composable
-private fun <T> DropdownField(
-    label: String,
-    value: String,
-    options: List<T>,
-    optionLabel: (T) -> String,
-    onSelect: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel(option)) },
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                )
+private fun ReportPreview(report: Report?, isEmpty: Boolean) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.widthIn(max = 280.dp).aspectRatio(PAGE_W / PAGE_H), contentAlignment = Alignment.Center) {
+            if (isEmpty) {
+                Text(stringResource(R.string.history_no_data), textAlign = TextAlign.Center)
+            } else {
+                Crossfade(report) { shown ->
+                    if (shown == null) return@Crossfade
+                    Image(
+                        bitmap = shown.firstPage.asImageBitmap(),
+                        contentDescription = stringResource(R.string.report_title),
+                        modifier = Modifier.fillMaxSize().shadow(2.dp),
+                    )
+                }
             }
         }
     }
 }
 
-private fun shareReport(context: Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.file_provider", file)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("application/pdf")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, context.getString(R.string.report_share)))
+private suspend fun createReport(
+    context: Context,
+    sharedViewModel: SharedViewModel,
+    user: User,
+    filter: PageFilter,
+    table: ReportTable,
+    allTypes: List<MeasurementType>,
+    measurements: List<AggregatedMeasurement>,
+): Report = withContext(Dispatchers.Default) {
+    val raw = measurements.map { it.enriched.measurementWithValues }
+    val present = raw.flatMap { m -> m.values.map { it.type.id } }.toSet()
+    // What the user sees on the overview, too.
+    val types = allTypes.filter {
+        it.id in present && it.isEnabled && it.isNumeric && (it.isPinned || it.key == MeasurementType.WEIGHT)
+    }
+    val rows = table.level?.let { sharedViewModel.reportMeasurements(user, filter.copy(level = it)) }.orEmpty()
+    val userContext = sharedViewModel.evaluationContextOf(user)
+    val evaluations = buildMap {
+        rows.forEachIndexed { index, row ->
+            val measurement = row.enriched.measurementWithValues
+            types.forEach { type ->
+                val state = measurement.valueOf(type.id)?.let { sharedViewModel.checkValue(it, measurement, userContext) }?.state
+                if (state != null && state != EvaluationState.UNDEFINED) put(index to type.id, state)
+            }
+        }
+    }
+    val file = writeMeasurementReport(context, MeasurementReportData(user, raw, types, table, rows, evaluations))
+    Report(file, renderFirstPage(file))
 }
+
+private fun renderFirstPage(pdf: File): Bitmap =
+    ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+        PdfRenderer(descriptor).use { renderer ->
+            renderer.openPage(0).use { page ->
+                createBitmap((PAGE_W * PREVIEW_SCALE).toInt(), (PAGE_H * PREVIEW_SCALE).toInt()).apply {
+                    eraseColor(Color.WHITE)
+                    page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                }
+            }
+        }
+    }
+
+private const val PREVIEW_SCALE = 2
 
 // ── PDF ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -624,7 +668,7 @@ private fun drawTable(pen: Pen, data: MeasurementReportData) {
             val xr = MARGIN + dateW + (i + 1) * colW - 6f - DOT_COL
             c.drawText(fmt(v, type.unit), xr, base, text(8.4f, if (inherited) INK_3 else INK, align = Paint.Align.RIGHT))
             data.evaluations[index to type.id]?.let { state ->
-                c.drawCircle(xr + DOT_COL / 2f + 1f, base - 2.9f, 2.4f, fill(state.toColor().toArgb()))
+                c.drawCircle(xr + DOT_COL / 2f + 1f, base - 2.9f, 2.4f, fill((if (state == EvaluationState.NORMAL) normalLight else warningLight).toArgb()))
             }
             // Change to the previous row, as in the table screen; none for a carried-over value.
             val trend = row.enriched.valuesWithTrend.firstOrNull { it.currentValue.type.id == type.id }
@@ -730,19 +774,10 @@ private fun weeklyRate(context: Context, type: MeasurementType, series: List<Pai
     return context.getString(R.string.report_per_week, "${fmt(rate, type.unit, sign = true)} ${type.unit.displayName}".trim())
 }
 
-private fun MeasurementType.isNumeric() = inputType == InputFieldType.FLOAT || inputType == InputFieldType.INT
-
 private fun seriesOf(data: MeasurementReportData, type: MeasurementType): List<Pair<Long, Float>> =
     data.measurements.mapNotNull { m -> m.number(type)?.let { m.measurement.timestamp to it } }
 
-private fun MeasurementWithValues.number(type: MeasurementType): Float? {
-    val v = values.firstOrNull { it.type.id == type.id }?.value ?: return null
-    return when (type.inputType) {
-        InputFieldType.FLOAT -> v.floatValue
-        InputFieldType.INT -> v.intValue?.toFloat()
-        else -> null
-    }
-}
+private fun MeasurementWithValues.number(type: MeasurementType): Float? = valueOf(type.id)?.number
 
 private fun periodText(measurements: List<MeasurementWithValues>): String {
     if (measurements.isEmpty()) return ""

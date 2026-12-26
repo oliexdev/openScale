@@ -696,4 +696,4 @@ private fun DayOfMonth(timestamp: Long) {
 @Composable
 private fun AggregatedMeasurement.periodText(level: AggregationLevel): String =
     if (level == AggregationLevel.NONE) LocaleUtils.formatMoment(measurement.timestamp)
-    else level.periodLabel(measurement.timestamp, stringResource(R.string.calendar_week_abbrev), short = true)
+    else level.periodLabel(measurement.timestamp, stringResource(R.string.calendar_week_abbrev))

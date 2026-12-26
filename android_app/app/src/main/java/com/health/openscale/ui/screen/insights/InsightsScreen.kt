@@ -1,6 +1,6 @@
 /*
  * openScale
- * Copyright (C) 2025 olie.xdev <olie.xdeveloper@googlemail.com>
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -9,1347 +9,526 @@
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package com.health.openscale.ui.screen.insights
 
-import androidx.compose.runtime.collectAsState
-import com.health.openscale.ui.screen.components.MainActions
-import com.health.openscale.ui.screen.components.DisplayOptionsAction
-import com.health.openscale.ui.screen.components.AppPage
-import android.text.format.DateFormat
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOutCubic
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingFlat
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale as ComposeLocale
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
-import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.facade.SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT
-import com.health.openscale.core.model.BodyCompositionPattern
-import com.health.openscale.core.model.CompositionPatternType
-import com.health.openscale.core.model.InsightConfidence
-import com.health.openscale.core.model.MeasurementAnalysis
-import com.health.openscale.core.model.MeasurementAnomaly
+import com.health.openscale.core.model.BodyCompositionChange
+import com.health.openscale.core.model.BodyCompositionChange.Finding
+import com.health.openscale.core.model.Development
 import com.health.openscale.core.model.MeasurementInsight
-import com.health.openscale.core.model.SeasonalPattern
-import com.health.openscale.core.model.TrendDirection
-import com.health.openscale.core.model.Volatility
-import com.health.openscale.core.model.WeekdayPattern
-import com.health.openscale.core.usecase.MeasurementInsightsUseCase
+import com.health.openscale.core.model.Pace
+import com.health.openscale.core.model.Record
+import com.health.openscale.core.model.UnusualMeasurement
+import com.health.openscale.core.model.YearRhythm
+import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.navigation.Routes
-import com.health.openscale.ui.screen.components.MeasurementTypeFilterRow
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.ChartSeries
+import com.health.openscale.ui.screen.components.DisplayOptionsAction
+import com.health.openscale.ui.screen.components.EmptyMessage
+import com.health.openscale.ui.screen.components.HeaderSubtitle
+import com.health.openscale.ui.screen.components.LineChart
+import com.health.openscale.ui.screen.components.MainActions
+import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PagePadding
+import com.health.openscale.ui.screen.components.RowGroup
+import com.health.openscale.ui.screen.components.SectionTitle
+import com.health.openscale.ui.screen.components.SectionTitleStyle
+import com.health.openscale.ui.screen.components.TonalButton
+import com.health.openscale.ui.screen.components.TypeIcon
+import com.health.openscale.ui.screen.components.ValueRow
+import com.health.openscale.ui.screen.components.WindowLayout
+import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
-import kotlinx.coroutines.launch
-import java.time.DayOfWeek
+import com.health.openscale.ui.shared.SharedViewModel.PageFilter
+import com.health.openscale.ui.shared.SharedViewModel.UiState
+import com.health.openscale.ui.theme.lineColor
 import java.time.LocalDate
-import java.time.Month
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
-import java.util.Locale
+import java.time.temporal.TemporalAccessor
 import kotlin.math.abs
-import kotlin.math.max
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-private const val ANOMALIES_INITIAL_COUNT = 5
-private const val ANIM_DURATION_MS = 600
-private const val SELECTED_TYPES_SUFFIX = "_selected_types"
-
-// ---------------------------------------------------------------------------
-// InsightsScreen
-// ---------------------------------------------------------------------------
-
-/**
- * Displays computed [MeasurementInsight]s for the selected user in a story-style
- * scrollable layout. Each insight section is rendered as a card with a title,
- * a visualization, and a generated summary sentence.
- */
+/** What the readings of one type tell: every section is a sentence and the picture that shows it. */
 @Composable
 fun InsightsScreen(
     navController: NavController,
     sharedViewModel: SharedViewModel,
     bluetoothViewModel: BluetoothViewModel,
 ) {
-    val context = LocalContext.current
-    val scope   = rememberCoroutineScope()
-
-    val selectedTypeIdsStrings by sharedViewModel
-        .observeSetting("${INSIGHTS_SCREEN_CONTEXT}${SELECTED_TYPES_SUFFIX}", emptySet<String>())
-        .collectAsState(emptySet())
-    val primaryTypeId: Int? = remember(selectedTypeIdsStrings) {
-        selectedTypeIdsStrings.firstOrNull()?.toIntOrNull()
-    }
-
-    val insightsState by sharedViewModel.insightsFlow(primaryTypeId).collectAsStateWithLifecycle()
-    val allTypes      by sharedViewModel.measurementTypes.collectAsStateWithLifecycle()
+    val state by sharedViewModel.insights.collectAsStateWithLifecycle()
+    val filter by remember { sharedViewModel.pageFilter(INSIGHTS_SCREEN_CONTEXT) }.collectAsState(PageFilter())
+    val insight = (state as? UiState.Success)?.data
 
     AppPage(
         title = stringResource(R.string.route_title_insights),
+        subtitle = { HeaderSubtitle(filter.rangeTitle()) },
         actions = {
-            DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel)
+            DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
             MainActions(navController, sharedViewModel, bluetoothViewModel)
         },
     ) {
-        MeasurementTypeFilterRow(
-            allMeasurementTypesProvider = { allTypes },
-            selectedTypeIdsFlowProvider = {
-                sharedViewModel.observeSetting(
-                    "${INSIGHTS_SCREEN_CONTEXT}${SELECTED_TYPES_SUFFIX}", emptySet(),
-                )
-            },
-            onPersistSelectedTypeIds = { ids ->
-                scope.launch {
-                    sharedViewModel.saveSetting(
-                        "${INSIGHTS_SCREEN_CONTEXT}${SELECTED_TYPES_SUFFIX}", ids,
-                    )
-                }
-            },
-            filterLogic = { types ->
-                types.filter {
-                    it.isEnabled && (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT)
-                }
-            },
-            defaultSelectionLogic = { types -> types.firstOrNull()?.let { listOf(it.id) } ?: emptyList() },
-            onSelectionChanged    = {},
-            singleSelect          = true,
-            allowEmptySelection   = false,
-        )
-
-        when (val state = insightsState) {
-            is SharedViewModel.UiState.Loading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+        if (insight == null) return@AppPage
+        val openReport = { navController.navigate(Routes.REPORT) }
+        val layout = windowLayout()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = PagePadding, end = PagePadding, bottom = 32.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                TypeChoice(insight.type, sharedViewModel, Modifier.weight(1f, fill = false))
+                if (layout == WindowLayout.TWO_PANES) ReportButton(openReport, Modifier.width(240.dp))
             }
-            is SharedViewModel.UiState.Error -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text      = state.message ?: stringResource(R.string.error_loading_data),
-                        textAlign = TextAlign.Center,
-                    )
+            val sections = sectionsOf(insight, openMeasurement = {
+                navController.navigate(Routes.measurementDetail(it.measurementId, sharedViewModel.selectedUserId.value))
+            })
+            if (sections.isEmpty()) EmptyMessage(stringResource(R.string.insights_too_few))
+            when (layout) {
+                WindowLayout.SINGLE -> Column(verticalArrangement = Arrangement.spacedBy(48.dp)) {
+                    sections.forEach { it(Modifier.fillMaxWidth()) }
                 }
-            }
-            is SharedViewModel.UiState.Success -> {
-                val insight     = state.data
-                val primaryType = insight.measurementAnalysis?.type
-                    ?: insight.weekdayPattern?.type
-                    ?: insight.seasonalPattern?.type
-
-                val twoColumns = currentWindowAdaptiveInfoV2().windowSizeClass
-                    .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-                val sections: List<@Composable (Modifier) -> Unit> = listOf(
-                    { cardModifier ->
-                        val analysis = insight.measurementAnalysis
-                        if (analysis != null && analysis.confidence != InsightConfidence.INSUFFICIENT) {
-                            MeasurementAnalysisCard(analysis, cardModifier)
-                        } else {
-                            InsightPlaceholderCard(
-                                title    = stringResource(R.string.insights_section_measurement_analysis, primaryType?.getDisplayName(context) ?: ""),
-                                message  = stringResource(R.string.insights_placeholder_measurement_analysis, MeasurementInsightsUseCase.MIN_TOTAL_MEASUREMENTS),
-                                modifier = cardModifier,
-                            )
-                        }
-                    },
-                    { cardModifier ->
-                        val pattern = insight.bodyCompositionPattern
-                        if (pattern != null && pattern.confidence != InsightConfidence.INSUFFICIENT) {
-                            BodyCompositionPlaneCard(pattern, cardModifier)
-                        } else {
-                            InsightPlaceholderCard(
-                                title    = stringResource(R.string.insights_section_body_pattern),
-                                message  = stringResource(R.string.insights_placeholder_body_pattern, MeasurementInsightsUseCase.CORRELATION_MIN_MEASUREMENTS, MeasurementInsightsUseCase.CORRELATION_WINDOW_DAYS),
-                                modifier = cardModifier,
-                            )
-                        }
-                    },
-                    { cardModifier ->
-                        val pattern = insight.weekdayPattern
-                        if (pattern != null && pattern.confidence != InsightConfidence.INSUFFICIENT) {
-                            WeekdayPatternCard(pattern, cardModifier)
-                        } else {
-                            InsightPlaceholderCard(
-                                title    = stringResource(R.string.insights_section_weekday),
-                                message  = stringResource(R.string.insights_placeholder_weekday, WeekdayPattern.MIN_MEASUREMENTS_PER_DAY),
-                                modifier = cardModifier,
-                            )
-                        }
-                    },
-                    { cardModifier ->
-                        val pattern = insight.seasonalPattern
-                        if (pattern != null && pattern.confidence != InsightConfidence.INSUFFICIENT) {
-                            SeasonalPatternCard(pattern, cardModifier)
-                        } else {
-                            InsightPlaceholderCard(
-                                title    = stringResource(R.string.insights_section_seasonal),
-                                message  = stringResource(R.string.insights_placeholder_seasonal, SeasonalPattern.MIN_YEARS_FOR_PATTERN),
-                                modifier = cardModifier,
-                            )
-                        }
-                    },
-                )
-
-                LazyColumn(
-                    modifier            = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Expanded windows show two cards per row, stretched to the taller one.
-                    items(sections.chunked(if (twoColumns) 2 else 1)) { row ->
-                        Row(
-                            modifier              = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            row.forEach { section -> section(Modifier.weight(1f).fillMaxHeight()) }
+                WindowLayout.TWO_COLUMNS -> Row(horizontalArrangement = Arrangement.spacedBy(PagePadding)) {
+                    val (left, right) = sections.withIndex().partition { it.index % 2 == 0 }
+                    listOf(left, right).forEach { column ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+                            column.forEach { it.value(Modifier.fillMaxWidth()) }
                         }
                     }
-                    item {
-                        AnomaliesCard(
-                            anomalies      = insight.anomalies,
-                            basedOnCount   = insight.basedOnCount,
-                            onAnomalyClick = { anomaly ->
-                                val uid = sharedViewModel.selectedUserId.value ?: return@AnomaliesCard
-                                navController.navigate(Routes.measurementDetail(measurementId = anomaly.measurementId, userId = uid))
-                            },
-                        )
-                    }
                 }
+                WindowLayout.TWO_PANES -> SectionCards(sections)
+            }
+            if (layout != WindowLayout.TWO_PANES) {
+                Spacer(Modifier.height(40.dp))
+                ReportButton(openReport, Modifier.fillMaxWidth())
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// BodyCompositionShiftCard
-// ---------------------------------------------------------------------------
+private typealias Section = @Composable (Modifier) -> Unit
 
-/**
- * Displays a rich visual analysis of [MeasurementAnalysis]:
- * - 4 stat tiles: start, now, rate/month, best period
- * - Sparkline with glow markers for start/min/max/now and plateau zone
- * - Date axis labels
- * - Compact insight chips for trend and volatility
- */
+/** The development takes two thirds of the first line, all other cards share theirs evenly. */
 @Composable
-private fun MeasurementAnalysisCard(analysis: MeasurementAnalysis, modifier: Modifier = Modifier) {
-    val locale  = ComposeLocale.current.platformLocale
-    val context = LocalContext.current
-
-    fun fmt(v: Float)       = LocaleUtils.formatValueForDisplay(v.toString(), analysis.type.unit)
-    fun fmtSigned(v: Float) = LocaleUtils.formatValueForDisplay(v.toString(), analysis.type.unit, includeSign = true)
-
-    val dateFormatter  = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-    val monthFormatter = remember { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMM yyyy"), locale) }
-
-    InsightCard(
-        title      = stringResource(R.string.insights_section_measurement_analysis, analysis.type.getDisplayName(context)),
-        confidence = analysis.confidence,
-        modifier   = modifier,
+private fun SectionCards(sections: List<Section>) {
+    FlowRow(
+        modifier = Modifier.padding(top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        maxItemsInEachRow = 2,
     ) {
-        Spacer(Modifier.height(8.dp))
+        sections.forEachIndexed { index, section ->
+            Box(
+                Modifier
+                    .weight(if (index == 0) 2f else 1f)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)
+                    .padding(24.dp)
+            ) { section(Modifier.fillMaxWidth()) }
+        }
+    }
+}
 
-        // ── Stat tiles ────────────────────────────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AnalysisStatTile(
-                label    = stringResource(R.string.insights_stat_start),
-                value    = fmt(analysis.firstValue),
-                sub      = analysis.firstMeasuredOn.format(dateFormatter),
-                subColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AnalysisStatTile(
-                label    = stringResource(R.string.insights_stat_now),
-                value    = fmt(analysis.lastValue),
-                sub      = fmtSigned(analysis.deltaAbsolute),
-                subColor = when {
-                    analysis.deltaAbsolute < 0f -> MaterialTheme.colorScheme.tertiary
-                    analysis.deltaAbsolute > 0f -> MaterialTheme.colorScheme.error
-                    else                     -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            AnalysisStatTile(
-                label    = stringResource(R.string.insights_stat_rate_month),
-                value    = fmtSigned(analysis.ratePerMonth),
-                sub      = stringResource(R.string.insights_stat_on_average),
-                subColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AnalysisStatTile(
-                label    = stringResource(R.string.insights_best_period_label),
-                value    = analysis.bestPeriodStart?.format(monthFormatter) ?: "-",
-                sub      = analysis.bestPeriodDelta?.let { fmtSigned(it) } ?: "",
-                subColor = MaterialTheme.colorScheme.tertiary,
+@Composable
+private fun ReportButton(onClick: () -> Unit, modifier: Modifier) =
+    TonalButton(stringResource(R.string.report_share), onClick, modifier, icon = Icons.Outlined.Description)
+
+@Composable
+private fun TypeChoice(type: MeasurementType, sharedViewModel: SharedViewModel, modifier: Modifier) {
+    val types by sharedViewModel.measurementTypes.collectAsState()
+    var isOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable { isOpen = true }
+            .heightIn(min = 48.dp)
+            .padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TypeIcon(type, size = 36.dp)
+        Text(
+            text = type.getDisplayName(LocalContext.current),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+        )
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+    if (isOpen) {
+        OptionSheet(
+            title = stringResource(R.string.history_choose_value),
+            options = types.filter { it.isEnabled && it.isNumeric && !it.isInternal },
+            selected = type,
+            onSelect = sharedViewModel::setInsightsType,
+            onDismiss = { isOpen = false },
+            label = { it.getDisplayName(LocalContext.current) },
+            leading = { TypeIcon(it) },
+        )
+    }
+}
+
+private fun sectionsOf(insight: MeasurementInsight, openMeasurement: (UnusualMeasurement) -> Unit): List<Section> =
+    listOfNotNull(
+        insight.development?.let { { modifier -> DevelopmentSection(it, insight.type, modifier) } },
+        insight.pace?.let { { modifier -> PaceSection(it, insight.type, modifier) } },
+        insight.bodyComposition?.let { { modifier -> BodyCompositionSection(it, modifier) } },
+        insight.yearRhythm?.let { { modifier -> YearRhythmSection(it, insight.type, modifier) } },
+        insight.unusual.takeIf { it.isNotEmpty() }
+            ?.let { { modifier -> UnusualSection(it, insight.type, openMeasurement, modifier) } },
+    )
+
+@Composable
+private fun InsightSection(finding: String, modifier: Modifier, detail: String? = null, content: @Composable () -> Unit) {
+    Column(modifier) {
+        SectionTitle(
+            text = finding,
+            modifier = Modifier.padding(top = 16.dp),
+            style = if (windowLayout() == WindowLayout.TWO_PANES) SectionTitleStyle.LARGE else SectionTitleStyle.HEADLINE,
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
+        content()
+    }
+}
 
-        Spacer(Modifier.height(8.dp))
-
-        // ── Sparkline with timeline markers ───────────────────────────────
-        AnalysisSparkline(
-            analysis = analysis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp),
+@Composable
+private fun DevelopmentSection(development: Development, type: MeasurementType, modifier: Modifier) {
+    val name = type.getDisplayName(LocalContext.current)
+    val color = MaterialTheme.colorScheme.lineColor(type.color)
+    val change = development.changePerMonth
+    InsightSection(
+        finding = when {
+            change == null -> stringResource(R.string.insights_stable, name)
+            change < 0 -> stringResource(R.string.insights_less_per_month, magnitude(change, type.unit))
+            else -> stringResource(R.string.insights_more_per_month, magnitude(change, type.unit))
+        },
+        detail = development.record?.text(),
+        modifier = modifier,
+    ) {
+        LineChart(
+            series = listOf(
+                ChartSeries(
+                    points = development.trend.ifEmpty { development.readings },
+                    color = color,
+                    measured = development.readings,
+                    deviation = development.usualDeviation,
+                    format = { LocaleUtils.formatValueWithoutUnit(it.toString(), type.unit) },
+                )
+            ),
+            formatDate = { LocaleUtils.formatCompactDate(LocaleUtils.toLocalDate(it)) },
+            contentDescription = stringResource(R.string.insights_chart_desc, name),
+            height = 208.dp,
         )
-
-        Spacer(Modifier.height(4.dp))
-
-        // ── Date axis labels below the sparkline ──────────────────────────
-        Row(
-            modifier              = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
             Text(
-                text  = analysis.firstMeasuredOn.format(monthFormatter),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                text = stringResource(
+                    R.string.history_average,
+                    LocaleUtils.formatMeasurement(development.average, type.unit, computed = true),
+                ),
+                style = style,
             )
-            Text(
-                text  = analysis.lastMeasuredOn.format(monthFormatter),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ── Insight chips ─────────────────────────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Short-term Trend Chip
-            InsightChip(
-                label = stringResource(R.string.insights_short_term_trend),
-                sentiment = analysis.shortTermTrend.toSentiment(),
-                icon = analysis.shortTermTrend.toIcon()
-            )
-
-            // Long-term Trend Chip
-            InsightChip(
-                label = stringResource(R.string.insights_long_term_trend),
-                sentiment = analysis.longTermTrend.toSentiment(),
-                icon = analysis.longTermTrend.toIcon()
-            )
-
-            // Volatility Chip
-            val (volLabelRes, volSentiment) = when (analysis.volatility) {
-                Volatility.STABLE -> R.string.insights_chip_volatility_stable to InsightChipSentiment.GOOD
-                Volatility.MODERATE -> R.string.insights_chip_volatility_moderate to InsightChipSentiment.WARN
-                Volatility.HIGH -> R.string.insights_chip_volatility_high to InsightChipSentiment.BAD
-            }
-            InsightChip(
-                label = stringResource(volLabelRes),
-                sentiment = volSentiment)
-
-            // Plateau Chip
-            if (analysis.plateauDays != null && analysis.plateauDays > 0) {
-                InsightChip(
-                    label = stringResource(R.string.insights_chip_plateau_days, analysis.plateauDays),
-                    sentiment = InsightChipSentiment.NEUTRAL)
+            development.usualDeviation?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.size(16.dp).background(color.copy(alpha = 0.3f), RoundedCornerShape(4.dp)))
+                    Text(stringResource(R.string.insights_usual_deviation, "±" + magnitude(it, type.unit)), style = style)
+                }
             }
         }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ── Summary ───────────────────────────────────────────────────
-        val summary: String? = when {
-            analysis.shouldShowPlateauSummary() ->
-                stringResource(R.string.insights_summary_plateau, analysis.plateauDays ?: 0)
-
-            analysis.shortTermTrend != analysis.longTermTrend && analysis.longTermTrend != TrendDirection.STABLE -> when (analysis.shortTermTrend) {
-                TrendDirection.DOWN   -> stringResource(R.string.insights_summary_trend_change_down)
-                TrendDirection.UP     -> stringResource(R.string.insights_summary_trend_change_up)
-                TrendDirection.STABLE -> null
-            }
-
-            analysis.volatility == Volatility.HIGH ->
-                stringResource(R.string.insights_summary_volatility_high)
-
-            analysis.volatility == Volatility.STABLE ->
-                stringResource(R.string.insights_summary_volatility_stable)
-
-            else -> null
-        }
-
-        summary?.let { InsightSummaryText(it) }
     }
 }
 
-internal fun MeasurementAnalysis.shouldShowPlateauSummary(today: LocalDate = LocalDate.now()): Boolean =
-    plateauDays != null &&
-            plateauDays > 14 &&
-            longTermTrend == TrendDirection.STABLE &&
-            java.time.temporal.ChronoUnit.DAYS.between(lastMeasuredOn, today) <= 7
-
-// ---------------------------------------------------------------------------
-// ShiftStatTile
-// ---------------------------------------------------------------------------
-
-/** Compact stat tile showing a label, primary value, and optional colored sub-text. */
 @Composable
-private fun AnalysisStatTile(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    sub: String,
-    subColor: Color,
-) {
-    Surface(
-        modifier       = modifier.widthIn(min = 80.dp),
-        shape          = MaterialTheme.shapes.small,
-        color          = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-        tonalElevation = 1.dp,
+private fun Record.text(): String {
+    val date = since?.let { monthName(it, "LLLLy") }
+    return when {
+        date == null -> stringResource(if (isLow) R.string.insights_lowest_ever else R.string.insights_highest_ever)
+        isLow -> stringResource(R.string.insights_lowest_since, date)
+        else -> stringResource(R.string.insights_highest_since, date)
+    }
+}
+
+@Composable
+private fun PaceSection(pace: Pace, type: MeasurementType, modifier: Modifier) {
+    InsightSection(
+        finding = when (val verdict = pace.verdict) {
+            is Pace.Verdict.Unchanged -> pluralStringResource(R.plurals.insights_pace_unchanged, verdict.weeks, verdict.weeks)
+            Pace.Verdict.Steady -> stringResource(R.string.insights_pace_steady)
+            Pace.Verdict.DownAgain -> stringResource(R.string.insights_pace_down_again)
+            Pace.Verdict.UpAgain -> stringResource(R.string.insights_pace_up_again)
+            is Pace.Verdict.SlowerThan -> stringResource(R.string.insights_pace_slower, monthName(verdict.month))
+            is Pace.Verdict.FasterThan -> stringResource(R.string.insights_pace_faster, monthName(verdict.month))
+            is Pace.Verdict.AsFastAs -> stringResource(R.string.insights_pace_as_fast, monthName(verdict.month))
+        },
+        detail = withUnit(stringResource(R.string.insights_per_30_days), type.unit),
+        modifier = modifier,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-            Text(
-                text     = label,
-                style    = MaterialTheme.typography.labelSmall,
-                color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text       = value,
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines   = 1,
-            )
-            if (sub.isNotBlank()) {
+        val last = pace.months.lastIndex
+        MonthBars(
+            bars = pace.months.mapIndexed { index, month ->
+                Bar(
+                    label = monthName(month.month, "LLL"),
+                    value = month.change,
+                    text = changeWithoutUnit(month.change, type.unit).takeIf { pace.months.size < 7 || index == 0 || index == last },
+                    isMain = index == last,
+                )
+            },
+            color = MaterialTheme.colorScheme.lineColor(type.color),
+        )
+    }
+}
+
+@Composable
+private fun YearRhythmSection(rhythm: YearRhythm, type: MeasurementType, modifier: Modifier) {
+    fun name(month: java.time.Month, skeleton: String) = monthName(LocalDate.of(2024, month, 1), skeleton)
+    InsightSection(
+        finding = stringResource(R.string.insights_highest_in, name(rhythm.highest, "LLLL")),
+        detail = withUnit(stringResource(R.string.insights_distance_from_trend), type.unit),
+        modifier = modifier,
+    ) {
+        MonthBars(
+            bars = rhythm.deviations.toSortedMap().map { (month, deviation) ->
+                Bar(
+                    label = name(month, "LLLLL"),
+                    value = deviation,
+                    text = changeWithoutUnit(deviation, type.unit).takeIf { month == rhythm.highest || month == rhythm.lowest },
+                    isMain = month == rhythm.highest,
+                )
+            },
+            color = MaterialTheme.colorScheme.lineColor(type.color),
+        )
+    }
+}
+
+@Composable
+private fun BodyCompositionSection(change: BodyCompositionChange, modifier: Modifier) {
+    InsightSection(
+        finding = stringResource(
+            when (change.finding) {
+                Finding.FAT_LOST_MUSCLE_GAINED -> R.string.insights_fat_lost_muscle_gained
+                Finding.MOSTLY_FAT_LOST -> R.string.insights_mostly_fat_lost
+                Finding.FAT_AND_MUSCLE_LOST -> R.string.insights_fat_and_muscle_lost
+                Finding.FAT_AND_MUSCLE_GAINED -> R.string.insights_fat_and_muscle_gained
+                Finding.MOSTLY_FAT_GAINED -> R.string.insights_mostly_fat_gained
+                Finding.MUSCLE_GAINED -> R.string.insights_muscle_gained
+                Finding.MOSTLY_MUSCLE_LOST -> R.string.insights_mostly_muscle_lost
+            }
+        ),
+        modifier = modifier,
+    ) {
+        val largest = maxOf(abs(change.fatKg), abs(change.muscleKg), 1f)
+        MassChange(change.fatType, change.fatKg, change.fatKg / largest, change.massUnit)
+        MassChange(change.muscleType, change.muscleKg, change.muscleKg / largest, change.massUnit)
+    }
+}
+
+/** @param share Length and direction of the bar, -1..1. */
+@Composable
+private fun MassChange(type: MeasurementType, kg: Float, share: Float, unit: UnitType) {
+    Row(
+        modifier = Modifier.padding(top = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        TypeIcon(type)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text(type.getDisplayName(LocalContext.current), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    text  = sub,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = subColor,
-                    maxLines = 1,
-                    softWrap = false
+                    text = LocaleUtils.formatChange(ConverterUtils.convertFloatValueUnit(kg, UnitType.KG, unit), unit, computed = true),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
                 )
             }
+            val color = MaterialTheme.colorScheme.lineColor(type.color)
+            val track = MaterialTheme.colorScheme.surfaceContainerHighest
+            val zero = MaterialTheme.colorScheme.onSurfaceVariant
+            val reveal = rememberReveal()
+            Spacer(
+                Modifier.fillMaxWidth().height(20.dp).drawWithCache {
+                    val barHeight = 12.dp.toPx()
+                    val top = (size.height - barHeight) / 2
+                    val radius = CornerRadius(barHeight / 2)
+                    val middle = size.width / 2
+                    onDrawBehind {
+                        drawRoundRect(track, Offset(0f, top), Size(size.width, barHeight), radius)
+                        val length = abs(share) * middle * reveal.value
+                        drawRoundRect(color, Offset(if (share < 0) middle - length else middle, top), Size(length, barHeight), radius)
+                        drawLine(zero, Offset(middle, 0f), Offset(middle, size.height), 2.dp.toPx())
+                    }
+                }
+            )
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// ShiftSparkline
-// ---------------------------------------------------------------------------
-
-/**
- * Sparkline combining a line chart with timeline markers for start, min, max, and now.
- * Plateau zones are highlighted as a tinted background region.
- * Label placement is dynamic — markers near the top of the graph get labels below,
- * markers near the bottom get labels above, to avoid overlap with the curve.
- */
 @Composable
-private fun AnalysisSparkline(
-    analysis: MeasurementAnalysis,
-    modifier: Modifier = Modifier,
+private fun UnusualSection(
+    measurements: List<UnusualMeasurement>,
+    type: MeasurementType,
+    onOpen: (UnusualMeasurement) -> Unit,
+    modifier: Modifier,
 ) {
-    val labelStart = stringResource(R.string.insights_stat_start)
-    val labelNow   = stringResource(R.string.insights_stat_now)
-    val labelMin   = stringResource(R.string.statistics_label_min)
-    val labelMax   = stringResource(R.string.statistics_label_max)
-
-    val primaryColor  = MaterialTheme.colorScheme.primary
-    val errorColor    = MaterialTheme.colorScheme.error
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val neutralColor  = MaterialTheme.colorScheme.onSurfaceVariant
-    val surfaceColor  = MaterialTheme.colorScheme.surface
-    val plateauColor  = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
-
-    // Animate line draw from left to right on first composition
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(analysis) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(900, easing = EaseOutCubic))
-    }
-    val prog = progress.value
-
-    Canvas(modifier = modifier.padding(horizontal = 10.dp)) {
-        val w = size.width
-        val h = size.height
-        val values = analysis.valueHistory
-        if (values.size < 2) return@Canvas
-
-        val minV = values.minOf { it.second }
-        val maxV = values.maxOf { it.second }
-        val range = (maxV - minV).takeIf { it > 0f } ?: 1f
-        val minTs = values.first().first
-        val maxTs = values.last().first
-        val tsRange = (maxTs - minTs).takeIf { it > 0L } ?: 1L
-
-        // Reserve vertical space for labels above and below the curve
-        val padTop = 36.dp.toPx()
-        val padBottom = 36.dp.toPx()
-        val drawH = h - padTop - padBottom
-
-        fun xOf(ts: Long) = ((ts - minTs).toFloat() / tsRange) * w
-        fun yOf(v: Float) = padTop + (1f - (v - minV) / range) * drawH
-
-        // ── Plateau background zone ───────────────────────────────────────
-        if (analysis.plateauStartDate != null) {
-            val plateauMillis = analysis.plateauStartDate
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val plateauX = xOf(plateauMillis).coerceIn(0f, w)
-            drawRoundRect(
-                color = plateauColor,
-                topLeft = Offset(plateauX, padTop),
-                size = Size(w - plateauX, drawH),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-            )
-        }
-
-        // ── Sparkline path — animated draw progress ───────────────────────
-        val visibleCount = (values.size * prog).toInt().coerceAtLeast(2)
-        val path = Path()
-        values.take(visibleCount).forEachIndexed { i, (ts, v) ->
-            val x = xOf(ts)
-            val y = yOf(v)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(
-            path,
-            primaryColor,
-            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        if (prog < 1f) return@Canvas
-
-        // ── Markers ───────────────────────────────────────────────────────
-        data class MarkerDef(
-            val ts: Long, val v: Float,
-            val label: String, val sub: String, val date: LocalDate,
-            val color: Color,
-            var above: Boolean,
-        )
-
-        fun tsOf(date: LocalDate) =
-            date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        fun isHigh(v: Float) = (v - minV) > (range / 2f)
-
-        val markers = mutableListOf(
-            MarkerDef(
-                ts = values.first().first,
-                v = analysis.firstValue,
-                label = LocaleUtils.formatValueForDisplay(
-                    analysis.firstValue.toString(),
-                    analysis.type.unit
-                ),
-                sub = labelStart,
-                date = analysis.firstMeasuredOn,
-                color = neutralColor,
-                above = !isHigh(analysis.firstValue),
-            ),
-            MarkerDef(
-                ts = tsOf(analysis.maxValueDate),
-                v = analysis.maxValue,
-                label = LocaleUtils.formatValueForDisplay(
-                    analysis.maxValue.toString(),
-                    analysis.type.unit
-                ),
-                sub = labelMax,
-                date = analysis.maxValueDate,
-                color = errorColor,
-                above = false,
-            ),
-            MarkerDef(
-                ts = tsOf(analysis.minValueDate),
-                v = analysis.minValue,
-                label = LocaleUtils.formatValueForDisplay(
-                    analysis.minValue.toString(),
-                    analysis.type.unit
-                ),
-                sub = labelMin,
-                date = analysis.minValueDate,
-                color = tertiaryColor,
-                above = true,
-            ),
-            MarkerDef(
-                ts = values.last().first,
-                v = analysis.lastValue,
-                label = LocaleUtils.formatValueForDisplay(
-                    analysis.lastValue.toString(),
-                    analysis.type.unit
-                ),
-                sub = labelNow,
-                date = analysis.lastMeasuredOn,
-                color = primaryColor,
-                above = !isHigh(analysis.lastValue),
-            ),
-        ).sortedBy { it.ts }
-
-        val minDistance = 65.dp.toPx()
-        for (i in 1 until markers.size) {
-            val dist = abs(xOf(markers[i].ts) - xOf(markers[i - 1].ts))
-            if (dist < minDistance) {
-                markers[i].above = !markers[i - 1].above
-            }
-        }
-
-        val dotRadius = 3.5.dp.toPx()
-        val stemLength = 36.dp.toPx()
-
-        markers.forEach { m ->
-            val mx = xOf(m.ts)
-            val my = yOf(m.v)
-
-            val stemEnd = if (m.above) {
-                (my - stemLength).coerceAtLeast(45.dp.toPx())
-            } else {
-                (my + stemLength).coerceAtMost(h - 45.dp.toPx())
-            }
-
-            drawLine(
-                color = m.color.copy(alpha = 0.6f),
-                start = Offset(mx, my),
-                end = Offset(mx, stemEnd),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
-            )
-
-            drawGlowDot(
-                center = Offset(mx, my),
-                color = m.color,
-                surfaceColor = surfaceColor,
-                radius = dotRadius
-            )
-
-            drawMarkerLabels(
-                mx = mx,
-                stemEnd = stemEnd,
-                above = m.above,
-                label = m.label,
-                sub = m.sub,
-                date = m.date,
-                labelColor = m.color.toArgb(),
-                subColor = neutralColor.copy(alpha = 0.6f).toArgb(),
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// BodyCompositionStatePlaneCard
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun BodyCompositionPlaneCard(pattern: BodyCompositionPattern, modifier: Modifier = Modifier) {
-    val history  = pattern.history
-    val locale   = ComposeLocale.current.platformLocale
-    val shortFmt = DateTimeFormatter.ofPattern("MMM yy", locale)
-
-    var selectedIndex by remember { mutableStateOf<Int?>(null) }
-
-    val transition = remember { Animatable(1f) }
-    LaunchedEffect(pattern.windowStartDate) {
-        transition.snapTo(0f)
-        transition.animateTo(1f, tween(800, easing = EaseOutCubic))
-    }
-
-    val pulseAnim = remember { Animatable(0f) }
-    LaunchedEffect(selectedIndex) {
-        pulseAnim.snapTo(0f)
-        while (true) {
-            pulseAnim.animateTo(1f, tween(1100, easing = EaseOutCubic))
-            pulseAnim.animateTo(0f, tween(700))
-        }
-    }
-
-    val colorScheme = MaterialTheme.colorScheme
-
-    val mapped = remember(pattern, history) {
-        val allPoints   = history + pattern
-        val maxAbsDelta = allPoints.maxOfOrNull { p ->
-            max(abs(p.fatDelta), abs(p.muscleDelta))
-        }?.takeIf { it > 0.1f } ?: 1.0f
-        val edgePadding = 0.2f
-        val scale       = (0.5f - edgePadding) / maxAbsDelta
-
-        fun map(p: BodyCompositionPattern): Pair<Float, Float> {
-            val x = 0.5f + (p.fatDelta * scale)
-            val y = 0.5f - (p.muscleDelta * scale)
-            return x.coerceIn(0.05f, 0.95f) to y.coerceIn(0.05f, 0.95f)
-        }
-        history.map { map(it) } to map(pattern)
-    }
-
-    val (historyMappedPoints, currentPoint) = mapped
-    val (currentX, currentY) = currentPoint
-
-    val displayedPattern = selectedIndex?.let { history.getOrNull(it)?.pattern } ?: pattern.pattern
-    val shownEntry       = selectedIndex?.let { history.getOrNull(it) }
-
-    val summaryText = when {
-        shownEntry != null && shownEntry.pattern == CompositionPatternType.UNDEFINED ->
-            stringResource(R.string.insights_pattern_summary_undefined_with_data, shownEntry.windowStartDate.format(shortFmt))
-        else -> when (displayedPattern) {
-            CompositionPatternType.FAT_GAIN          -> stringResource(R.string.insights_pattern_summary_fat_gain)
-            CompositionPatternType.MUSCLE_AND_FAT_GAIN -> stringResource(R.string.insights_pattern_summary_fat_gain_with_muscle)
-            CompositionPatternType.MUSCLE_GAIN       -> stringResource(R.string.insights_pattern_summary_muscle_gain)
-            CompositionPatternType.WEIGHT_LOSS_MIXED -> stringResource(R.string.insights_pattern_summary_weight_loss_mixed)
-            CompositionPatternType.FAT_LOSS          -> stringResource(R.string.insights_pattern_summary_fat_loss)
-            CompositionPatternType.RECOMPOSITION     -> stringResource(R.string.insights_pattern_summary_recomposition)
-            CompositionPatternType.STABLE            -> stringResource(R.string.insights_pattern_summary_stable)
-            CompositionPatternType.UNDEFINED         -> stringResource(R.string.insights_pattern_summary_undefined)
-        }
-    }
-
-    InsightCard(title = stringResource(R.string.insights_section_body_pattern), confidence = pattern.confidence, modifier = modifier) {
-        Spacer(Modifier.height(12.dp))
-
-        Box(modifier = Modifier.fillMaxWidth().height(240.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width; val h = size.height
-
-                // Grid lines — center axes drawn thicker
-                for (i in 1..5) {
-                    val isAxis      = i == 3
-                    val alpha       = if (isAxis) 0.4f else 0.2f
-                    val strokeWidth = if (isAxis) 1.5f else 0.8f
-                    val color       = colorScheme.onSurface.copy(alpha = alpha)
-                    drawLine(color, Offset(w * i / 6f, 0f), Offset(w * i / 6f, h), strokeWidth)
-                    drawLine(color, Offset(0f, h * i / 6f), Offset(w, h * i / 6f), strokeWidth)
-                }
-
-                // History points — glow if selected, dimmed otherwise
-                historyMappedPoints.forEachIndexed { index, (hx, hy) ->
-                    val center   = Offset(hx * w, hy * h)
-                    val isActive = selectedIndex == index
-                    if (isActive) {
-                        drawCircle(colorScheme.primary.copy(alpha = 0.12f + 0.13f * (1f - pulseAnim.value)), 22f + pulseAnim.value * 12f, center)
-                        drawCircle(colorScheme.primary.copy(alpha = 0.28f), 18f, center)
-                        drawCircle(colorScheme.primary, 9f, center)
-                        drawCircle(colorScheme.surface.copy(alpha = 0.55f), 3.5f, center)
-                    } else {
-                        drawCircle(colorScheme.onSurface.copy(alpha = 0.10f), 9f, center)
-                        drawCircle(colorScheme.onSurface.copy(alpha = 0.22f), 5f, center)
-                    }
-                }
-
-                // Current point — animated from last history position, pulsing when active
-                val lastHistoryOffset = historyMappedPoints.lastOrNull()?.let { (hx, hy) -> Offset(hx * w, hy * h) }
-                val target   = Offset(currentX * w, currentY * h)
-                val animated = Offset(
-                    lerp(lastHistoryOffset?.x ?: target.x, target.x, transition.value),
-                    lerp(lastHistoryOffset?.y ?: target.y, target.y, transition.value),
+    InsightSection(stringResource(R.string.insights_unusual), modifier) {
+        RowGroup(Modifier.padding(top = 16.dp)) {
+            measurements.forEach { measurement ->
+                ValueRow(
+                    title = LocaleUtils.formatCompactDate(LocaleUtils.toLocalDate(measurement.timestamp)),
+                    supporting = measurement.comment,
+                    value = LocaleUtils.formatChange(measurement.deviation, type.unit, computed = true),
+                    onClick = { onOpen(measurement) },
                 )
-                if (selectedIndex == null) {
-                    drawCircle(colorScheme.primary.copy(alpha = 0.10f + 0.12f * (1f - pulseAnim.value)), 26f + pulseAnim.value * 14f, animated)
-                    drawCircle(colorScheme.primary.copy(alpha = 0.25f), 20f, animated)
-                    drawCircle(colorScheme.primary, 10f, animated)
-                    drawCircle(colorScheme.surface.copy(alpha = 0.55f), 4f, animated)
-                } else {
-                    drawCircle(colorScheme.onSurface.copy(alpha = 0.08f), 20f, animated)
-                    drawCircle(colorScheme.onSurface.copy(alpha = 0.20f), 10f, animated)
-                }
-            }
-
-            // Zone corner labels
-            Column(
-                modifier            = Modifier.fillMaxSize().padding(12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TrendLabel(stringResource(R.string.insights_label_recomposition), TrendDirection.UP,   invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_recomposition))
-                    TrendLabel(stringResource(R.string.insights_label_bulking),        TrendDirection.UP,   invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_bulking))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TrendLabel(stringResource(R.string.insights_label_mixed_loss),    TrendDirection.DOWN, invertColor = true,  tooltipText = stringResource(R.string.insights_zone_tooltip_mixed_loss))
-                    TrendLabel(stringResource(R.string.insights_label_fat_gain),      TrendDirection.UP,   invertColor = false, tooltipText = stringResource(R.string.insights_zone_tooltip_fat_gain))
-                }
             }
         }
-
-        if (history.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier              = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment     = Alignment.CenterVertically,
-            ) {
-                SuggestionChip(
-                    onClick = { selectedIndex = null },
-                    label   = { Text(stringResource(R.string.insights_stat_now), maxLines = 1, style = MaterialTheme.typography.labelSmall, overflow = TextOverflow.Ellipsis) },
-                    colors  = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = if (selectedIndex == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        labelColor     = if (selectedIndex == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
-                    ),
-                )
-                history.asReversed().forEachIndexed { reversedIdx, p ->
-                    val originalIdx = history.size - 1 - reversedIdx
-                    val isSelected  = selectedIndex == originalIdx
-                    SuggestionChip(
-                        onClick = { selectedIndex = if (isSelected) null else originalIdx },
-                        label   = { Text(p.windowStartDate.format(shortFmt), maxLines = 1, style = MaterialTheme.typography.labelSmall, overflow = TextOverflow.Ellipsis) },
-                        colors  = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            labelColor     = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
-                        ),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        InsightSummaryText(summaryText)
     }
 }
 
-// ---------------------------------------------------------------------------
-// WeekdayPatternCard
-// ---------------------------------------------------------------------------
+private class Bar(val label: String, val value: Float, val text: String?, val isMain: Boolean)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Bars above and below a zero line, one per month. */
 @Composable
-private fun WeekdayPatternCard(pattern: WeekdayPattern, modifier: Modifier = Modifier) {
-    val locale = ComposeLocale.current.platformLocale
-    var animationPlayed by remember { mutableStateOf(false) }
-    LaunchedEffect(pattern) { animationPlayed = true }
-
-    InsightCard(title = stringResource(R.string.insights_section_weekday), confidence = pattern.confidence, modifier = modifier) {
-        Spacer(Modifier.height(8.dp))
-        val maxAbs = pattern.deviationByDay.values.maxOfOrNull { abs(it) }?.takeIf { it > 0f } ?: 1f
-
-        DayOfWeek.entries.forEachIndexed { index, day ->
-            val deviation   = pattern.deviationByDay[day] ?: 0f
-            val count       = pattern.measurementCountByDay[day] ?: 0
-            val targetWidth = (abs(deviation) / maxAbs).coerceIn(0f, 1f)
-
-            val animatedWidth by animateFloatAsState(
-                targetValue   = if (animationPlayed) targetWidth else 0f,
-                animationSpec = tween(durationMillis = ANIM_DURATION_MS, delayMillis = index * 60, easing = EaseOutCubic),
-                label         = "weekday_bar_$index",
-            )
-            val barColor = when {
-                deviation > 0f -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f + 0.4f * animatedWidth)
-                deviation < 0f -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f + 0.4f * animatedWidth)
-                else           -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-            }
-
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(day.getDisplayName(TextStyle.SHORT, locale), style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(36.dp))
-
-                Box(modifier = Modifier.weight(1f).height(14.dp)) {
-                    val tooltipState = rememberTooltipState(isPersistent = true)
-                    val tooltipScope = rememberCoroutineScope()
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                        tooltip = {
-                            PlainTooltip {
-                                Text(
-                                    text  = buildString {
-                                        appendLine(day.getDisplayName(TextStyle.FULL, locale))
-                                        appendLine("Ø ${LocaleUtils.formatValueForDisplay((pattern.overallMean + deviation).toString(), pattern.type.unit)}")
-                                        append(LocaleUtils.formatValueForDisplay(deviation.toString(), pattern.type.unit, includeSign = true))
-                                        append(" ($count)")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        },
-                        state    = tooltipState,
-                        modifier = Modifier.fillMaxHeight().fillMaxWidth(animatedWidth.coerceAtLeast(0.02f)).clickable { tooltipScope.launch { tooltipState.show() } },
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) { drawRoundRect(color = barColor, cornerRadius = CornerRadius(4f)) }
-                    }
+private fun MonthBars(bars: List<Bar>, color: Color) {
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyMedium
+    val reveal = rememberReveal()
+    val description = bars.mapNotNull { bar -> bar.text?.let { "${bar.label} $it" } }.joinToString()
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .semantics { contentDescription = description }
+            .drawWithCache {
+                val labels = bars.map { bar ->
+                    val labelStyle = if (bar.isMain) style.copy(color = colors.onSurface, fontWeight = FontWeight.SemiBold)
+                    else style.copy(color = colors.onSurfaceVariant)
+                    measurer.measure(bar.label, labelStyle) to bar.text?.let { measurer.measure(it, labelStyle) }
                 }
-
-                Spacer(Modifier.width(8.dp))
-                Text(LocaleUtils.formatValueForDisplay(deviation.toString(), pattern.type.unit, includeSign = true), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(4.dp))
-                Text("($count)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        InsightSummaryText(
-            when (pattern.confidence) {
-                InsightConfidence.HIGH -> stringResource(R.string.insights_weekday_summary_high, pattern.heaviestDay?.getDisplayName(TextStyle.FULL, locale) ?: "-", pattern.lightestDay?.getDisplayName(TextStyle.FULL, locale) ?: "-")
-                else                  -> stringResource(R.string.insights_weekday_summary_low)
-            }
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// SeasonalPatternCard
-// ---------------------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SeasonalPatternCard(pattern: SeasonalPattern, modifier: Modifier = Modifier) {
-    val locale = ComposeLocale.current.platformLocale
-    var animationPlayed by remember { mutableStateOf(false) }
-    LaunchedEffect(pattern) { animationPlayed = true }
-
-    InsightCard(title = stringResource(R.string.insights_section_seasonal), confidence = pattern.confidence, modifier = modifier) {
-        Spacer(Modifier.height(8.dp))
-
-        val allValues       = pattern.averageValueByMonthAndYear.values.flatMap { it.values }
-        val minVal          = allValues.minOrNull() ?: 0f
-        val maxVal          = allValues.maxOrNull() ?: 1f
-        val range           = (maxVal - minVal).takeIf { it > 0f } ?: 1f
-        val sortedYears     = pattern.averageValueByMonthAndYear.keys.sorted()
-        val primaryColor    = MaterialTheme.colorScheme.primary
-        val surfaceColor    = MaterialTheme.colorScheme.surfaceVariant
-        val noDataLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.width(36.dp))
-            Month.entries.forEach { month ->
-                Text(month.getDisplayName(TextStyle.NARROW, locale), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-
-        sortedYears.forEachIndexed { yearIndex, year ->
-            val monthMap = pattern.averageValueByMonthAndYear[year] ?: emptyMap()
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(year.toString(), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(36.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                Month.entries.forEachIndexed { monthIndex, month ->
-                    val avg       = monthMap[month]
-                    val intensity = avg?.let { ((it - minVal) / range).coerceIn(0f, 1f) } ?: -1f
-                    val target    = if (intensity < 0f) surfaceColor.copy(alpha = 0.3f) else primaryColor.copy(alpha = 0.2f + 0.8f * intensity)
-                    val cellColor by animateColorAsState(
-                        targetValue   = if (animationPlayed) target else surfaceColor.copy(alpha = 0f),
-                        animationSpec = tween(durationMillis = ANIM_DURATION_MS, delayMillis = (yearIndex * 12 + monthIndex) * 20, easing = EaseOutCubic),
-                        label         = "heatmap_${year}_${month.value}",
-                    )
-
-                    Box(modifier = Modifier.weight(1f).height(18.dp).padding(1.dp), contentAlignment = Alignment.Center) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawRoundRect(color = cellColor, cornerRadius = CornerRadius(3f))
-                            if (avg == null) drawLine(noDataLineColor, Offset(0f, size.height), Offset(size.width, 0f), 1.dp.toPx())
+                val lineHeight = labels.maxOf { it.first.size.height }.toFloat()
+                val gap = 6.dp.toPx()
+                val highest = maxOf(bars.maxOf { it.value }, 0f)
+                val lowest = minOf(bars.minOf { it.value }, 0f)
+                val top = lineHeight + 2 * gap
+                val hasTextBelow = bars.any { it.value < 0 && it.text != null }
+                val space = size.height - top - lineHeight - 2 * gap - if (hasTextBelow) lineHeight + gap else 0f
+                val perUnit = if (highest > lowest) space / (highest - lowest) else 0f
+                val zero = top + highest * perUnit
+                val slot = size.width / bars.size
+                val barWidth = minOf(56.dp.toPx(), slot - 8.dp.toPx())
+                onDrawBehind {
+                    bars.forEachIndexed { index, bar ->
+                        val center = slot * index + slot / 2
+                        val length = maxOf(abs(bar.value) * perUnit, 4.dp.toPx()) * reveal.value
+                        val barTop = if (bar.value < 0) zero else zero - length
+                        drawRoundRect(
+                            color = if (bar.isMain) color else colors.secondaryContainer,
+                            topLeft = Offset(center - barWidth / 2, barTop),
+                            size = Size(barWidth, length),
+                            cornerRadius = CornerRadius(minOf(8.dp.toPx(), barWidth / 2)),
+                        )
+                        val (label, value) = labels[index]
+                        value?.let {
+                            val y = if (bar.value < 0) barTop + length + gap / 2 else barTop - gap / 2 - it.size.height
+                            drawText(it, topLeft = Offset(center - it.size.width / 2, y), alpha = reveal.value)
                         }
-                        if (avg != null) {
-                            val tooltipState = rememberTooltipState(isPersistent = true)
-                            val tooltipScope = rememberCoroutineScope()
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                                tooltip = { PlainTooltip { Text("${month.getDisplayName(TextStyle.SHORT, locale)} $year\n${LocaleUtils.formatValueForDisplay(avg.toString(), pattern.type.unit)}", style = MaterialTheme.typography.labelSmall) } },
-                                state    = tooltipState,
-                                modifier = Modifier.fillMaxSize().clickable { tooltipScope.launch { tooltipState.show() } },
-                            ) {}
-                        }
+                        drawText(label, topLeft = Offset(center - label.size.width / 2, size.height - lineHeight))
                     }
+                    drawLine(colors.outline, Offset(0f, zero), Offset(size.width, zero), 1.dp.toPx())
                 }
             }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        InsightSummaryText(
-            when (pattern.confidence) {
-                InsightConfidence.HIGH -> stringResource(R.string.insights_seasonal_summary_high, pattern.highestMonth?.getDisplayName(TextStyle.FULL, locale) ?: "-", pattern.lowestMonth?.getDisplayName(TextStyle.FULL, locale) ?: "-")
-                else                  -> stringResource(R.string.insights_seasonal_summary_low)
-            }
-        )
-    }
+    )
 }
 
-// ---------------------------------------------------------------------------
-// AnomaliesCard
-// ---------------------------------------------------------------------------
-
+/** Lets a picture grow in once, when it first appears. */
 @Composable
-private fun AnomaliesCard(
-    anomalies: List<MeasurementAnomaly>,
-    basedOnCount: Int,
-    onAnomalyClick: (MeasurementAnomaly) -> Unit,
-) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    val visible = remember(anomalies, showAll) { if (showAll) anomalies else anomalies.take(ANOMALIES_INITIAL_COUNT) }
-
-    InsightCard(title = stringResource(R.string.insights_section_anomalies), confidence = null) {
-        when {
-            basedOnCount < MeasurementInsightsUseCase.ANOMALY_WINDOW_SIZE -> {
-                Spacer(Modifier.height(8.dp))
-                InsightSummaryText(stringResource(R.string.insights_placeholder_anomalies, MeasurementInsightsUseCase.ANOMALY_WINDOW_SIZE))
-            }
-            anomalies.isEmpty() -> {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.insights_anomalies_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            else -> {
-                visible.forEachIndexed { index, anomaly ->
-                    if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                    AnomalyRow(anomaly, onAnomalyClick)
-                }
-                if (anomalies.size > ANOMALIES_INITIAL_COUNT) {
-                    TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(if (showAll) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-    }
+private fun rememberReveal(): Animatable<Float, *> {
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(durationMillis = 500)) }
+    return reveal
 }
 
-@Composable
-private fun AnomalyRow(anomaly: MeasurementAnomaly, onAnomalyClick: (MeasurementAnomaly) -> Unit) {
-    val locale        = ComposeLocale.current.platformLocale
-    val dateFormatter = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+private fun monthName(month: TemporalAccessor, skeleton: String = "LLLL"): String = LocaleUtils.dateFormatter(skeleton).format(month)
 
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onAnomalyClick(anomaly) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(anomaly.date.format(dateFormatter), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-            Text(LocaleUtils.formatValueForDisplay(anomaly.value.toString(), anomaly.type.unit), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text     = stringResource(R.string.insights_anomaly_deviation, LocaleUtils.formatValueForDisplay(anomaly.deviation.toString(), anomaly.type.unit, includeSign = true), LocaleUtils.formatValueForDisplay(anomaly.expectedValue.toString(), anomaly.type.unit)),
-            style    = MaterialTheme.typography.bodySmall,
-            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 22.dp),
-        )
-        anomaly.comment?.let { comment ->
-            Spacer(Modifier.height(2.dp))
-            Text(stringResource(R.string.insights_anomaly_comment, comment), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp))
-        }
+private fun withUnit(text: String, unit: UnitType): String =
+    listOf(text, unit.displayName).filter { it.isNotEmpty() }.joinToString(", ")
+
+private fun magnitude(change: Float, unit: UnitType): String =
+    LocaleUtils.formatMeasurement(abs(change), unit, computed = true)
+
+private fun changeWithoutUnit(change: Float, unit: UnitType): String =
+    LocaleUtils.formatChange(change, unit, computed = true).let {
+        if (unit == UnitType.ST) it else it.removeSuffix(unit.displayName).trimEnd()
     }
-}
-
-// ---------------------------------------------------------------------------
-// Shared layout components
-// ---------------------------------------------------------------------------
-
-/**
- * Base card wrapping all insight sections.
- * Shows a LOW confidence chip in the header when data is limited.
- */
-@Composable
-private fun InsightCard(
-    title: String,
-    confidence: InsightConfidence?,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Card(modifier = modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Fixed minimum height, so titles line up whether or not the confidence chip is shown.
-            Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                if (confidence == InsightConfidence.LOW) {
-                    Spacer(Modifier.width(8.dp))
-                    SuggestionChip(
-                        onClick = {},
-                        label   = { Text(stringResource(R.string.insights_confidence_low), style = MaterialTheme.typography.labelSmall) },
-                        colors  = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), labelColor = MaterialTheme.colorScheme.onErrorContainer),
-                    )
-                }
-            }
-            content()
-        }
-    }
-}
-
-/** Dimmed placeholder card shown when a section lacks sufficient data. */
-@Composable
-private fun InsightPlaceholderCard(title: String, message: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier  = modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
-            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** Italic summary sentence at the bottom of each insight card. */
-@Composable
-private fun InsightSummaryText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-// ---------------------------------------------------------------------------
-// TrendLabel (used in BodyCompositionStatePlaneCard zone corners)
-// ---------------------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TrendLabel(
-    label: String,
-    trend: TrendDirection,
-    invertColor: Boolean = false,
-    tooltipText: String,
-) {
-    val icon  = trend.toIcon()
-    val color = when (trend) {
-        TrendDirection.UP     -> if (invertColor) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-        TrendDirection.DOWN   -> if (invertColor) MaterialTheme.colorScheme.error    else MaterialTheme.colorScheme.tertiary
-        TrendDirection.STABLE -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val tooltipState = rememberTooltipState(isPersistent = true)
-    val scope        = rememberCoroutineScope()
-
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-        tooltip = { PlainTooltip { Text(tooltipText, style = MaterialTheme.typography.bodySmall) } },
-        state   = tooltipState,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { scope.launch { tooltipState.show() } }) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(3.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = color)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// InsightChip
-// ---------------------------------------------------------------------------
-
-enum class InsightChipSentiment { GOOD, BAD, WARN, NEUTRAL }
-
-/**
- * Compact sentiment chip used in insight cards.
- * Uses [Surface] instead of Material3 [SuggestionChip] for tighter padding.
- * Supports an optional [icon] (e.g., for trend arrows).
- */
-@Composable
-fun InsightChip(
-    label: String,
-    sentiment: InsightChipSentiment = InsightChipSentiment.NEUTRAL,
-    icon: ImageVector? = null,
-) {
-    val containerColor = when (sentiment) {
-        InsightChipSentiment.GOOD    -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
-        InsightChipSentiment.BAD     -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-        InsightChipSentiment.WARN    -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-        InsightChipSentiment.NEUTRAL -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    }
-    val labelColor = when (sentiment) {
-        InsightChipSentiment.GOOD    -> MaterialTheme.colorScheme.onTertiaryContainer
-        InsightChipSentiment.BAD     -> MaterialTheme.colorScheme.onErrorContainer
-        InsightChipSentiment.WARN    -> MaterialTheme.colorScheme.onSecondaryContainer
-        InsightChipSentiment.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        shape  = MaterialTheme.shapes.extraLarge,
-        color  = containerColor,
-        border = BorderStroke(0.5.dp, labelColor.copy(alpha = 0.3f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = labelColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = labelColor
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Shared DrawScope extensions
-// ---------------------------------------------------------------------------
-
-/**
- * Draws a glow dot — used for sparkline markers and composition plane points.
- * Three concentric circles create a soft glow effect matching the composition plane style.
- */
-fun DrawScope.drawGlowDot(
-    center: Offset,
-    color: Color,
-    surfaceColor: Color,
-    radius: Float,
-) {
-    drawCircle(color = color.copy(alpha = 0.15f), radius = radius * 3f, center = center)
-    drawCircle(color = color.copy(alpha = 0.30f), radius = radius * 2f, center = center)
-    drawCircle(color = surfaceColor,              radius = radius + 1.5.dp.toPx(), center = center)
-    drawCircle(color = color,                     radius = radius, center = center)
-}
-
-/**
- * Draws value and sub-label text for a sparkline marker using the native canvas.
- * Placement is determined by [above] — labels go on the opposite side of the stem end.
- */
-fun DrawScope.drawMarkerLabels(
-    mx: Float,
-    stemEnd: Float,
-    above: Boolean,
-    label: String,
-    sub: String,
-    date: LocalDate,
-    labelColor: Int,
-    subColor: Int,
-) {
-    val paint = android.graphics.Paint().apply {
-        isAntiAlias = true
-        textAlign   = android.graphics.Paint.Align.CENTER
-    }
-
-    val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-        .withLocale(Locale.getDefault())
-    val dateText = date.format(dateFormatter)
-    val lineGap  = 12.dp.toPx()
-
-    val subY: Float
-    val labelY: Float
-    val dateY: Float
-
-    if (above) {
-        dateY  = stemEnd - 6.dp.toPx()
-        labelY = dateY - lineGap
-        subY   = labelY - lineGap
-    } else {
-        subY   = stemEnd + 6.dp.toPx() + 8.sp.toPx()
-        labelY = subY + lineGap
-        dateY  = labelY + lineGap
-    }
-
-    paint.textSize = 9.sp.toPx()
-    paint.color    = subColor
-    paint.isFakeBoldText = false
-    drawContext.canvas.nativeCanvas.drawText(sub, mx, subY, paint)
-
-    paint.textSize = 10.sp.toPx()
-    paint.color    = labelColor
-    paint.isFakeBoldText = true
-    drawContext.canvas.nativeCanvas.drawText(label, mx, labelY, paint)
-
-    paint.textSize = 8.sp.toPx()
-    paint.color    = subColor
-    paint.alpha    = (0.7f * 255).toInt()
-    drawContext.canvas.nativeCanvas.drawText(dateText, mx, dateY, paint)
-}
-
-// ---------------------------------------------------------------------------
-// Extension helpers
-// ---------------------------------------------------------------------------
-
-/** Maps [TrendDirection] to its corresponding icon vector. */
-private fun TrendDirection.toIcon(): ImageVector = when (this) {
-    TrendDirection.UP     -> Icons.AutoMirrored.Filled.TrendingUp
-    TrendDirection.DOWN   -> Icons.AutoMirrored.Filled.TrendingDown
-    TrendDirection.STABLE -> Icons.AutoMirrored.Filled.TrendingFlat
-}
-
-/**
- * Maps [TrendDirection] to [InsightChipSentiment] for weight/fat loss context.
- * DOWN = good (losing weight), UP = bad, STABLE = neutral.
- */
-private fun TrendDirection.toSentiment(): InsightChipSentiment = when (this) {
-    TrendDirection.DOWN   -> InsightChipSentiment.GOOD
-    TrendDirection.UP     -> InsightChipSentiment.BAD
-    TrendDirection.STABLE -> InsightChipSentiment.NEUTRAL
-}

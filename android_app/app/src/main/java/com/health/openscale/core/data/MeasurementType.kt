@@ -86,6 +86,8 @@ data class MeasurementType(
     @Ignore
     fun isUserOwned(): Boolean = identity.startsWith(USER_PREFIX)
 
+    val isNumeric: Boolean get() = inputType == InputFieldType.FLOAT || inputType == InputFieldType.INT
+
     /**
      * Display name: predefined types resolve their localized string resource (the stored
      * [name] stays null and is ignored), all other types show the stored [name].
