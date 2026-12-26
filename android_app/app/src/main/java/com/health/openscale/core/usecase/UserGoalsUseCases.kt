@@ -32,7 +32,6 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,9 +39,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-
-/** Derived from the sign of `goalValue` minus the value at the start — never stored. */
-private enum class ProgressDirection { DOWN, UP, HOLD }
 
 /** How far one tracked measurement type has come since its start point. */
 data class GoalProgress(
@@ -60,11 +56,6 @@ data class GoalProgress(
     val goalFraction: Float?,
     /** Days from today to [goalTargetDate]; negative once it has passed. */
     val daysToTarget: Int?,
-    /**
-     * Date of the earliest reading of the unbroken run of readings that meet the goal, or null
-     * when the latest one does not. Answers "how long have I been holding it".
-     */
-    val inGoalSince: LocalDate?,
     /** Signed remainder to the target. */
     val remainingToGoal: Float,
     /** When the target is reached if the current trend goes on; null when it leads elsewhere. */
@@ -118,9 +109,6 @@ class UserGoalsUseCases @Inject constructor(
             .flowOn(Dispatchers.Default)
 
     companion object {
-        /** A change smaller than this share of the start value reads as holding, not moving. */
-        private const val HOLD_THRESHOLD = 0.005f
-
         private const val MIN_RELATIVE_DENOMINATOR = 1e-6f
 
         /** A forecast further away says more about noise than about the goal. */
@@ -181,22 +169,6 @@ class UserGoalsUseCases @Inject constructor(
 
             val goalValue = goal.goalValue
             val span = goalValue - startValue
-            val direction = classifyDirection(span, startValue)
-
-            // Walk back from the newest reading while the goal still holds; the first one that
-            // breaks it ends the run. A hold goal has no side to be on, so it has no run either.
-            val inGoalSince = when (direction) {
-                ProgressDirection.DOWN, ProgressDirection.UP -> {
-                    val meetsGoal = { v: Float ->
-                        if (direction == ProgressDirection.DOWN) v <= goalValue else v >= goalValue
-                    }
-                    series.asReversed()
-                        .takeWhile { meetsGoal(it.value) }
-                        .lastOrNull()
-                        ?.let { toLocalDate(it.time, zone) }
-                }
-                else -> null
-            }
             val goalFraction = if (abs(span) >= MIN_RELATIVE_DENOMINATOR) {
                 ((currentValue - startValue) / span).coerceIn(0f, 1f)
             } else {
@@ -214,7 +186,6 @@ class UserGoalsUseCases @Inject constructor(
                 goalTargetDate  = targetDate,
                 goalFraction    = goalFraction,
                 daysToTarget    = daysToTarget,
-                inGoalSince     = inGoalSince,
                 remainingToGoal = goalValue - currentValue,
                 expectedDate    = expectedDate(series, goalValue - currentValue, zone, today),
             )
@@ -231,16 +202,6 @@ class UserGoalsUseCases @Inject constructor(
             val days = remaining / perDay
             if (days.isNaN() || days <= 0 || days > MAX_FORECAST_DAYS) return null
             return toLocalDate(last.time, zone).plusDays(days.roundToLong()).takeIf { it > today }
-        }
-
-        /** Relative threshold, so 0.2 kg on 85 kg holds while 0.2 % on 24 % body fat moves. */
-        private fun classifyDirection(change: Float, reference: Float): ProgressDirection {
-            val threshold = max(abs(reference) * HOLD_THRESHOLD, MIN_RELATIVE_DENOMINATOR)
-            return when {
-                change > threshold  -> ProgressDirection.UP
-                change < -threshold -> ProgressDirection.DOWN
-                else                -> ProgressDirection.HOLD
-            }
         }
 
         private fun toLocalDate(timestampMillis: Long, zone: ZoneId): LocalDate =

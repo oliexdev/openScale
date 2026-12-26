@@ -388,7 +388,7 @@ class ImportExportUseCasesTest {
         // Identity-derived, so the column is stable across renames and languages.
         assertThat(file.readLines().first()).contains("SEGMENTAL_FAT_LEFT_ARM")
 
-        crud.update(leftArm.copy(name = "Fett Arm links")).getOrThrow()
+        crud.edit(listOf(leftArm.id)) { it.copy(name = "Fett Arm links") }.getOrThrow()
         repo.deleteAllMeasurementsForUser(userId)
         useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()
 

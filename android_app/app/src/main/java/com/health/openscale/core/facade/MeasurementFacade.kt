@@ -278,9 +278,6 @@ class MeasurementFacade @Inject constructor(
     suspend fun previewFormulas(type: MeasurementType, measurement: MeasurementWithValues) =
         transformation.previewFormulas(type, measurement)
 
-    suspend fun updateMeasurementType(type: MeasurementType): Result<Unit> =
-        typeCrud.update(type)
-
     suspend fun deleteMeasurementType(type: MeasurementType): Result<Unit> =
         typeCrud.delete(type)
 
@@ -306,15 +303,12 @@ class MeasurementFacade @Inject constructor(
         value: Float,
         userEvaluationContext: UserEvaluationContext,
         measurement: MeasurementWithValues,
-        weightKg: Float? = weightKgOf(measurement),
-    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement, weightKg)
+    ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement)
 
     fun isEvaluated(type: MeasurementType, source: MeasurementSource?) = evaluationUseCases.isEvaluated(type, source)
 
     fun normalRangeOf(type: MeasurementType, userEvaluationContext: UserEvaluationContext, measurement: MeasurementWithValues) =
         evaluationUseCases.normalRangeOf(type, userEvaluationContext, measurement)
-
-    fun weightKgOf(measurement: MeasurementWithValues) = MeasurementEvaluationUseCases.weightKgOf(measurement)
 
     fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
         evaluationUseCases.plausibleRangeFor(type, measurement)
@@ -327,13 +321,4 @@ class MeasurementFacade @Inject constructor(
 
     fun validRangeFor(key: MeasurementType.Key<*>, source: MeasurementSource?) =
         evaluationUseCases.validRangeFor(key, source)
-
-    // -------------------------------------------------------------------------
-    // Selection helper
-    // -------------------------------------------------------------------------
-
-    fun findClosestMeasurement(
-        selectedTimestamp: Long,
-        items: List<MeasurementWithValues>,
-    ) = query.findClosestMeasurement(selectedTimestamp, items)
 }

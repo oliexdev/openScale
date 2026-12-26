@@ -327,21 +327,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun updateMeasurementType(type: MeasurementType, showSnackbar: Boolean = true) = viewModelScope.launch {
-        try {
-            measurementFacade.updateMeasurementType(type).getOrThrow()
-            if (showSnackbar) {
-                showSnackbar(
-                    R.string.measurement_type_updated_successfully,
-                    listOf(type.name.orEmpty())
-                )
-            }
-        } catch (e: Exception) {
-            LogManager.e(TAG, "updateMeasurementType failed", e)
-            showSnackbar(R.string.measurement_type_updated_error, listOf(type.name.orEmpty()))
-        }
-    }
-
     fun deleteMeasurementType(type: MeasurementType) = viewModelScope.launch {
         try {
             measurementFacade.deleteMeasurementType(type).getOrThrow()

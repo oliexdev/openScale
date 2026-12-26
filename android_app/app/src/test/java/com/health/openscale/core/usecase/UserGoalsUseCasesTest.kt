@@ -199,8 +199,6 @@ class UserGoalsUseCasesTest {
         ).single()
 
         assertThat(progress.goalFraction).isNull()
-        // A goal that asks for no change has no side to be on, so nothing counts as holding it.
-        assertThat(progress.inGoalSince).isNull()
     }
 
     @Test
@@ -224,19 +222,6 @@ class UserGoalsUseCasesTest {
         ).single()
 
         assertThat(gaining.goalFraction!!).isWithin(0.001f).of(0.4f)
-    }
-
-    @Test
-    fun theGoalSideComesFromTheTarget_notTheDailyReading() {
-        // Two days in and a kilo up, the intent is still to lose: were the side taken from the
-        // latest reading instead, 86.0 would count as meeting a 78.0 goal from above.
-        val progress = progressFor(
-            series(weight, 0L to 85.0f, 2L to 86.0f),
-            goals = listOf(goal(weight, goalValue = 78f)),
-            on = start.plusDays(2),
-        ).single()
-
-        assertThat(progress.inGoalSince).isNull()
     }
 
     @Test
@@ -296,37 +281,6 @@ class UserGoalsUseCasesTest {
         ).single()
 
         assertThat(progress.daysToTarget).isNull()
-    }
-
-    @Test
-    fun inGoalSince_marksTheStartOfTheUnbrokenRunThatMeetsTheGoal() {
-        val progress = progressFor(
-            // Dipped under 78 on day 20, back over on day 25, under again from day 30 on.
-            series(weight, 0L to 85.0f, 20L to 77.5f, 25L to 79.0f, 30L to 77.8f, 42L to 77.0f),
-            goals = listOf(goal(weight, goalValue = 78f)),
-        ).single()
-
-        assertThat(progress.inGoalSince).isEqualTo(start.plusDays(30))
-    }
-
-    @Test
-    fun inGoalSince_isNullWhileTheLatestReadingMissesTheGoal() {
-        val progress = progressFor(
-            series(weight, 0L to 85.0f, 30L to 77.5f, 42L to 79.0f),
-            goals = listOf(goal(weight, goalValue = 78f)),
-        ).single()
-
-        assertThat(progress.inGoalSince).isNull()
-    }
-
-    @Test
-    fun inGoalSince_worksForGainGoalsToo() {
-        val progress = progressFor(
-            series(weight, 0L to 70.0f, 30L to 75.5f, 42L to 76.0f),
-            goals = listOf(goal(weight, goalValue = 75f)),
-        ).single()
-
-        assertThat(progress.inGoalSince).isEqualTo(start.plusDays(30))
     }
 
     @Test

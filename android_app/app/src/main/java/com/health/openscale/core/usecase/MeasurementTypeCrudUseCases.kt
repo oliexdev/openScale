@@ -55,19 +55,9 @@ class MeasurementTypeCrudUseCases @Inject constructor(
         repository.insertMeasurementType(withIdentity(type, existing = null))
     }
 
-    /**
-     * Updates a measurement type without touching existing values.
-     *
-     * The editor rebuilds the entity from scratch on save, so the fields it does not show
-     * — the identity and isInternal — are restored from the stored row here; without this,
-     * every edit would silently clear them.
-     */
-    suspend fun update(type: MeasurementType): Result<Unit> = runCatching {
-        repository.updateMeasurementType(restored(type, repository.getMeasurementTypeById(type.id)))
-    }
-
-    private suspend fun restored(type: MeasurementType, stored: MeasurementType?) =
-        withIdentity(type, stored).copy(isInternal = stored?.isInternal ?: type.isInternal)
+    /** Keeps what no page may change by accident: the identity and isInternal. */
+    private suspend fun restored(type: MeasurementType, stored: MeasurementType) =
+        withIdentity(type, stored).copy(isInternal = stored.isInternal)
 
     private val edits = Mutex()
 
@@ -213,7 +203,7 @@ class MeasurementTypeCrudUseCases @Inject constructor(
         val oldUnit = originalType.unit
         val newUnit = updatedType.unit
 
-        // Update the type definition first — through the same identity rules as update(),
+        // Update the type definition first — through the same identity rules as edit(),
         // so an edited CSV column survives a simultaneous unit change.
         val identity = withIdentity(updatedType, originalType).identity
         val finalType = originalType.copy(

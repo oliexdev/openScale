@@ -26,7 +26,6 @@ import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
-import com.health.openscale.testutil.Fixtures
 import com.health.openscale.testutil.RoomTestSupport
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -55,34 +54,6 @@ class MeasurementQueryUseCasesTest {
 
     @After
     fun tearDown() = db.close()
-
-    // ---- findClosestMeasurement (pure) ------------------------------------------------------
-
-    @Test
-    fun findClosestMeasurement_emptyList_returnsNull() {
-        assertThat(query.findClosestMeasurement(Fixtures.ts(2025, 1, 10), emptyList())).isNull()
-    }
-
-    @Test
-    fun findClosestMeasurement_prefersSameDay_evenIfAnotherDayIsCloserInTime() {
-        val selected = Fixtures.ts(2025, 1, 10, hour = 1)
-        val sameDay = Fixtures.mwv(1, Fixtures.ts(2025, 1, 10, hour = 12), emptyList()) // same day, ~11h away
-        val prevDayCloser = Fixtures.mwv(2, Fixtures.ts(2025, 1, 9, hour = 23), emptyList()) // other day, ~2h away
-
-        val (index, match) = query.findClosestMeasurement(selected, listOf(sameDay, prevDayCloser))!!
-        assertThat(index).isEqualTo(0)
-        assertThat(match.measurement.id).isEqualTo(1)
-    }
-
-    @Test
-    fun findClosestMeasurement_noSameDay_returnsAbsoluteClosest() {
-        val selected = Fixtures.ts(2025, 1, 10, hour = 12)
-        val before = Fixtures.mwv(1, Fixtures.ts(2025, 1, 8, hour = 12), emptyList())
-        val after = Fixtures.mwv(2, Fixtures.ts(2025, 1, 11, hour = 12), emptyList()) // 1 day away — closest
-
-        val (_, match) = query.findClosestMeasurement(selected, listOf(before, after))!!
-        assertThat(match.measurement.id).isEqualTo(2)
-    }
 
     // ---- tags (pure) -------------------------------------------------------------------------
 

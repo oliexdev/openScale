@@ -22,11 +22,8 @@ import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.model.MeasurementWithValues
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 
 /**
  * Bundles read/query use cases around measurements.
@@ -34,7 +31,6 @@ import kotlin.math.abs
  * Contains:
  * - [getMeasurementsForUser]: stream all measurements (with values) for a user.
  * - [getMeasurementWithValuesById]: stream a single measurement (with values) by id.
- * - [findClosestMeasurement]: pick the item closest to a timestamp (prefers same-day).
  */
 @Singleton
 class MeasurementQueryUseCases @Inject constructor(
@@ -57,42 +53,6 @@ class MeasurementQueryUseCases @Inject constructor(
     /** Streams the global measurement type catalog. */
     fun getAllMeasurementTypes(): Flow<List<MeasurementType>> =
         databaseRepository.getAllMeasurementTypes()
-
-    /**
-     * Finds the item closest to [selectedTimestamp].
-     *
-     * Preference:
-     * 1) If there are items on the same **local** day, choose the nearest among them.
-     * 2) Otherwise, choose the nearest across the full list.
-     *
-     * @return Pair of (index, item) or `null` if [items] is empty.
-     */
-    fun findClosestMeasurement(
-        selectedTimestamp: Long,
-        items: List<MeasurementWithValues>
-    ): Pair<Int, MeasurementWithValues>? {
-        if (items.isEmpty()) return null
-
-        val zone = ZoneId.systemDefault()
-        val selectedDate = Instant.ofEpochMilli(selectedTimestamp).atZone(zone).toLocalDate()
-
-        // Candidates on the same local day
-        val sameDay = items.withIndex().filter { (_, mwv) ->
-            Instant.ofEpochMilli(mwv.measurement.timestamp).atZone(zone).toLocalDate() == selectedDate
-        }
-
-        val best = if (sameDay.isNotEmpty()) {
-            sameDay.minBy { (_, mwv) ->
-                abs(mwv.measurement.timestamp - selectedTimestamp)
-            }
-        } else {
-            items.withIndex().minByOrNull { (_, mwv) ->
-                abs(mwv.measurement.timestamp - selectedTimestamp)
-            }
-        }
-
-        return best?.let { it.index to it.value }
-    }
 
     /**
      * The `#tags` used in the user's comments with their use count, most frequent first (ties: most

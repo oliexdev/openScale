@@ -157,7 +157,7 @@ class MeasurementTypeCrudUseCasesTest {
         val created = useCase.resolveOrCreate(leftArmFat)!!
 
         // The editor rebuilds the entity from scratch, dropping identity and isInternal.
-        useCase.update(created.copy(identity = "", name = "Fett Arm links")).getOrThrow()
+        edit(created.copy(identity = "", name = "Fett Arm links"))
 
         val resolved = useCase.resolveOrCreate(leftArmFat)
         assertThat(resolved!!.id).isEqualTo(created.id)
@@ -174,7 +174,7 @@ class MeasurementTypeCrudUseCasesTest {
         assertThat(recreated!!.id).isNotEqualTo(created.id)
     }
 
-    // --- identities on add/update ----------------------------------------------
+    // --- identities on add/edit ------------------------------------------------
 
     @Test
     fun add_assignsAUserIdentityWithoutTheEditorKnowing() = runBlocking {
@@ -199,11 +199,11 @@ class MeasurementTypeCrudUseCasesTest {
     }
 
     @Test
-    fun update_restoresTheIdentityAndInternalFlagTheEditorDropped() = runBlocking {
+    fun edit_restoresTheIdentityAndInternalFlagTheEditorDropped() = runBlocking {
         val impedance = type(MeasurementType.IMPEDANCE)
         assertThat(impedance.isInternal).isTrue()
 
-        useCase.update(impedance.copy(identity = "", isInternal = false, color = 123)).getOrThrow()
+        edit(impedance.copy(identity = "", isInternal = false, color = 123))
 
         val after = typeById(impedance.id)
         assertThat(after.identity).isEqualTo(MeasurementType.IMPEDANCE.identity)
@@ -215,35 +215,37 @@ class MeasurementTypeCrudUseCasesTest {
 
     private suspend fun typeById(id: Int): MeasurementType = allTypes().first { it.id == id }
 
+    private suspend fun edit(type: MeasurementType) = useCase.edit(listOf(type.id)) { type }.getOrThrow()
+
     @Test
-    fun update_takesTheCsvColumnTheUserTypedIn() = runBlocking {
+    fun edit_takesTheCsvColumnTheUserTypedIn() = runBlocking {
         val id = useCase.add(MeasurementType(name = "Schritte")).getOrThrow().toInt()
 
         // What the editor sends when the CSV column field was edited.
-        useCase.update(typeById(id).copy(identity = "user.steps")).getOrThrow()
+        edit(typeById(id).copy(identity = "user.steps"))
 
         assertThat(typeById(id).identity).isEqualTo("user.steps")
         assertThat(MeasurementType.identityColumnKey(typeById(id).identity)).isEqualTo("STEPS")
     }
 
     @Test
-    fun update_keepsAUserIdentityWhenOnlyTheNameChanges() = runBlocking {
+    fun edit_keepsAUserIdentityWhenOnlyTheNameChanges() = runBlocking {
         val id = useCase.add(MeasurementType(name = "Schritte")).getOrThrow().toInt()
 
         // Frozen: a rename must not invalidate earlier exports.
-        useCase.update(typeById(id).copy(name = "Tagesschritte", identity = "")).getOrThrow()
+        edit(typeById(id).copy(name = "Tagesschritte", identity = ""))
 
         assertThat(typeById(id).identity).isEqualTo("user.schritte")
         assertThat(typeById(id).name).isEqualTo("Tagesschritte")
     }
 
     @Test
-    fun update_ignoresAClaimedIdentityOnTypesThatDoNotOwnOne() = runBlocking {
+    fun edit_ignoresAClaimedIdentityOnTypesThatDoNotOwnOne() = runBlocking {
         val fromScale = useCase.resolveOrCreate(leftArmFat)!!
         val builtIn = type(MeasurementType.BMI)
 
-        useCase.update(fromScale.copy(identity = "user.hijacked")).getOrThrow()
-        useCase.update(builtIn.copy(identity = "user.hijacked")).getOrThrow()
+        edit(fromScale.copy(identity = "user.hijacked"))
+        edit(builtIn.copy(identity = "user.hijacked"))
 
         assertThat(typeById(fromScale.id).identity).isEqualTo("ble.segmental.fat.left_arm")
         assertThat(typeById(builtIn.id).identity).isEqualTo(MeasurementType.BMI.identity)

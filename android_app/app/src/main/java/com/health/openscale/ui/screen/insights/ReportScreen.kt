@@ -355,10 +355,9 @@ private val RULE = 0xFFDCE1E6.toInt()
 private val ZEBRA = 0xFFF5F7F9.toInt()
 private val ICON_INK = 0xFF000000.toInt()
 
-
-/** Renders the report into the cache and returns the file. */
 private fun reportFileName() = "openScale_report_${LocalDate.now()}.pdf"
 
+/** Renders the report into the cache and returns the file. */
 fun writeMeasurementReport(context: Context, data: MeasurementReportData): File {
     val dir = File(context.cacheDir, "reports").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
@@ -487,7 +486,7 @@ private fun summaryOf(series: List<Pair<Long, Float>>): Summary? =
     if (series.isEmpty()) null
     else Summary(series.first(), series.last(), series.minBy { it.second }, series.maxBy { it.second }, series.map { it.second }.average().toFloat())
 
-/** All chosen types as equal cards, two per row, laid out like the statistics screen. */
+/** All chosen types as equal cards, two per row; the weight gets a row of its own. */
 private fun drawCards(pen: Pen, data: MeasurementReportData) {
     val cards = data.types.mapNotNull { type -> seriesOf(data, type).takeIf { it.isNotEmpty() }?.let { type to it } }
     val gap = 12f
@@ -610,7 +609,6 @@ private fun drawCard(
     }
 }
 
-/** Returns whether a value was marked as carried over. */
 private fun drawTable(pen: Pen, data: MeasurementReportData) {
     val ctx = pen.context
     val types = data.types.take(MAX_TABLE_TYPES)
@@ -795,8 +793,6 @@ private fun fmt(v: Float, unit: UnitType, sign: Boolean = false): String {
     val roundsToZero = plain.none { it in '1'..'9' }
     return if ((sign || v < 0f) && !roundsToZero) LocaleUtils.formatValueWithoutUnit(v.toString(), unit, includeSign = true, fixedDecimals = true) else plain
 }
-
-private fun pct(v: Float) = LocaleUtils.formatValueWithoutUnit(v.toString(), UnitType.PERCENT, includeSign = true) + " %"
 
 /** Tick labels carry as many decimals as the [step] between them needs ("0.95", not "1"). */
 private fun fmtTick(v: Float, step: Float, locale: java.util.Locale): String {

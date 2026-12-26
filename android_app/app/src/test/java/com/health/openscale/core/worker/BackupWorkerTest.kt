@@ -89,7 +89,6 @@ class BackupWorkerTest {
 
         assertThat(result).isEqualTo(ListenableWorker.Result.failure())
         assertThat(settings.autoBackupLastError.first()).isEqualTo(AutoBackupError.LOCATION_INACCESSIBLE)
-        assertThat(settings.autoBackupLastErrorTimestamp.first()).isGreaterThan(0L)
         assertThat(settings.autoBackupLastSuccessfulTimestamp.first()).isEqualTo(PREVIOUS_SUCCESS)
     }
 

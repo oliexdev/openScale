@@ -696,11 +696,6 @@ class SharedViewModel @Inject constructor(
     // Helpers
     // -------------------------------------------------------------------------
 
-    fun findClosestMeasurement(
-        selectedTimestamp: Long,
-        items: List<MeasurementWithValues>,
-    ) = measurementFacade.findClosestMeasurement(selectedTimestamp, items)
-
     /**
      * How a value stands against its normal range.
      *
@@ -727,29 +722,12 @@ class SharedViewModel @Inject constructor(
     ): ValueCheck? {
         val number = value.number ?: return null
         return ValueCheck(
-            evaluation = userContext?.let { evaluateMeasurement(value.type, number, it, measurement) },
-            missedRange = plausibleRangeFor(value.type, measurement)
+            evaluation = userContext?.let { measurementFacade.evaluate(value.type, number, it, measurement) },
+            missedRange = measurementFacade.plausibleRangeFor(value.type, measurement)
                 ?.takeIf { number !in it }
                 ?.format(value.type.unit),
         )
     }
-
-    fun evaluateMeasurement(
-        type: MeasurementType,
-        value: Float,
-        userEvaluationContext: UserEvaluationContext,
-        measurement: MeasurementWithValues,
-        weightKg: Float? = measurementFacade.weightKgOf(measurement),
-    ) = measurementFacade.evaluate(type, value, userEvaluationContext, measurement, weightKg)
-
-    fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
-        measurementFacade.plausibleRangeFor(type, measurement)
-
-    fun isPlausible(type: MeasurementType, value: Float, source: MeasurementSource?, weightKg: Float?) =
-        measurementFacade.isPlausible(type, value, source, weightKg)
-
-    fun plausibleRangeFor(type: MeasurementType, source: MeasurementSource?, weightKg: Float?) =
-        measurementFacade.plausibleRangeFor(type, source, weightKg)
 
     suspend fun measurementCount(userId: Int): Int = measurementFacade.getMeasurementsForUser(userId).first().size
 
