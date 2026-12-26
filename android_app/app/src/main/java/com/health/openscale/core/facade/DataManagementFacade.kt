@@ -22,12 +22,14 @@ import android.net.Uri
 import com.health.openscale.core.data.AutoBackupError
 import com.health.openscale.core.data.BackupInterval
 import com.health.openscale.core.usecase.AutoBackupUseCases
+import com.health.openscale.core.usecase.BackupContent
 import com.health.openscale.core.usecase.BackupRestoreUseCases
 import com.health.openscale.core.usecase.ImportExportUseCases
 import com.health.openscale.core.usecase.ImportReport
-import kotlinx.coroutines.flow.Flow
+import com.health.openscale.core.usecase.StoredBackup
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 
 /**
  * High-level facade for managing app data end‑to‑end:
@@ -50,11 +52,11 @@ class DataManagementFacade @Inject constructor(
     // Observables
     val isAutoBackupEnabled: Flow<Boolean> get() = autoBackup.enabled
     val autoBackupTargetUri: Flow<String?> get() = autoBackup.locationUri
+    val autoBackupFolderName: Flow<String?> get() = autoBackup.folderName
     val autoBackupInterval: Flow<BackupInterval> get() = autoBackup.interval
     val isAutoBackupNewFileMode: Flow<Boolean> get() = autoBackup.createNewFile
     val autoBackupLastSuccessTimestamp: Flow<Long> get() = autoBackup.lastSuccessfulTimestamp
     val autoBackupLastError: Flow<AutoBackupError?> get() = autoBackup.lastError
-    val autoBackupLastErrorTimestamp: Flow<Long> get() = autoBackup.lastErrorTimestamp
     val autoBackupNextRunAtMillis: Flow<Long?> get() = autoBackup.nextBackupAtMillis
 
     // Mutations
@@ -70,6 +72,12 @@ class DataManagementFacade @Inject constructor(
     suspend fun setAutoBackupNewFileMode(createNew: Boolean) =
         autoBackup.setCreateNewFile(createNew)
 
+    suspend fun backupToFolder(): AutoBackupError? =
+        autoBackup.backupToFolder()
+
+    suspend fun storedBackups(): List<StoredBackup> =
+        autoBackup.storedBackups()
+
     // ---------------------------------------------------------------------
     // Manual DB backup / restore / wipe (SAF)
     // ---------------------------------------------------------------------
@@ -83,6 +91,9 @@ class DataManagementFacade @Inject constructor(
         uri: Uri,
         resolver: ContentResolver
     ) = backupRestore.restoreDatabase(uri, resolver)
+
+    suspend fun readBackupContent(uri: Uri, resolver: ContentResolver): Result<BackupContent> =
+        backupRestore.readBackupContent(uri, resolver)
 
     suspend fun wipeDatabase() =
         backupRestore.wipeDatabase()
@@ -107,4 +118,10 @@ class DataManagementFacade @Inject constructor(
         uri: Uri,
         resolver: ContentResolver
     ): Result<ImportReport> = importExport.importUserFromCsv(userId, uri, resolver)
+
+    suspend fun previewImport(userId: Int, uri: Uri, resolver: ContentResolver): Result<ImportReport> =
+        importExport.previewImport(userId, uri, resolver)
+
+    suspend fun undoImport(measurementIds: List<Int>): Result<Unit> =
+        importExport.undoImport(measurementIds)
 }

@@ -383,9 +383,10 @@ object RoomTestSupport {
             demoUseCase = MeasurementDemoUseCase(query, crud),
         )
 
+        val backupRestore = BackupRestoreUseCases(app, repo, settings, sync)
         val dataManagementFacade = DataManagementFacade(
-            AutoBackupUseCases(app, settings),
-            BackupRestoreUseCases(app, repo, settings, sync),
+            AutoBackupUseCases(app, settings, backupRestore),
+            backupRestore,
             ImportExportUseCases(app, repo, sync, evaluation),
         )
         return Facades(userFacade, measurementFacade, dataManagementFacade)

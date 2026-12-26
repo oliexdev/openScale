@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.worker
 
+import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -28,7 +29,12 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.AutoBackupError
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.facade.SettingsFacadeImpl
+import com.health.openscale.core.usecase.AutoBackupUseCases
+import com.health.openscale.core.usecase.BackupRestoreUseCases
+import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
+import com.health.openscale.core.usecase.SyncUseCases
 import com.health.openscale.testutil.RoomTestSupport
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +45,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Runs [BackupWorker.doWork] on the JVM (Robolectric + WorkManager test harness), with real
@@ -99,13 +104,15 @@ class BackupWorkerTest {
     private fun newWorker(settings: SettingsFacadeImpl): BackupWorker {
         db = RoomTestSupport.inMemory(context)
         val repository = RoomTestSupport.repositoryFor(db)
+        val sync = SyncUseCases(context as Application, MeasurementTypeCrudUseCases(repository, context))
+        val autoBackup = AutoBackupUseCases(context, settings, BackupRestoreUseCases(context, repository, settings, sync))
         return TestListenableWorkerBuilder<BackupWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(
                     appContext: Context,
                     workerClassName: String,
                     workerParameters: WorkerParameters,
-                ): ListenableWorker = BackupWorker(appContext, workerParameters, settings, repository)
+                ): ListenableWorker = BackupWorker(appContext, workerParameters, autoBackup)
             })
             .build()
     }

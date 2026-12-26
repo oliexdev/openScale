@@ -19,18 +19,22 @@ package com.health.openscale.core.usecase
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.User
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.utils.LogManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -39,6 +43,10 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class BackupContent(val userCount: Int, val measurementCount: Int)
 
 /**
  * Use case for creating/restoring database backups via SAF Uris.
@@ -90,7 +98,7 @@ class BackupRestoreUseCases @Inject constructor(
                                 added += f.name
                             }
                         } catch (e: Exception) {
-                            // Non-fatal for optional files
+                            if (f == dbFile) throw e
                             LogManager.w(TAG, "Skipping ${f.name}: ${e.message}", e)
                         }
                     }
@@ -100,6 +108,26 @@ class BackupRestoreUseCases @Inject constructor(
         }
 
         LogManager.i(TAG, "Backup completed. Files: $added")
+    }
+
+    /** Reads what the backup at [uri] holds, without touching the live data; fails if it is not a backup. */
+    suspend fun readBackupContent(uri: Uri, contentResolver: ContentResolver): Result<BackupContent> = runCatching {
+        withContext(Dispatchers.IO) {
+            val dbName = repository.getDatabaseName()
+            val dir = File(appContext.cacheDir, "backup_content_${System.nanoTime()}").apply { mkdirs() }
+            try {
+                stageRestorePayload(uri, contentResolver, dir, dbName, restored = mutableListOf())
+                SQLiteDatabase.openDatabase(File(dir, dbName).path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                    val isLegacy = DatabaseUtils.queryNumEntries(db, "sqlite_master", "name = 'scaleUsers'") > 0
+                    BackupContent(
+                        userCount = DatabaseUtils.queryNumEntries(db, if (isLegacy) "scaleUsers" else "User").toInt(),
+                        measurementCount = DatabaseUtils.queryNumEntries(db, if (isLegacy) "scaleMeasurements" else "Measurement").toInt(),
+                    )
+                }
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
     }
 
     suspend fun restoreDatabase(

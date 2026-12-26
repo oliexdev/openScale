@@ -28,8 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,7 +56,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** Name of the time range for a page header: "3 months", "Since 9/1/26", "9/1/26 – 9/30/26". */
+/** Name of the time range for a page header: "3 months", "Since Sep 1, 2026", "Sep 1 – 30, 2026". */
 @Composable
 fun PageFilter.rangeTitle(): String {
     if (range != TimeRangeFilter.CUSTOM || startMillis == null) return stringResource(range.displayNameResId)
@@ -65,12 +65,9 @@ fun PageFilter.rangeTitle(): String {
 
 /** @param endMillis inclusive; null = open. */
 @Composable
-fun periodTitle(startMillis: Long, endMillis: Long?): String {
-    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-    val start = LocaleUtils.toLocalDate(startMillis).format(formatter)
-    return if (endMillis == null) stringResource(R.string.time_range_custom_since, start)
-    else "$start – ${LocaleUtils.toLocalDate(endMillis).format(formatter)}"
-}
+fun periodTitle(startMillis: Long, endMillis: Long?): String =
+    if (endMillis != null) LocaleUtils.formatPeriod(startMillis, endMillis)
+    else stringResource(R.string.time_range_custom_since, LocaleUtils.toLocalDate(startMillis).format(LocaleUtils.dateFormatter("yMMMd")))
 
 /**
  * Header button with its sheet for everything that changes how a page shows its data. Time range

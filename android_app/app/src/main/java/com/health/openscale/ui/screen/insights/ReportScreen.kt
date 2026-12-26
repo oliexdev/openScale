@@ -779,13 +779,9 @@ private fun seriesOf(data: MeasurementReportData, type: MeasurementType): List<P
 
 private fun MeasurementWithValues.number(type: MeasurementType): Float? = valueOf(type.id)?.number
 
-private fun periodText(measurements: List<MeasurementWithValues>): String {
-    if (measurements.isEmpty()) return ""
-    val fmt = LocaleUtils.dateFormatter("yMMMd")
-    val from = fmt.format(localDate(measurements.first().measurement.timestamp))
-    val to = fmt.format(localDate(measurements.last().measurement.timestamp))
-    return if (from == to) from else "$from – $to"
-}
+private fun periodText(measurements: List<MeasurementWithValues>): String =
+    if (measurements.isEmpty()) ""
+    else LocaleUtils.formatPeriod(measurements.first().measurement.timestamp, measurements.last().measurement.timestamp)
 
 private fun localDate(millis: Long): LocalDate =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()

@@ -20,9 +20,11 @@ package com.health.openscale.core.utils
 import android.app.LocaleManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.icu.text.DateIntervalFormat
 import android.icu.text.DisplayContext
 import android.icu.text.MeasureFormat
 import android.icu.text.RelativeDateTimeFormatter
+import android.icu.util.DateInterval
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
@@ -390,11 +392,16 @@ object LocaleUtils {
     fun formatCompactDate(date: LocalDate): String =
         date.format(dateFormatter(if (date.year == LocalDate.now().year) "dMMM" else "dMMMy"))
 
-    /** "Today" or "Yesterday"; null for any other day. */
+    /** From one day to another, naming month and year only once where they are the same: "Jan 7 – 21, 2024". */
+    fun formatPeriod(startMillis: Long, endMillis: Long): String =
+        DateIntervalFormat.getInstance("yMMMd", ULocale.forLocale(effectiveLocale())).format(DateInterval(startMillis, endMillis))
+
+    /** "Yesterday", "Today" or "Tomorrow"; null for any other day. */
     fun relativeDay(date: LocalDate): String? {
         val direction = when (date) {
             LocalDate.now() -> RelativeDateTimeFormatter.Direction.THIS
             LocalDate.now().minusDays(1) -> RelativeDateTimeFormatter.Direction.LAST
+            LocalDate.now().plusDays(1) -> RelativeDateTimeFormatter.Direction.NEXT
             else -> return null
         }
         return RelativeDateTimeFormatter.getInstance(

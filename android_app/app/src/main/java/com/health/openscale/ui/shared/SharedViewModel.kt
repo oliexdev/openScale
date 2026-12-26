@@ -73,7 +73,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -142,24 +141,6 @@ class SharedViewModel @Inject constructor(
         data class Success<T>(val data: T) : UiState<T>
         data class Error(val message: String? = null) : UiState<Nothing>
     }
-
-    // -------------------------------------------------------------------------
-    // Top Bar (UI chrome)
-    // -------------------------------------------------------------------------
-
-    private val _topBarTitle = MutableStateFlow<Any>(R.string.app_name)
-    val topBarTitle: StateFlow<Any> = _topBarTitle.asStateFlow()
-
-    fun setTopBarTitle(title: String) { _topBarTitle.value = title }
-    fun setTopBarTitle(@StringRes titleResId: Int) { _topBarTitle.value = titleResId }
-
-    private val _topBarActions = MutableStateFlow<List<TopBarAction>>(emptyList())
-    val topBarActions: StateFlow<List<TopBarAction>> = _topBarActions.asStateFlow()
-
-    fun setTopBarAction(action: TopBarAction?) {
-        _topBarActions.value = if (action != null) listOf(action) else emptyList()
-    }
-    fun setTopBarActions(actions: List<TopBarAction>) { _topBarActions.value = actions }
 
     // -------------------------------------------------------------------------
     // Bluetooth / Assisted Weighing

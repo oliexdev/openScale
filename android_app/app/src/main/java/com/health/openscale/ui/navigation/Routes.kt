@@ -54,6 +54,7 @@ object Routes {
     const val MEASUREMENT_TYPE_EVALUATION = "settings/type/{id}/evaluation"
     const val SCALE_SETTINGS = "settings/scale"
     const val DATA_MANAGEMENT_SETTINGS = "settings/dataManagement"
+    const val BACKUP_SETTINGS = "settings/backup"
     const val ABOUT_SETTINGS = "settings/about"
     const val TABLE_DRILLDOWN = "table_drilldown?start={start}&end={end}"
     const val REPORT = "report"

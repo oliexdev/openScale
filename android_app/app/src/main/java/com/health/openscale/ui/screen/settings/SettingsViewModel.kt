@@ -17,11 +17,12 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarDuration
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.health.openscale.R
@@ -34,13 +35,17 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.facade.DataManagementFacade
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.UserFacade
+import com.health.openscale.core.usecase.BackupContent
 import com.health.openscale.core.usecase.ImportReport
 import com.health.openscale.core.usecase.ReminderUseCase
+import com.health.openscale.core.usecase.StoredBackup
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SnackbarEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,9 +53,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * UI-centric ViewModel delegating to Facades only.
@@ -68,13 +73,8 @@ class SettingsViewModel @Inject constructor(
     private val reminderUseCase: ReminderUseCase
 ) : ViewModel() {
 
-    companion object {
-        private const val TAG = "SettingsViewModel"
-
-        const val ACTION_ID_EXPORT_USER_DATA = "export_user_data"
-        const val ACTION_ID_IMPORT_USER_DATA = "import_user_data"
-        const val ACTION_ID_BACKUP_DB       = "backup_database"
-        const val ACTION_ID_RESTORE_DB      = "restore_database"
+    private companion object {
+        const val TAG = "SettingsViewModel"
     }
 
     // --- Snackbar ---
@@ -84,45 +84,19 @@ class SettingsViewModel @Inject constructor(
     private suspend fun showSnackbar(
         resId: Int,
         args: List<Any> = emptyList(),
-        duration: SnackbarDuration = SnackbarDuration.Short
+        duration: SnackbarDuration = SnackbarDuration.Short,
+        onUndo: (() -> Unit)? = null,
     ) {
         _snackbarEvents.emit(
-            SnackbarEvent(messageResId = resId, messageFormatArgs = args, duration = duration)
+            SnackbarEvent(
+                messageResId = resId,
+                messageFormatArgs = args,
+                duration = duration,
+                actionLabelResId = if (onUndo != null) R.string.action_undo else null,
+                onAction = onUndo,
+            )
         )
     }
-
-    // --- SAF events to the UI ---
-    sealed class SafEvent {
-        data class RequestCreateFile(
-            val suggestedName: String,
-            val actionId: String,
-            val userId: Int,
-            val includePhotos: Boolean = false,
-        ) : SafEvent()
-        data class RequestOpenFile(val actionId: String, val userId: Int) : SafEvent()
-    }
-    private val _safEvent = MutableSharedFlow<SafEvent>()
-    val safEvent = _safEvent.asSharedFlow()
-
-    // --- Loading flags ---
-    private val _isLoadingExport = MutableStateFlow(false)
-    val isLoadingExport: StateFlow<Boolean> = _isLoadingExport.asStateFlow()
-
-    private val _isLoadingImport = MutableStateFlow(false)
-    val isLoadingImport: StateFlow<Boolean> = _isLoadingImport.asStateFlow()
-
-    private val _isLoadingBackup = MutableStateFlow(false)
-    val isLoadingBackup: StateFlow<Boolean> = _isLoadingBackup.asStateFlow()
-
-    private val _isLoadingRestore = MutableStateFlow(false)
-    val isLoadingRestore: StateFlow<Boolean> = _isLoadingRestore.asStateFlow()
-
-    // optional: Danger zone flags (falls später genutzt)
-    private val _isLoadingDeletion = MutableStateFlow(false)
-    val isLoadingDeletion: StateFlow<Boolean> = _isLoadingDeletion.asStateFlow()
-
-    private val _isLoadingEntireDatabaseDeletion = MutableStateFlow(false)
-    val isLoadingEntireDatabaseDeletion: StateFlow<Boolean> = _isLoadingEntireDatabaseDeletion.asStateFlow()
 
     // --- Users (UserFacade) ---
     val allUsers: StateFlow<List<User>> =
@@ -173,9 +147,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    // --- Auto-backup (DataManagementFacade) ---
-    val autoBackupEnabled =
-        dataManagementFacade.isAutoBackupEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    // --- Backup (DataManagementFacade) ---
+    val autoBackupFolderName =
+        dataManagementFacade.autoBackupFolderName.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val autoBackupLocationUri =
         dataManagementFacade.autoBackupTargetUri.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -189,22 +163,18 @@ class SettingsViewModel @Inject constructor(
     val autoBackupLastSuccessfulTimestamp =
         dataManagementFacade.autoBackupLastSuccessTimestamp.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    /** Why the last automatic backup failed; null again as soon as one succeeds. */
     val autoBackupLastError: StateFlow<AutoBackupError?> =
         dataManagementFacade.autoBackupLastError.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    val autoBackupLastErrorTimestamp =
-        dataManagementFacade.autoBackupLastErrorTimestamp.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val autoBackupState: StateFlow<AutoBackupState> = combine(
         dataManagementFacade.isAutoBackupEnabled,
         dataManagementFacade.autoBackupTargetUri,
         dataManagementFacade.autoBackupLastError,
-        dataManagementFacade.autoBackupLastErrorTimestamp,
-        dataManagementFacade.autoBackupLastSuccessTimestamp,
-    ) { isEnabled, folder, error, errorTimestamp, successTimestamp ->
+    ) { isEnabled, folder, error ->
         when {
             !isEnabled -> AutoBackupState.OFF
-            folder == null || error != null && errorTimestamp >= successTimestamp -> AutoBackupState.PAUSED
+            folder == null || error != null -> AutoBackupState.PAUSED
             else -> AutoBackupState.ON
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupState.OFF)
@@ -219,8 +189,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { dataManagementFacade.setAutoBackupEnabled(enabled) }
     }
 
-    fun setAutoBackupLocationUri(uri: String?) {
-        viewModelScope.launch { dataManagementFacade.setAutoBackupTargetUri(uri) }
+    /** Backs up into the folder [uri] from now on. */
+    fun setAutoBackupFolder(uri: Uri) {
+        viewModelScope.launch {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            dataManagementFacade.setAutoBackupTargetUri(uri.toString())
+        }
     }
 
     fun setAutoBackupInterval(interval: BackupInterval) {
@@ -231,185 +207,54 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { dataManagementFacade.setAutoBackupNewFileMode(createNew) }
     }
 
-    // --- CSV import/export ---
-    fun startExportProcess() {
+    // --- Everything that works on all data; one at a time ---
+    private val _isDataBusy = MutableStateFlow(false)
+    val isDataBusy: StateFlow<Boolean> = _isDataBusy.asStateFlow()
+
+    /** @param errorArg fills the placeholder of the error message, by default with the reason. */
+    private fun runDataTask(@StringRes errorResId: Int, errorArg: String? = null, task: suspend () -> Unit) {
+        if (!_isDataBusy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
-            val users = allUsers.value
-            when (users.size) {
-                0 -> {
-                    showSnackbar(R.string.export_no_users_available)
-                }
-                1 -> requestExportFile(users.first().id)
-                else -> {
-                    _showUserSelectionDialogForExport.value = true
-                }
-            }
-        }
-    }
-
-    // User id whose export carries photos and waits for the CSV-or-ZIP choice.
-    private val _exportPhotoChoiceUserId = MutableStateFlow<Int?>(null)
-    val exportPhotoChoiceUserId = _exportPhotoChoiceUserId.asStateFlow()
-
-    private suspend fun requestExportFile(userId: Int) {
-        if (dataManagementFacade.hasPhotos(userId)) {
-            _exportPhotoChoiceUserId.value = userId
-        } else {
-            emitExportFileRequest(userId, includePhotos = false)
-        }
-    }
-
-    fun chooseExportPhotos(includePhotos: Boolean) = viewModelScope.launch {
-        val userId = _exportPhotoChoiceUserId.value ?: return@launch
-        _exportPhotoChoiceUserId.value = null
-        emitExportFileRequest(userId, includePhotos)
-    }
-
-    fun cancelExportPhotoChoice() { _exportPhotoChoiceUserId.value = null }
-
-    private suspend fun emitExportFileRequest(userId: Int, includePhotos: Boolean) {
-        val user = allUsers.value.firstOrNull { it.id == userId } ?: run {
-            showSnackbar(R.string.export_no_users_available); return
-        }
-        val safeName = user.name.replace("\\s+".toRegex(), "_").take(20)
-        val extension = if (includePhotos) "zip" else "csv"
-        _safEvent.emit(
-            SafEvent.RequestCreateFile(
-                "openScale_export_${safeName}.$extension",
-                ACTION_ID_EXPORT_USER_DATA,
-                user.id,
-                includePhotos,
-            )
-        )
-    }
-
-    fun performCsvExport(userId: Int, uri: Uri, contentResolver: ContentResolver, includePhotos: Boolean = false) {
-        viewModelScope.launch {
-            _isLoadingExport.value = true
             try {
-                val rows = dataManagementFacade.exportUserToCsv(
-                    userId, uri, contentResolver, includePhotos = includePhotos
-                ).getOrThrow()
-                if (rows > 0) showSnackbar(R.string.export_successful)
-                else showSnackbar(R.string.export_error_no_exportable_values)
+                task()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                LogManager.e(TAG, "CSV export error", e)
-                showSnackbar(R.string.export_error_generic, listOf(e.localizedMessage ?: "Unknown error"))
+                LogManager.e(TAG, "Data task failed", e)
+                showSnackbar(errorResId, listOf(errorArg ?: e.localizedMessage.orEmpty()), SnackbarDuration.Long)
             } finally {
-                _isLoadingExport.value = false
+                _isDataBusy.value = false
             }
         }
     }
 
-    fun startImportProcess() {
-        viewModelScope.launch {
-            val users = allUsers.value
-            when (users.size) {
-                0 -> {
-                    showSnackbar(R.string.import_no_users_available)
-                }
-                1 -> {
-                    val user = users.first()
-                    _safEvent.emit(
-                        SafEvent.RequestOpenFile(
-                            ACTION_ID_IMPORT_USER_DATA,
-                            user.id
-                        )
-                    )
-                }
-                else -> {
-                    _showUserSelectionDialogForImport.value = true
-                }
-            }
-        }
+    /** Backs up into the folder of the automatic backup; a failure shows up in [autoBackupLastError]. */
+    fun backupToFolder() = runDataTask(R.string.backup_error_generic) {
+        if (dataManagementFacade.backupToFolder() == null) showSnackbar(R.string.backup_successful)
     }
 
-
-    fun performCsvImport(userId: Int, uri: Uri, contentResolver: ContentResolver) {
-        viewModelScope.launch {
-            _isLoadingImport.value = true
-            try {
-                val report: ImportReport = dataManagementFacade.importUserFromCsv(userId, uri, contentResolver).getOrThrow()
-                val details = buildString {
-                    val parts = mutableListOf<String>()
-
-                    if (report.ignoredMeasurementsCount > 0) {
-                        parts.add(context.getString(R.string.import_summary_ignored_duplicated_timestamp, report.ignoredMeasurementsCount).removeSuffix("."))
-                    }
-                    if (report.linesSkippedMissingDate > 0) {
-                        parts.add(context.getString(R.string.import_summary_skipped_missing_dates, report.linesSkippedMissingDate).removeSuffix("."))
-                    }
-                    if (report.linesSkippedDateParseError > 0) {
-                        parts.add(context.getString(R.string.import_summary_skipped_date_parse_errors, report.linesSkippedDateParseError).removeSuffix("."))
-                    }
-                    if (report.valuesSkippedParseError > 0) {
-                        parts.add(context.getString(R.string.import_summary_values_skipped_parse_errors, report.valuesSkippedParseError).removeSuffix("."))
-                    }
-                    if (report.skippedColumns.isNotEmpty()) {
-                        parts.add(context.getString(R.string.import_summary_skipped_unknown_columns, report.skippedColumns.size).removeSuffix("."))
-                    }
-
-                    if (parts.isNotEmpty()) {
-                        append(" (")
-                        append(parts.joinToString(", "))
-                        append(")")
-                    }
-                }
-                if (details.isNotEmpty())
-                    showSnackbar(R.string.import_successful_records_with_details, listOf(report.importedMeasurementsCount, details))
-                else
-                    showSnackbar(R.string.import_successful_records, listOf(report.importedMeasurementsCount))
-            } catch (e: Exception) {
-                LogManager.e(TAG, "CSV import error", e)
-                showSnackbar(R.string.import_error_generic, listOf(e.localizedMessage ?: "Unknown error"))
-            } finally {
-                _isLoadingImport.value = false
-            }
-        }
+    fun backupToFile(uri: Uri) = runDataTask(R.string.backup_error_generic) {
+        dataManagementFacade.backupDatabase(uri, context.contentResolver).getOrThrow()
+        showSnackbar(R.string.backup_successful)
     }
 
-    // --- DB backup/restore (via SAF) ---
-    fun startDatabaseBackup() {
-        viewModelScope.launch {
-            val suggestedName = "openscale_backup_${System.currentTimeMillis()}.zip"
-            _safEvent.emit(SafEvent.RequestCreateFile(suggestedName, ACTION_ID_BACKUP_DB, userId = 0))
-        }
+    suspend fun storedBackups(): List<StoredBackup> = dataManagementFacade.storedBackups()
+
+    /** A backup the user has chosen but not confirmed yet. */
+    data class PendingRestore(val uri: Uri, val content: BackupContent)
+
+    private val _pendingRestore = MutableStateFlow<PendingRestore?>(null)
+    val pendingRestore: StateFlow<PendingRestore?> = _pendingRestore.asStateFlow()
+
+    fun prepareRestore(uri: Uri) = runDataTask(R.string.restore_error_zip_format) {
+        _pendingRestore.value = PendingRestore(uri, dataManagementFacade.readBackupContent(uri, context.contentResolver).getOrThrow())
     }
 
-    fun performDatabaseBackup(backupUri: Uri, contentResolver: ContentResolver) {
-        viewModelScope.launch {
-            _isLoadingBackup.value = true
-            try {
-                dataManagementFacade.backupDatabase(backupUri, contentResolver).getOrThrow()
-                showSnackbar(R.string.backup_successful)
-            } catch (e: Exception) {
-                LogManager.e(TAG, "Backup error", e)
-                showSnackbar(R.string.backup_error_generic, listOf(e.localizedMessage ?: "Unknown error"))
-            } finally {
-                _isLoadingBackup.value = false
-            }
-        }
-    }
+    fun cancelRestore() { _pendingRestore.value = null }
 
-    fun startDatabaseRestore() {
-        viewModelScope.launch {
-            _safEvent.emit(SafEvent.RequestOpenFile(ACTION_ID_RESTORE_DB, userId = 0))
-        }
-    }
-
-    fun performDatabaseRestore(restoreUri: Uri, contentResolver: ContentResolver) {
-        viewModelScope.launch {
-            _isLoadingRestore.value = true
-            try {
-                dataManagementFacade.restoreDatabase(restoreUri, contentResolver).getOrThrow()
-                restartApp()
-            } catch (e: Exception) {
-                LogManager.e(TAG, "Restore error", e)
-                showSnackbar(R.string.restore_error_generic, listOf(e.localizedMessage ?: "Unknown error"))
-            } finally {
-                _isLoadingRestore.value = false
-            }
-        }
+    fun restoreBackup(uri: Uri) = runDataTask(R.string.restore_error_generic) {
+        dataManagementFacade.restoreDatabase(uri, context.contentResolver).getOrThrow()
+        restartApp()
     }
 
     // The singleton Room database stays closed after a restore or wipe; only a fresh process reopens it.
@@ -418,6 +263,49 @@ class SettingsViewModel @Inject constructor(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(intent)
         Runtime.getRuntime().exit(0)
+    }
+
+    /** A file the user has chosen but not imported yet; [preview] is null if openScale cannot read it. */
+    data class PendingImport(val uri: Uri, val fileName: String, val user: User, val preview: ImportReport?)
+
+    private val _pendingImport = MutableStateFlow<PendingImport?>(null)
+    val pendingImport: StateFlow<PendingImport?> = _pendingImport.asStateFlow()
+
+    fun prepareImport(uri: Uri, user: User) = runDataTask(R.string.import_error_generic) {
+        val fileName = withContext(Dispatchers.IO) { DocumentFile.fromSingleUri(context, uri)?.name }
+        val preview = dataManagementFacade.previewImport(user.id, uri, context.contentResolver)
+            .onFailure { LogManager.w(TAG, "Not importable: $uri", it) }
+            .getOrNull()
+        _pendingImport.value = PendingImport(uri, fileName.orEmpty(), user, preview)
+    }
+
+    fun cancelImport() { _pendingImport.value = null }
+
+    fun confirmImport() {
+        val import = _pendingImport.value ?: return
+        _pendingImport.value = null
+        runDataTask(R.string.import_error_generic) {
+            val report = dataManagementFacade.importUserFromCsv(import.user.id, import.uri, context.contentResolver).getOrThrow()
+            showSnackbar(
+                R.string.import_successful_records,
+                listOf(report.importedMeasurementsCount),
+                SnackbarDuration.Long,
+                onUndo = { runDataTask(R.string.import_error_generic) { dataManagementFacade.undoImport(report.importedIds).getOrThrow() } },
+            )
+        }
+    }
+
+    fun deleteAllMeasurements(user: User) = runDataTask(R.string.delete_data_user_error, errorArg = user.name) {
+        val deletedCount = userFacade.deleteAllMeasurementsForUser(user.id).getOrThrow()
+        showSnackbar(
+            if (deletedCount > 0) R.string.delete_data_user_successful else R.string.delete_data_user_no_data_found,
+            listOf(user.name),
+        )
+    }
+
+    fun deleteEverything() = runDataTask(R.string.delete_db_error) {
+        dataManagementFacade.wipeDatabase().getOrThrow()
+        restartApp()
     }
 
     /** Applies [change] and plans the next reminder accordingly. */
@@ -513,125 +401,6 @@ class SettingsViewModel @Inject constructor(
         result.onFailure { e ->
             LogManager.e(TAG, "Changing a measurement type failed", e)
             showSnackbar(R.string.measurement_type_updated_error, listOf(types.joinToString { it.getDisplayName(context) }))
-        }
-    }
-
-    private val _showUserSelectionDialogForDelete = MutableStateFlow(false)
-    val showUserSelectionDialogForDelete: StateFlow<Boolean> = _showUserSelectionDialogForDelete.asStateFlow()
-
-    private val _userPendingDeletion = MutableStateFlow<User?>(null)
-    val userPendingDeletion: StateFlow<User?> = _userPendingDeletion.asStateFlow()
-
-    private val _showDeleteConfirmationDialog = MutableStateFlow(false)
-    val showDeleteConfirmationDialog: StateFlow<Boolean> = _showDeleteConfirmationDialog.asStateFlow()
-
-    private val _showDeleteEntireDatabaseConfirmationDialog = MutableStateFlow(false)
-    val showDeleteEntireDatabaseConfirmationDialog: StateFlow<Boolean> =
-        _showDeleteEntireDatabaseConfirmationDialog.asStateFlow()
-
-    // Flags
-    private val _showUserSelectionDialogForExport = MutableStateFlow(false)
-    val showUserSelectionDialogForExport = _showUserSelectionDialogForExport.asStateFlow()
-
-    private val _showUserSelectionDialogForImport = MutableStateFlow(false)
-    val showUserSelectionDialogForImport = _showUserSelectionDialogForImport.asStateFlow()
-
-    // Dialog abbrechen
-    fun cancelUserSelectionForExport() { _showUserSelectionDialogForExport.value = false }
-    fun cancelUserSelectionForImport() { _showUserSelectionDialogForImport.value = false }
-
-    // Auswahl übernehmen
-    fun proceedWithExportForUser(userId: Int) = viewModelScope.launch {
-        _showUserSelectionDialogForExport.value = false
-        requestExportFile(userId)
-    }
-
-    fun proceedWithImportForUser(userId: Int) = viewModelScope.launch {
-        _showUserSelectionDialogForImport.value = false
-        val user = allUsers.value.firstOrNull { it.id == userId } ?: run {
-            showSnackbar(R.string.import_no_users_available); return@launch
-        }
-        _safEvent.emit(SafEvent.RequestOpenFile(ACTION_ID_IMPORT_USER_DATA, user.id))
-    }
-
-    // --- User data delete flow ---
-    fun initiateDeleteAllUserDataProcess() {
-        val users = allUsers.value
-        when (users.size) {
-            0 -> {
-                viewModelScope.launch { showSnackbar(R.string.delete_data_no_users_available) }
-            }
-            1 -> {
-                val user = users.first()
-                _userPendingDeletion.value = user
-                _showDeleteConfirmationDialog.value = true
-            }
-            else -> {
-                _showUserSelectionDialogForDelete.value = true
-            }
-        }
-    }
-
-    fun cancelUserSelectionForDelete() {
-        _showUserSelectionDialogForDelete.value = false
-    }
-
-    fun proceedWithDeleteForUser(userId: Int) {
-        val user = allUsers.value.firstOrNull { it.id == userId }
-        _userPendingDeletion.value = user
-        _showUserSelectionDialogForDelete.value = false
-        _showDeleteConfirmationDialog.value = true
-    }
-
-    fun cancelDeleteConfirmation() {
-        _showDeleteConfirmationDialog.value = false
-        _userPendingDeletion.value = null
-    }
-
-    fun confirmActualDeletion() = viewModelScope.launch {
-        val user = _userPendingDeletion.value ?: run {
-            showSnackbar(R.string.delete_data_error_no_user_selected)
-            return@launch
-        }
-
-        _isLoadingDeletion.value = true
-        try {
-            val deletedCount = userFacade.deleteAllMeasurementsForUser(user.id).getOrThrow()
-            if (deletedCount > 0) {
-                showSnackbar(R.string.delete_data_user_successful, listOf(user.name))
-            } else {
-                showSnackbar(R.string.delete_data_user_no_data_found, listOf(user.name))
-            }
-        } catch (e: Exception) {
-            LogManager.e(TAG, "Delete all data for user failed", e)
-            showSnackbar(R.string.delete_data_user_error, listOf(user.name))
-        } finally {
-            _isLoadingDeletion.value = false
-            _showDeleteConfirmationDialog.value = false
-            _userPendingDeletion.value = null
-        }
-    }
-
-    // --- Whole database delete flow ---
-    fun initiateDeleteEntireDatabaseProcess() {
-        _showDeleteEntireDatabaseConfirmationDialog.value = true
-    }
-
-    fun cancelDeleteEntireDatabaseConfirmation() {
-        _showDeleteEntireDatabaseConfirmationDialog.value = false
-    }
-
-    fun confirmDeleteEntireDatabase() = viewModelScope.launch {
-        _isLoadingEntireDatabaseDeletion.value = true
-        try {
-            dataManagementFacade.wipeDatabase().getOrThrow()
-            restartApp()
-        } catch (e: Exception) {
-            LogManager.e(TAG, "Wipe database failed", e)
-            showSnackbar(R.string.delete_db_error, duration = SnackbarDuration.Long)
-        } finally {
-            _isLoadingEntireDatabaseDeletion.value = false
-            _showDeleteEntireDatabaseConfirmationDialog.value = false
         }
     }
 }

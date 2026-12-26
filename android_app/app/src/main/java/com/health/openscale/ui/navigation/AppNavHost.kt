@@ -33,16 +33,12 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -50,9 +46,6 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.health.openscale.ui.screen.components.AppPage
-import com.health.openscale.ui.screen.components.HeaderAction
-import com.health.openscale.ui.screen.components.rememberBackAction
 import com.health.openscale.ui.screen.history.HistoryScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
 import com.health.openscale.ui.screen.insights.ReportScreen
@@ -66,7 +59,8 @@ import com.health.openscale.ui.screen.scale.WeighedScreen
 import com.health.openscale.ui.screen.scale.WeighingScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
 import com.health.openscale.ui.screen.settings.AppearanceScreen
-import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
+import com.health.openscale.ui.screen.settings.BackupScreen
+import com.health.openscale.ui.screen.settings.DataManagementScreen
 import com.health.openscale.ui.screen.settings.LanguageScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeEvaluationScreen
@@ -195,6 +189,7 @@ fun AppNavHost(
             composable(Routes.MEASUREMENT_TYPE_EVALUATION, idArguments) { entry ->
                 MeasurementTypeEvaluationScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
             }
+            composable(Routes.BACKUP_SETTINGS) { BackupScreen(settingsViewModel, onBack) }
             composable(Routes.SCALE_SEARCH) {
                 ScaleSearchScreen(bluetoothViewModel, onBack, onChosen = {
                     // The settings of the new scale replace the search, also when it was started from those of the old one.
@@ -219,24 +214,6 @@ fun AppNavHost(
 
 /** The "id" argument of a route, -1 for something new. */
 private val NavBackStackEntry.idArgument: Int get() = arguments?.getInt("id") ?: -1
-
-@Composable
-private fun LegacyPage(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
-    remember { sharedViewModel.setTopBarActions(emptyList()) }
-    val title by sharedViewModel.topBarTitle.collectAsState()
-    val actions by sharedViewModel.topBarActions.collectAsState()
-    val context = LocalContext.current
-    AppPage(
-        title = (title as? Int)?.let { stringResource(it) } ?: title.toString(),
-        onBack = onBack?.let { rememberBackAction() },
-        actions = {
-            actions.forEach { action ->
-                val description = action.contentDescription ?: action.contentDescriptionResId?.let { context.getString(it) }
-                HeaderAction(action.icon, description.orEmpty()) { action.onClick() }
-            }
-        },
-    ) { content() }
-}
 
 private val fade = tween<Float>(durationMillis = 220)
 private val slide = tween<IntOffset>(durationMillis = 220)
@@ -282,7 +259,12 @@ private fun SettingsCategoryScreen(
             onWeigh = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = false)) navController.navigate(Routes.WEIGHING) },
             onRemoved = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = true)) onBack?.invoke() },
         )
-        Routes.DATA_MANAGEMENT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { DataManagementSettingsScreen(settingsViewModel = settingsViewModel) }
+        Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementScreen(
+            sharedViewModel = sharedViewModel,
+            settingsViewModel = settingsViewModel,
+            onBack = onBack,
+            onOpenBackup = { navController.navigate(Routes.BACKUP_SETTINGS) },
+        )
         Routes.ABOUT_SETTINGS -> AboutScreen(sharedViewModel, onBack)
     }
 }

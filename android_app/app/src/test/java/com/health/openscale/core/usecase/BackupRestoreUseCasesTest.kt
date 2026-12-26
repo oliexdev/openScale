@@ -30,6 +30,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
+import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
@@ -198,6 +199,19 @@ class BackupRestoreUseCasesTest {
         } finally {
             reopened.close()
         }
+    }
+
+    @Test
+    fun readBackupContent_countsWhatTheBackupHolds() = runBlocking {
+        val userId = repository.getAllUsers().first().single().id
+        repository.insertMeasurementsWithValues(listOf(1_000L, 2_000L).map { Measurement(userId = userId, timestamp = it) to emptyList() })
+        val backupZip = File(sandboxRoot, "content-backup.zip")
+        useCases.backupDatabase(Uri.fromFile(backupZip), baseContext.contentResolver).getOrThrow()
+        val noBackup = File(sandboxRoot, "shopping.csv").apply { writeText("Milk,2") }
+
+        assertThat(useCases.readBackupContent(Uri.fromFile(backupZip), baseContext.contentResolver).getOrThrow())
+            .isEqualTo(BackupContent(userCount = 1, measurementCount = 2))
+        assertThat(useCases.readBackupContent(Uri.fromFile(noBackup), baseContext.contentResolver).isFailure).isTrue()
     }
 
     @Test

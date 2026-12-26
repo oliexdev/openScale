@@ -35,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
-import com.health.openscale.core.data.AutoBackupState
 import com.health.openscale.core.data.SupportedLanguage
 import com.health.openscale.core.data.ThemeMode
 import com.health.openscale.core.utils.LocaleUtils
@@ -121,15 +120,4 @@ private fun reminderSummary(sharedViewModel: SharedViewModel): String {
         else -> LocaleUtils.formatDays(on.size)
     }
     return "$dayText, ${LocaleUtils.formatTime(todayAt(hour, minute))}"
-}
-
-@Composable
-private fun backupSummary(settingsViewModel: SettingsViewModel): String {
-    val state by settingsViewModel.autoBackupState.collectAsStateWithLifecycle()
-    val lastBackup by settingsViewModel.autoBackupLastSuccessfulTimestamp.collectAsStateWithLifecycle()
-    return when {
-        state == AutoBackupState.OFF -> stringResource(R.string.settings_backup_none)
-        state == AutoBackupState.PAUSED || lastBackup == 0L -> stringResource(R.string.settings_backup_paused)
-        else -> stringResource(R.string.settings_backup_on_day, LocaleUtils.toLocalDate(lastBackup).format(LocaleUtils.dateFormatter("dMMM")))
-    }
 }

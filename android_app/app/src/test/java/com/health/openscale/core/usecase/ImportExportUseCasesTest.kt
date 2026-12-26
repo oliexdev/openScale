@@ -541,6 +541,46 @@ class ImportExportUseCasesTest {
     }
 
     @Test
+    fun previewImport_tellsWhatIsNew_withoutStoringAnything() = runBlocking {
+        suspend fun preview(csv: String) = useCases.previewImport(userId, csvUri(csv), context.contentResolver)
+        val before = repo.getMeasurementsWithValuesForUser(userId).first().size
+        val existing = Instant.ofEpochMilli(1_000L).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+        val report = preview(
+            "DATE,TIME,WEIGHT,BODY_FAT,SUGAR\n2025-04-07,08:30,72.5,,5\n2025-04-09,08:30,72.1,,5\n2025-04-09,08:30,72.1,,5\nnever,08:30,70,,5\n" +
+                "${existing.toLocalDate()},${existing.toLocalTime()},72,,5\n"
+        ).getOrThrow()
+
+        assertThat(report.importedMeasurementsCount).isEqualTo(2)
+        assertThat(report.ignoredMeasurementsCount).isEqualTo(2)
+        assertThat(report.linesSkippedDateParseError).isEqualTo(1)
+        assertThat(report.skippedColumns).containsExactly("SUGAR")
+        assertThat(report.importedTypes.map { it.key }).containsExactly(MeasurementType.WEIGHT)
+        assertThat(report.period!!.last - report.period!!.first).isEqualTo(2 * 86_400_000L)
+        assertThat(repo.getMeasurementsWithValuesForUser(userId).first()).hasSize(before)
+        assertThat(preview("Milk,2\nBread,1\n").isFailure).isTrue()
+    }
+
+    @Test
+    fun undoImport_removesOnlyTheImportedMeasurementsAndTheirPhotos() = runBlocking {
+        val photo = insertPhotoMeasurement(6_000L)
+        val zip = File(context.cacheDir, "undo-${System.nanoTime()}.zip")
+        useCases.exportUserToCsv(userId, Uri.fromFile(zip), context.contentResolver, includePhotos = true).getOrThrow()
+        MeasurementCrudUseCases.imageFile(context, photo)!!.delete()
+        repo.getMeasurementsWithValuesForUser(userId).first().filter { it.measurement.timestamp != 1_000L }
+            .forEach { repo.deleteMeasurement(it.measurement) }
+        val photosBefore = imageCount()
+
+        val report = useCases.importUserFromCsv(userId, Uri.fromFile(zip), context.contentResolver).getOrThrow()
+        assertThat(report.importedIds).hasSize(2)
+        assertThat(imageCount()).isEqualTo(photosBefore + 1)
+        useCases.undoImport(report.importedIds).getOrThrow()
+
+        assertThat(repo.getMeasurementsWithValuesForUser(userId).first().map { it.measurement.timestamp }).containsExactly(1_000L)
+        assertThat(imageCount()).isEqualTo(photosBefore)
+    }
+
+    @Test
     fun zipImport_again_ignoresDuplicatesWithoutLeavingPhotoFiles() = runBlocking {
         insertPhotoMeasurement(6_000L)
         val zip = File(context.cacheDir, "dup-photos-${System.nanoTime()}.zip")

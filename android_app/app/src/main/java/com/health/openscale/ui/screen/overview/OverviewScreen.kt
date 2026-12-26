@@ -443,9 +443,8 @@ private fun WelcomePage(navController: NavController, bluetoothViewModel: Blueto
 /** The very first start: nothing is there yet, or everything comes back from a backup. */
 @Composable
 private fun StartPage(navController: NavController, settingsViewModel: SettingsViewModel) {
-    val contentResolver = LocalContext.current.contentResolver
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) settingsViewModel.performDatabaseRestore(uri, contentResolver)
+        if (uri != null) settingsViewModel.restoreBackup(uri)
     }
     CenteredPage(
         title = stringResource(R.string.app_name),
@@ -453,7 +452,7 @@ private fun StartPage(navController: NavController, settingsViewModel: SettingsV
         modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
     ) {
         PrimaryButton(stringResource(R.string.start_begin), { navController.navigate(Routes.userDetail(null)) })
-        TonalButton(stringResource(R.string.start_restore_backup), { restoreLauncher.launch(arrayOf("*/*")) })
+        TonalButton(stringResource(R.string.settings_restore_database), { restoreLauncher.launch(arrayOf("*/*")) })
     }
 }
 

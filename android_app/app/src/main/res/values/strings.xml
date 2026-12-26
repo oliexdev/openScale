@@ -650,7 +650,7 @@
     <string name="settings_item_measurement_types">Measurement Types</string>
     <string name="settings_item_bluetooth">Bluetooth</string>
     <string name="settings_item_chart">Chart</string>
-    <string name="settings_item_data_management">Data Management</string>
+    <string name="settings_item_data_management">Data</string>
     <string name="settings_item_about">About</string>
     <!-- General Settings Screen -->
     <string name="settings_general_title">General Settings</string>
@@ -757,30 +757,30 @@
     <!-- Data Management (Export, Import, Backup, Restore, Delete) -->
     <string name="settings_export_measurements_csv">Export measurements (CSV)</string>
     <string name="settings_import_measurements_csv">Import measurements (CSV)</string>
-    <string name="settings_backup_database">Backup database</string>
-    <string name="settings_restore_database">Restore database</string>
-    <string name="settings_delete_all_measurement_data">Delete all measurement data</string>
-    <string name="settings_delete_entire_database">Delete entire database</string>
+    <string name="settings_backup_database">Back up now</string>
+    <string name="settings_restore_database">Restore backup</string>
+    <string name="settings_delete_all_measurement_data">Delete measurements</string>
+    <string name="settings_delete_entire_database">Delete everything</string>
     <string name="settings_danger_zone">Danger Zone</string>
     <string name="settings_unknown_error">Unknown error</string>
     <string name="settings_auto_backup_title">Automatic Backups</string>
-    <string name="settings_enable_auto_backups">Enable automatic backups</string>
+    <string name="settings_enable_auto_backups">Back up automatically</string>
     <string name="content_desc_auto_backups_toggle">Toggle automatic backups</string>
     <string name="settings_last_backup_status_label">Backup status</string>
     <string name="content_desc_backup_status_icon">Backup status information</string>
-    <string name="settings_backup_location_label">Backup location</string>
+    <string name="settings_backup_location_label">Folder</string>
     <string name="content_desc_backup_location_icon">Backup location setting</string>
     <string name="content_desc_open_backup_location_icon">Open backup location</string>
     <string name="content_desc_change_backup_location_icon">Change backup location</string>
-    <string name="settings_backup_interval_label">Backup interval</string>
+    <string name="settings_backup_interval_label">How often</string>
     <string name="content_desc_backup_interval_icon">Backup interval setting</string>
     <string name="content_desc_change_interval_icon">Change backup interval</string>
-    <string name="settings_backup_behavior_label">Backup Behavior</string>
+    <string name="settings_backup_behavior_label">Old backups</string>
     <string name="content_desc_backup_behavior_icon">Backup behavior setting</string>
     <string name="settings_last_backup_status_placeholder">Last backup: %1$s</string>
     <string name="settings_auto_backups_disabled">Automatic backups disabled</string>
-    <string name="settings_backup_behavior_new_file">Always create a new backup file</string>
-    <string name="settings_backup_behavior_overwrite">Overwrite existing backup file</string>
+    <string name="settings_backup_behavior_new_file">Keep</string>
+    <string name="settings_backup_behavior_overwrite">Replace</string>
     <string name="settings_backup_location_default">Default: App-specific folder</string>
     <string name="settings_backup_location_simulated_user_choice">Simulated: User chose a folder</string>
     <string name="dialog_title_select_backup_interval">Select Backup Interval</string>
@@ -800,9 +800,9 @@
     <string name="settings_last_backup_status_failed">Last backup failed on %1$s: %2$s</string>
     <string name="settings_next_backup_scheduled">Next backup: %1$s</string>
     <string name="settings_next_backup_not_scheduled">Next backup: not scheduled</string>
-    <string name="settings_backup_error_location_inaccessible">The backup folder is no longer accessible. Please select it again.</string>
-    <string name="settings_backup_error_file_creation_failed">The backup file could not be created in the selected folder.</string>
-    <string name="settings_backup_error_write_failed">The database could not be written to the backup file.</string>
+    <string name="settings_backup_error_location_inaccessible">Not reachable, please choose it again</string>
+    <string name="settings_backup_error_file_creation_failed">No file could be created there</string>
+    <string name="settings_backup_error_write_failed">The backup could not be written</string>
     <string name="interval_daily">Daily</string>
     <string name="interval_weekly">Weekly</string>
     <string name="interval_monthly">Monthly</string>
@@ -810,18 +810,18 @@
     <string name="dialog_title_export_select_user">Export: Select User</string>
     <string name="dialog_title_import_select_user">Import: Select User</string>
     <string name="dialog_title_delete_select_user">Delete: Select User</string>
-    <string name="dialog_title_delete_user_data_confirmation">Delete Permanently?</string>
-    <string name="dialog_title_delete_entire_database_confirmation">ATTENTION! Delete Entire Database?</string>
-    <string name="dialog_title_restore_database_confirmation">Restore Database?</string>
+    <string name="dialog_title_delete_user_data_confirmation">Delete all measurements?</string>
+    <string name="dialog_title_delete_entire_database_confirmation">Delete everything?</string>
+    <string name="dialog_title_restore_database_confirmation">Restore this backup?</string>
     <string name="delete_db_confirmation_title">Confirm Database Deletion</string>
     <!-- Similar to above, could be consolidated -->
 
     <!-- Data Management Dialog Messages & Buttons -->
-    <string name="dialog_message_delete_user_data_confirmation">Are you sure you want to permanently delete ALL measurement data for user \"%1$s\"? This action cannot be undone.</string>
+    <string name="dialog_message_delete_user_data_confirmation">All measurements of %1$s are deleted for good. Goals stay.</string>
     <string name="button_yes_delete_all">YES, DELETE ALL</string>
-    <string name="dialog_message_delete_entire_database_confirmation">This will IRREVERSIBLY delete ALL data for this app, including all users, settings, and measurement data. This action CANNOT be undone. Are you absolutely sure?\n\nAn app restart will be required after this action.</string>
+    <string name="dialog_message_delete_entire_database_confirmation">All users, measurements, goals and measurement types are deleted for good. Your backups stay.</string>
     <string name="dialog_message_restore_database_confirmation">Are you sure you want to overwrite the current database with a backup? All current, unsaved data will be lost. The app may need to be restarted after the restore.</string>
-    <string name="button_yes_restore">YES, RESTORE</string>
+    <string name="button_yes_restore">Restore</string>
     <string name="delete_db_confirmation_message">Are you sure you want to delete the entire database? This will remove ALL users and ALL data and cannot be undone.</string>
     <!-- Similar to above -->
 
@@ -834,7 +834,7 @@
     <string name="export_error_generic">Error during export: %1$s</string>
     <string name="export_no_users_available">No users available for export.</string>
     <!-- Data Import Messages -->
-    <string name="import_successful_records">"%1$d measurement records successfully imported."</string>
+    <string name="import_successful_records">%1$d measurements imported</string>
     <string name="import_successful_records_with_details">%1$d records successfully imported%2$s.</string>
     <!-- %2$s for detailed summary -->
     <string name="import_summary_details_base">"%1$d measurement records successfully imported."</string>
@@ -851,8 +851,8 @@
     <string name="import_no_users_available">No users available for import.</string>
     <!-- Data Deletion Messages (User Specific) -->
     <string name="delete_data_no_users_available">No user data available to delete.</string>
-    <string name="delete_data_user_successful">All measurement data for %1$s has been deleted.</string>
-    <string name="delete_data_user_no_data_found">No measurement data was found for %1$s.</string>
+    <string name="delete_data_user_successful">All measurements of %1$s deleted</string>
+    <string name="delete_data_user_no_data_found">%1$s has no measurements yet</string>
     <string name="delete_data_user_error">Error deleting data for %1$s.</string>
     <string name="delete_data_error_no_user_selected">Deletion process could not be started: No user selected.</string>
     <!-- Database Backup Messages -->
@@ -860,10 +860,10 @@
     <string name="backup_error_main_db_not_found">Error: Main database file \'%1$s\' not found.</string>
     <string name="backup_error_no_output_stream">Backup failed: Could not create backup file at the selected location.</string>
     <string name="backup_error_generic">Error during database backup: %1$s</string>
-    <string name="backup_successful">Database successfully backed up.</string>
+    <string name="backup_successful">Backup saved</string>
     <!-- Database Restore Messages -->
     <string name="restore_error_no_input_stream">Restore failed: Could not read the backup file.</string>
-    <string name="restore_error_zip_format">Restore failed: Backup file is not a valid ZIP archive or is corrupted.</string>
+    <string name="restore_error_zip_format">This is not a backup of openScale, or the file is damaged.</string>
     <string name="restore_error_db_files_missing">Restore failed: Essential database files not found in the backup.</string>
     <string name="restore_error_generic">Error during database restore: %1$s</string>
     <!-- Entire Database Deletion Messages -->
@@ -1176,7 +1176,6 @@
     <string name="overview_connect_scale">Connect scale</string>
     <string name="overview_enter_manually">Enter by hand</string>
     <string name="start_begin">Get started</string>
-    <string name="start_restore_backup">Restore backup</string>
     <string name="show_fewer">Show fewer</string>
     <string name="value_inherited">Carried over</string>
     <string name="user_sheet_title">User</string>
@@ -1257,9 +1256,7 @@
     <string name="evaluation_every_age">Every age</string>
     <string name="evaluation_delete_band">Delete age group</string>
     <string name="settings_types_active">%1$d active</string>
-    <string name="settings_backup_none">No backup</string>
-    <string name="settings_backup_paused">Backup paused</string>
-    <string name="settings_backup_on_day">Backed up %1$s</string>
+    <string name="settings_backup_paused">Paused</string>
     <string name="settings_pure_black_hint">In the dark theme</string>
     <string name="reminder_only_without_measurement">Only on days without a measurement</string>
     <string name="reminder_allow_notifications">Allow notifications</string>
@@ -1319,4 +1316,26 @@
     <string name="weighed_from_scale">From the scale</string>
     <string name="weighed_who">Who was on the scale?</string>
     <string name="weighed_delete">Delete measurement</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_none_yet">No backup yet</string>
+    <string name="data_file_types" translatable="false">CSV, ZIP</string>
+    <string name="import_title">Import</string>
+    <string name="import_new">New measurements</string>
+    <string name="import_values">Values</string>
+    <string name="import_existing">Already there</string>
+    <string name="import_without_date">Without a valid date</string>
+    <string name="import_unreadable">Unreadable values</string>
+    <string name="import_unknown_columns">Unknown columns</string>
+    <string name="import_other_file">Choose another file</string>
+    <string name="import_not_readable">openScale cannot read this file. It needs a column DATE and at least one with values, such as WEIGHT.</string>
+    <string name="import_nothing_new">There is nothing new in this file.</string>
+    <plurals name="import_button">
+        <item quantity="one">Import %1$d measurement</item>
+        <item quantity="other">Import %1$d measurements</item>
+    </plurals>
+    <plurals name="user_count">
+        <item quantity="one">%1$d user</item>
+        <item quantity="other">%1$d users</item>
+    </plurals>
+    <string name="restore_content">It contains %1$s and %2$s, and replaces everything that is in openScale now.</string>
 </resources>

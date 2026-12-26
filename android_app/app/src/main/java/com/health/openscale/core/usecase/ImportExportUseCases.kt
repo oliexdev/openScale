@@ -33,14 +33,12 @@ import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDate
@@ -57,18 +55,26 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
-/**
- * Report returned by CSV import with counts for UI messaging.
- */
+/** What a CSV import has brought, or would bring if it is only a preview. */
 data class ImportReport(
     val importedMeasurementsCount: Int,
+    /** Measurements the user already has at that time. */
     val ignoredMeasurementsCount: Int,
     val linesSkippedMissingDate: Int,
     val linesSkippedDateParseError: Int,
     val valuesSkippedParseError: Int,
     /** Headers that matched no measurement type; their whole column was skipped. */
     val skippedColumns: List<String> = emptyList(),
+    /** Empty for a preview. */
+    val importedIds: List<Int> = emptyList(),
+    /** From the first to the last imported measurement; null if there is none. */
+    val period: LongRange? = null,
+    /** The types the imported measurements have values for. */
+    val importedTypes: List<MeasurementType> = emptyList(),
 )
 
 /**
@@ -301,9 +307,20 @@ class ImportExportUseCases @Inject constructor(
     }
 
     /**
+     * What a file has that the user does not have yet.
+     *
+     * @property measurements ready to be stored, except that photo values still name the file in the ZIP.
+     */
+    private class ParsedCsv(val measurements: List<Pair<Measurement, List<MeasurementValue>>>, val report: ImportReport)
+
+    /** Tells what [importUserFromCsv] would do, but stores nothing. */
+    suspend fun previewImport(userId: Int, uri: Uri, contentResolver: ContentResolver): Result<ImportReport> = runCatching {
+        readImportFile(userId, uri, contentResolver) { parsed, _ -> parsed.report }
+    }
+
+    /**
      * Import measurements for a user from a CSV file at [uri], or from a ZIP written by
      * [exportUserToCsv] with photos. The CSV format matches the exporter (first row is header).
-     * Returns an [ImportReport] with success/skip counts.
      */
     suspend fun importUserFromCsv(
         userId: Int,
@@ -311,7 +328,67 @@ class ImportExportUseCases @Inject constructor(
         contentResolver: ContentResolver
     ): Result<ImportReport> = runCatching {
         LogManager.i(TAG, "CSV import for userId=$userId <- $uri")
+        readImportFile(userId, uri, contentResolver) { parsed, photoDir ->
+            if (parsed.measurements.isEmpty()) return@readImportFile parsed.report
 
+            val photoTypeIds = parsed.report.importedTypes.filter { it.inputType == InputFieldType.IMAGE }.map { it.id }
+            val (insertedIds, _) = repository.insertMeasurementsWithValues(
+                parsed.measurements.map { (measurement, values) ->
+                    measurement to values.map { if (it.typeId in photoTypeIds) it.copy(textValue = storePhoto(File(photoDir, it.textValue!!))) else it }
+                }
+            )
+            insertedIds.forEach { id ->
+                try { repository.recalculateDerivedValuesForMeasurement(id.toInt()) }
+                catch (e: Exception) {
+                    LogManager.e(TAG, "Derived recalculation failed for measurementId=$id", e)
+                }
+            }
+
+            // Bulk import: one coalesced "changed" wake-up instead of N per-measurement events.
+            sync.triggerSyncChangedAll()
+
+            parsed.report.copy(importedMeasurementsCount = insertedIds.size, importedIds = insertedIds.map { it.toInt() })
+        }
+    }
+
+    /** Takes back an import. */
+    suspend fun undoImport(measurementIds: List<Int>): Result<Unit> = runCatching {
+        withContext(Dispatchers.IO) {
+            val measurements = measurementIds.mapNotNull { repository.getMeasurementWithValuesById(it).first() }
+            measurements.forEach { repository.deleteMeasurement(it.measurement) }
+            MeasurementCrudUseCases.deleteImageFiles(
+                appContext,
+                measurements.flatMap { it.values }.filter { it.type.inputType == InputFieldType.IMAGE }.mapNotNull { it.value.textValue },
+            )
+        }
+        sync.triggerSyncChangedAll()
+    }
+
+    /** Hands the parsed file and the folder with its photos to [block]; both are gone afterwards. */
+    private suspend fun <T> readImportFile(
+        userId: Int,
+        uri: Uri,
+        contentResolver: ContentResolver,
+        block: suspend (parsed: ParsedCsv, photoDir: File) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        val workDir = File(appContext.cacheDir, "csv_import_${System.nanoTime()}")
+        val photoDir = File(workDir, PHOTO_DIR)
+        try {
+            val isZip = BackupRestoreUseCases.isZip(contentResolver, uri)
+            val input = if (isZip) {
+                FileInputStream(extractImportZip(contentResolver, uri, workDir, photoDir))
+            } else {
+                contentResolver.openInputStream(uri)
+                    ?: throw IOException("Could not open InputStream for Uri: $uri")
+            }
+            block(parseCsv(userId, input, photoDir.takeIf { isZip }), photoDir)
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
+    /** @param photoDir where the photos of a ZIP lie; null leaves out photo columns. */
+    private suspend fun parseCsv(userId: Int, input: InputStream, photoDir: File?): ParsedCsv {
         val allAppTypes: List<MeasurementType> = repository.getAllMeasurementTypes().first()
 
         val dateColumnKey = MeasurementType.identityColumnKey(MeasurementType.DATE.identity)
@@ -324,250 +401,216 @@ class ImportExportUseCases @Inject constructor(
         var linesSkippedDateParseError = 0
         var valuesSkippedParseError = 0
         val skippedColumns = mutableListOf<String>()
-        var importedMeasurementsCount = 0
-        var ignoredMeasurementsCount = 0
+        val measurements = mutableListOf<Pair<Measurement, List<MeasurementValue>>>()
+        val valueColumnMap = mutableMapOf<Int, MeasurementType>()
 
-        val toInsert = mutableListOf<Pair<Measurement, List<MeasurementValue>>>()
-        val importedPhotosByTimestamp = mutableMapOf<Long, MutableList<String>>()
-        val workDir = File(appContext.cacheDir, "csv_import_${System.nanoTime()}")
-        val photoDir = File(workDir, PHOTO_DIR)
+        csvReader {
+            skipEmptyLine = true
+            quoteChar = '"'
+        }.open(input) {
+            var header: List<String>? = null
+            var dateIdx = -1
+            var timeIdx = -1
+            var dateTimeIdx = -1
+            var sourceIdx = -1
 
-        try { withContext(Dispatchers.IO) {
-            val isZip = BackupRestoreUseCases.isZip(contentResolver, uri)
-            val input = if (isZip) {
-                FileInputStream(extractImportZip(contentResolver, uri, workDir, photoDir))
-            } else {
-                contentResolver.openInputStream(uri)
-                    ?: throw IOException("Could not open InputStream for Uri: $uri")
-            }
+            readAllAsSequence().forEachIndexed { rowIndex, row ->
+                if (rowIndex == 0) {
+                    header = row
+                    dateIdx = row.indexOfFirst { it.equals(dateColumnKey, ignoreCase = true) }
+                    timeIdx = row.indexOfFirst { it.equals(timeColumnKey, ignoreCase = true) }
+                    dateTimeIdx = row.indexOfFirst { it.equals(dateTimeColumnKey, ignoreCase = true) }
+                    sourceIdx = row.indexOfFirst { it.equals(sourceColumnKey, ignoreCase = true) }
 
-            csvReader {
-                skipEmptyLine = true
-                quoteChar = '"'
-            }.open(input) {
-                var header: List<String>? = null
-                var dateIdx = -1
-                var timeIdx = -1
-                var dateTimeIdx = -1
-                var sourceIdx = -1
-                val valueColumnMap = mutableMapOf<Int, MeasurementType>()
-
-                readAllAsSequence().forEachIndexed { rowIndex, row ->
-                    if (rowIndex == 0) {
-                        header = row
-                        dateIdx = row.indexOfFirst { it.equals(dateColumnKey, ignoreCase = true) }
-                        timeIdx = row.indexOfFirst { it.equals(timeColumnKey, ignoreCase = true) }
-                        dateTimeIdx = row.indexOfFirst { it.equals(dateTimeColumnKey, ignoreCase = true) }
-                        sourceIdx = row.indexOfFirst { it.equals(sourceColumnKey, ignoreCase = true) }
-
-                        if (dateIdx == -1 && dateTimeIdx == -1) {
-                            throw IOException("CSV header is missing mandatory date column ($dateColumnKey or $dateTimeColumnKey)")
-                        }
-
-                        row.forEachIndexed { colIdx, colName ->
-                            if (colIdx == dateIdx || colIdx == timeIdx || colIdx == dateTimeIdx || colIdx == sourceIdx) return@forEachIndexed
-
-                            // 1) the identity-derived column key — the same derivation the
-                            //    exporter uses. List order (displayOrder, predefined first)
-                            //    keeps the historical precedence: a user type named
-                            //    "COMMENT" cannot hijack the predefined column.
-                            var matched = allAppTypes.find { t ->
-                                t.key != MeasurementType.DATE &&
-                                    t.key != MeasurementType.TIME &&
-                                    (isZip || t.inputType != InputFieldType.IMAGE) &&
-                                    t.csvColumnKey().equals(colName, ignoreCase = true)
-                            }
-                            // 2) fallback for files written before identity headers: user
-                            //    types used to export under their display name.
-                            if (matched == null) {
-                                matched = allAppTypes.find { t ->
-                                    t.isUserOwned() &&
-                                        (isZip || t.inputType != InputFieldType.IMAGE) &&
-                                        (t.name?.equals(colName, ignoreCase = true) == true)
-                                }
-                            }
-                            // Internal raw inputs (e.g. impedance bands) are disabled by
-                            // default but must still be importable for re-derivation.
-                            if (matched != null && (matched.isEnabled || matched.isInternal)) {
-                                valueColumnMap[colIdx] = matched
-                                LogManager.d(TAG, "Header map: '$colName' -> ${matched.identity} (id=${matched.id})")
-                            } else {
-                                // Columns used to vanish in complete silence here.
-                                skippedColumns.add(colName)
-                                LogManager.w(
-                                    TAG,
-                                    "CSV column '$colName' matches no enabled measurement type; " +
-                                        "the whole column is skipped."
-                                )
-                            }
-                        }
-                        return@forEachIndexed
+                    if (dateIdx == -1 && dateTimeIdx == -1) {
+                        throw IOException("CSV header is missing mandatory date column ($dateColumnKey or $dateTimeColumnKey)")
                     }
 
-                    if (header == null) throw IOException("CSV header not found")
+                    row.forEachIndexed { colIdx, colName ->
+                        if (colIdx == dateIdx || colIdx == timeIdx || colIdx == dateTimeIdx || colIdx == sourceIdx) return@forEachIndexed
 
-                    var parsedDate: LocalDate? = null
-                    var parsedTime: LocalTime? = null
-
-                    val dt = if (dateTimeIdx != -1) row.getOrNull(dateTimeIdx) else null
-                    val d = if (dateIdx != -1) row.getOrNull(dateIdx) else null
-                    val t = if (timeIdx != -1) row.getOrNull(timeIdx) else null
-
-                    if (!dt.isNullOrBlank()) {
-                        try {
-                            val ldt = LocalDateTime.parse(dt, dateTimeFormatter)
-                            parsedDate = ldt.toLocalDate()
-                            parsedTime = ldt.toLocalTime()
-                        } catch (_: DateTimeParseException) {
-                            // try separate columns
+                        // 1) the identity-derived column key — the same derivation the
+                        //    exporter uses. List order (displayOrder, predefined first)
+                        //    keeps the historical precedence: a user type named
+                        //    "COMMENT" cannot hijack the predefined column.
+                        var matched = allAppTypes.find { t ->
+                            t.key != MeasurementType.DATE &&
+                                t.key != MeasurementType.TIME &&
+                                (photoDir != null || t.inputType != InputFieldType.IMAGE) &&
+                                t.csvColumnKey().equals(colName, ignoreCase = true)
                         }
-                    }
-
-                    if (parsedDate == null && !d.isNullOrBlank()) {
-                        try {
-                            parsedDate = LocalDate.parse(d, dateFormatter)
-                        } catch (_: DateTimeParseException) {
+                        // 2) fallback for files written before identity headers: user
+                        //    types used to export under their display name.
+                        if (matched == null) {
+                            matched = allAppTypes.find { t ->
+                                t.isUserOwned() &&
+                                    (photoDir != null || t.inputType != InputFieldType.IMAGE) &&
+                                    (t.name?.equals(colName, ignoreCase = true) == true)
+                            }
+                        }
+                        // Internal raw inputs (e.g. impedance bands) are disabled by
+                        // default but must still be importable for re-derivation.
+                        if (matched != null && (matched.isEnabled || matched.isInternal)) {
+                            valueColumnMap[colIdx] = matched
+                            LogManager.d(TAG, "Header map: '$colName' -> ${matched.identity} (id=${matched.id})")
+                        } else {
+                            // Columns used to vanish in complete silence here.
+                            skippedColumns.add(colName)
                             LogManager.w(
                                 TAG,
-                                "Line ${rowIndex + 1}: cannot parse date '$d', expected ISO 8601 " +
-                                        "($DATE_FORMAT_HINT). Skipping this line."
+                                "CSV column '$colName' matches no enabled measurement type; " +
+                                    "the whole column is skipped."
                             )
-                            linesSkippedDateParseError++
-                            return@forEachIndexed
                         }
                     }
+                    return@forEachIndexed
+                }
 
-                    if (parsedDate == null) {
-                        LogManager.w(TAG, "Line ${rowIndex + 1}: no date column value. Skipping this line.")
-                        linesSkippedMissingDate++
+                if (header == null) throw IOException("CSV header not found")
+
+                var parsedDate: LocalDate? = null
+                var parsedTime: LocalTime? = null
+
+                val dt = if (dateTimeIdx != -1) row.getOrNull(dateTimeIdx) else null
+                val d = if (dateIdx != -1) row.getOrNull(dateIdx) else null
+                val t = if (timeIdx != -1) row.getOrNull(timeIdx) else null
+
+                if (!dt.isNullOrBlank()) {
+                    try {
+                        val ldt = LocalDateTime.parse(dt, dateTimeFormatter)
+                        parsedDate = ldt.toLocalDate()
+                        parsedTime = ldt.toLocalTime()
+                    } catch (_: DateTimeParseException) {
+                        // try separate columns
+                    }
+                }
+
+                if (parsedDate == null && !d.isNullOrBlank()) {
+                    try {
+                        parsedDate = LocalDate.parse(d, dateFormatter)
+                    } catch (_: DateTimeParseException) {
+                        LogManager.w(
+                            TAG,
+                            "Line ${rowIndex + 1}: cannot parse date '$d', expected ISO 8601 " +
+                                    "($DATE_FORMAT_HINT). Skipping this line."
+                        )
+                        linesSkippedDateParseError++
                         return@forEachIndexed
                     }
+                }
 
-                    if (parsedTime == null) {
-                        parsedTime = if (t.isNullOrBlank()) {
-                            LocalTime.NOON
-                        } else {
-                            try {
-                                LocalTime.parse(t, timeFormatter)
-                            } catch (_: DateTimeParseException) {
-                                try {
-                                    LocalTime.parse(t, flexibleTimeFormatter)
-                                } catch (_: DateTimeParseException) {
-                                    LogManager.w(
-                                        TAG,
-                                        "Line ${rowIndex + 1}: cannot parse time '$t', expected ISO 8601 " +
-                                                "($TIME_FORMAT_HINT). Falling back to 12:00."
-                                    )
-                                    LocalTime.NOON
-                                }
-                            }
-                        }
-                    }
+                if (parsedDate == null) {
+                    LogManager.w(TAG, "Line ${rowIndex + 1}: no date column value. Skipping this line.")
+                    linesSkippedMissingDate++
+                    return@forEachIndexed
+                }
 
-                    val ts = LocalDateTime.of(parsedDate, parsedTime)
-                        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    val measurement = Measurement(
-                        userId = userId,
-                        timestamp = ts,
-                        source = row.getOrNull(sourceIdx)?.takeIf { it.isNotBlank() }?.let(MeasurementSource::parse) ?: MeasurementSource.Csv,
-                    )
-                    val values = mutableListOf<MeasurementValue>()
-
-                    valueColumnMap.forEach { (colIdx, type) ->
-                        val raw = row.getOrNull(colIdx)
-                        if (raw.isNullOrBlank()) return@forEach
-
-                        if (type.inputType == InputFieldType.IMAGE) {
-                            val stored = importPhoto(raw, photoDir)
-                            if (stored == null) {
-                                LogManager.w(TAG, "Line ${rowIndex + 1}: photo '$raw' missing or invalid in the ZIP.")
-                                valuesSkippedParseError++
-                            } else {
-                                importedPhotosByTimestamp.getOrPut(ts) { mutableListOf() } += stored
-                                values.add(MeasurementValue(typeId = type.id, measurementId = 0, textValue = stored))
-                            }
-                            return@forEach
-                        }
-
+                if (parsedTime == null) {
+                    parsedTime = if (t.isNullOrBlank()) {
+                        LocalTime.NOON
+                    } else {
                         try {
-                            var skip = false
-                            val floatVal = if (type.inputType == InputFieldType.FLOAT) raw.toFloatOrNull() else null
-                            val intVal = if (type.inputType == InputFieldType.INT) raw.toIntOrNull() else null
-                            if (type.inputType == InputFieldType.FLOAT && floatVal == 0f) skip = true
-                            if (type.inputType == InputFieldType.INT && intVal == 0) skip = true
-
-                            if (!skip) {
-                                val mv = MeasurementValue(
-                                    typeId = type.id,
-                                    measurementId = 0,
-                                    textValue = if (type.inputType == InputFieldType.TEXT) raw else null,
-                                    floatValue = if (type.inputType == InputFieldType.FLOAT) floatVal else null,
-                                    intValue = if (type.inputType == InputFieldType.INT) intVal else null,
-                                    dateValue = when (type.inputType) {
-                                        InputFieldType.DATE -> LocalDate.parse(raw, dateFormatter)
-                                            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                        InputFieldType.TIME -> {
-                                            val parsed = try { LocalTime.parse(raw, timeFormatter) }
-                                            catch (_: Exception) { LocalTime.parse(raw, flexibleTimeFormatter) }
-                                            parsed.atDate(LocalDate.of(1970,1,1))
-                                                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                                        }
-                                        else -> null
-                                    }
+                            LocalTime.parse(t, timeFormatter)
+                        } catch (_: DateTimeParseException) {
+                            try {
+                                LocalTime.parse(t, flexibleTimeFormatter)
+                            } catch (_: DateTimeParseException) {
+                                LogManager.w(
+                                    TAG,
+                                    "Line ${rowIndex + 1}: cannot parse time '$t', expected ISO 8601 " +
+                                            "($TIME_FORMAT_HINT). Falling back to 12:00."
                                 )
-                                val valid = when (type.inputType) {
-                                    InputFieldType.FLOAT -> mv.floatValue != null
-                                    InputFieldType.INT   -> mv.intValue != null
-                                    else -> true
-                                }
-                                if (valid) values.add(mv) else valuesSkippedParseError++
+                                LocalTime.NOON
                             }
-                        } catch (e: Exception) {
-                            LogManager.w(TAG, "Value parse error at row=$rowIndex col=$colIdx for type=${type.key}", e)
-                            valuesSkippedParseError++
                         }
                     }
-
-                    warnImplausible(measurement, values, valueColumnMap.values, rowIndex)
-                    if (values.isNotEmpty()) {
-                        toInsert.add(measurement to values)
-                    }
                 }
-            }
 
-            if (toInsert.isNotEmpty()) {
-                val ids = repository.insertMeasurementsWithValues(toInsert)
-                importedMeasurementsCount = ids.first.size
-                ignoredMeasurementsCount = ids.second.size
-
-                // Photos copied for measurements dropped as duplicates would otherwise be orphans.
-                MeasurementCrudUseCases.deleteImageFiles(
-                    appContext,
-                    ids.second.flatMap { importedPhotosByTimestamp[it].orEmpty() }
+                val ts = LocalDateTime.of(parsedDate, parsedTime)
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val measurement = Measurement(
+                    userId = userId,
+                    timestamp = ts,
+                    source = row.getOrNull(sourceIdx)?.takeIf { it.isNotBlank() }?.let(MeasurementSource::parse) ?: MeasurementSource.Csv,
                 )
+                val values = mutableListOf<MeasurementValue>()
 
-                // Recalc derived values for each inserted measurement (like in your VM)
-                ids.first.forEach { id ->
-                    try { repository.recalculateDerivedValuesForMeasurement(id.toInt()) }
-                    catch (e: Exception) {
-                        LogManager.e(TAG, "Derived recalculation failed for measurementId=$id", e)
+                valueColumnMap.forEach { (colIdx, type) ->
+                    val raw = row.getOrNull(colIdx)
+                    if (raw.isNullOrBlank()) return@forEach
+
+                    if (type.inputType == InputFieldType.IMAGE) {
+                        val photo = findPhoto(raw, photoDir)
+                        if (photo == null) {
+                            LogManager.w(TAG, "Line ${rowIndex + 1}: photo '$raw' missing or invalid in the ZIP.")
+                            valuesSkippedParseError++
+                        } else {
+                            values.add(MeasurementValue(typeId = type.id, measurementId = 0, textValue = photo.name))
+                        }
+                        return@forEach
+                    }
+
+                    try {
+                        var skip = false
+                        val floatVal = if (type.inputType == InputFieldType.FLOAT) raw.toFloatOrNull() else null
+                        val intVal = if (type.inputType == InputFieldType.INT) raw.toIntOrNull() else null
+                        if (type.inputType == InputFieldType.FLOAT && floatVal == 0f) skip = true
+                        if (type.inputType == InputFieldType.INT && intVal == 0) skip = true
+
+                        if (!skip) {
+                            val mv = MeasurementValue(
+                                typeId = type.id,
+                                measurementId = 0,
+                                textValue = if (type.inputType == InputFieldType.TEXT) raw else null,
+                                floatValue = if (type.inputType == InputFieldType.FLOAT) floatVal else null,
+                                intValue = if (type.inputType == InputFieldType.INT) intVal else null,
+                                dateValue = when (type.inputType) {
+                                    InputFieldType.DATE -> LocalDate.parse(raw, dateFormatter)
+                                        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                    InputFieldType.TIME -> {
+                                        val parsed = try { LocalTime.parse(raw, timeFormatter) }
+                                        catch (_: Exception) { LocalTime.parse(raw, flexibleTimeFormatter) }
+                                        parsed.atDate(LocalDate.of(1970,1,1))
+                                            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                    }
+                                    else -> null
+                                }
+                            )
+                            val valid = when (type.inputType) {
+                                InputFieldType.FLOAT -> mv.floatValue != null
+                                InputFieldType.INT   -> mv.intValue != null
+                                else -> true
+                            }
+                            if (valid) values.add(mv) else valuesSkippedParseError++
+                        }
+                    } catch (e: Exception) {
+                        LogManager.w(TAG, "Value parse error at row=$rowIndex col=$colIdx for type=${type.key}", e)
+                        valuesSkippedParseError++
                     }
                 }
 
-                // Bulk import: one coalesced "changed" wake-up instead of N per-measurement events.
-                sync.triggerSyncChangedAll()
+                warnImplausible(measurement, values, valueColumnMap.values, rowIndex)
+                if (values.isNotEmpty()) {
+                    measurements.add(measurement to values)
+                }
             }
-        } } finally {
-            workDir.deleteRecursively()
         }
 
-        ImportReport(
-            importedMeasurementsCount = importedMeasurementsCount,
-            ignoredMeasurementsCount = ignoredMeasurementsCount,
-            linesSkippedMissingDate = linesSkippedMissingDate,
-            linesSkippedDateParseError = linesSkippedDateParseError,
-            valuesSkippedParseError = valuesSkippedParseError,
-            skippedColumns = skippedColumns.toList()
+        val takenTimes = repository.getMeasurementsWithValuesForUser(userId).first().map { it.measurement.timestamp }.toMutableSet()
+        val new = measurements.filter { (measurement, _) -> takenTimes.add(measurement.timestamp) }
+        val newTypeIds = new.flatMap { (_, values) -> values.map { it.typeId } }.toSet()
+        return ParsedCsv(
+            measurements = new,
+            report = ImportReport(
+                importedMeasurementsCount = new.size,
+                ignoredMeasurementsCount = measurements.size - new.size,
+                linesSkippedMissingDate = linesSkippedMissingDate,
+                linesSkippedDateParseError = linesSkippedDateParseError,
+                valuesSkippedParseError = valuesSkippedParseError,
+                skippedColumns = skippedColumns,
+                period = if (new.isEmpty()) null else new.minOf { it.first.timestamp }..new.maxOf { it.first.timestamp },
+                importedTypes = valueColumnMap.values.distinct().filter { it.id in newTypeIds },
+            ),
         )
     }
 
@@ -602,14 +645,18 @@ class ImportExportUseCases @Inject constructor(
         return csvFile ?: throw IOException("ZIP contains no CSV file")
     }
 
-    /** Copies the photo a CSV cell refers to into app storage; returns its new file name or null. */
-    private fun importPhoto(cell: String, photoDir: File): String? {
-        val photoName = cell.trim().removePrefix("$PHOTO_DIR/").takeIf { PHOTO_FILE_NAME.matches(it) } ?: return null
-        val source = File(photoDir, photoName).takeIf { it.isFile && it.isJpeg() } ?: return null
+    /** The photo a CSV cell refers to, or null if the ZIP has no such picture. */
+    private fun findPhoto(cell: String, photoDir: File?): File? =
+        cell.trim().removePrefix("$PHOTO_DIR/").takeIf { PHOTO_FILE_NAME.matches(it) }
+            ?.let { File(photoDir, it) }
+            ?.takeIf { it.isFile && it.isJpeg() }
+
+    /** Copies [photo] into app storage; returns its new file name. */
+    private fun storePhoto(photo: File): String? {
         val name = "${UUID.randomUUID()}.jpg"
         val target = MeasurementCrudUseCases.imageFile(appContext, name) ?: return null
         target.parentFile?.mkdirs()
-        source.copyTo(target)
+        photo.copyTo(target)
         return name
     }
 

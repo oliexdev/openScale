@@ -18,33 +18,20 @@
 package com.health.openscale.core.worker
 
 import android.content.Context
-import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.health.openscale.core.data.AutoBackupError
-import com.health.openscale.core.database.DatabaseRepository
-import com.health.openscale.core.facade.SettingsFacade
-import com.health.openscale.core.usecase.BackupRestoreUseCases
+import com.health.openscale.core.usecase.AutoBackupUseCases
 import com.health.openscale.core.utils.LogManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
-import java.io.File
-import java.io.FileInputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 @HiltWorker
 class BackupWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
-    private val settingsFacade: SettingsFacade,
-    private val databaseRepository: DatabaseRepository
+    private val autoBackup: AutoBackupUseCases,
 ) : CoroutineWorker(appContext, workerParams) {
     companion object {
         const val TAG = "AutoBackupWorker"
@@ -54,96 +41,10 @@ class BackupWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         LogManager.i(TAG, "Automatic backup worker started.")
 
-        val isEnabled = settingsFacade.autoBackupEnabledGlobally.first()
-        val locationUriString = settingsFacade.autoBackupLocationUri.first()
-        val createNewFile = settingsFacade.autoBackupCreateNewFile.first()
-
-        if (!isEnabled || locationUriString == null) {
+        if (!autoBackup.enabled.first() || autoBackup.locationUri.first() == null) {
             LogManager.i(TAG, "Auto backup is disabled or location not set. Worker finishing.")
             return Result.success()
         }
-
-        val backupDirUri = Uri.parse(locationUriString)
-        val parentDocumentFile = DocumentFile.fromTreeUri(applicationContext, backupDirUri)
-
-        if (parentDocumentFile == null || !parentDocumentFile.canWrite()) {
-            LogManager.e(TAG, "Cannot write to backup location: $locationUriString. Permissions might be lost or URI invalid.")
-            settingsFacade.setAutoBackupLastError(AutoBackupError.LOCATION_INACCESSIBLE)
-            return Result.failure()
-        }
-
-        try {
-            val dbName = databaseRepository.getDatabaseName()
-            val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val baseBackupFileName = "${dbName}_auto_backup"
-            val finalFileName = if (createNewFile) "${baseBackupFileName}_$timeStamp.zip" else "$baseBackupFileName.zip"
-
-            var backupDocumentFile = parentDocumentFile.findFile(finalFileName)
-            if (backupDocumentFile != null && backupDocumentFile.exists()) {
-                if (createNewFile) {
-                    LogManager.w(TAG, "File $finalFileName already exists, but createNewFile is true. Creating with new timestamp again.")
-                } else {
-                    if (!backupDocumentFile.delete()) {
-                        LogManager.e(TAG, "Could not delete existing file $finalFileName for overwrite.")
-                        settingsFacade.setAutoBackupLastError(AutoBackupError.FILE_CREATION_FAILED)
-                        return Result.failure()
-                    }
-                    backupDocumentFile = null
-                }
-            }
-
-            if (backupDocumentFile == null) {
-                backupDocumentFile = parentDocumentFile.createFile("application/zip", finalFileName)
-            }
-
-            if (backupDocumentFile == null) {
-                LogManager.e(TAG, "Could not create backup file: $finalFileName in $locationUriString")
-                settingsFacade.setAutoBackupLastError(AutoBackupError.FILE_CREATION_FAILED)
-                return Result.failure()
-            }
-
-            applicationContext.contentResolver.openOutputStream(backupDocumentFile.uri)?.use { outputStream ->
-                ZipOutputStream(outputStream).use { zipOutputStream ->
-                    val dbFile = applicationContext.getDatabasePath(dbName)
-                    val dbDir = dbFile.parentFile ?: run {
-                        LogManager.e(TAG, "Database directory not resolvable for $dbName")
-                        settingsFacade.setAutoBackupLastError(AutoBackupError.WRITE_FAILED)
-                        return Result.failure()
-                    }
-
-                    val filesToBackup = listOfNotNull(
-                        dbFile,
-                        File(dbDir, "$dbName-shm"),
-                        File(dbDir, "$dbName-wal")
-                    )
-
-                    filesToBackup.forEach { file ->
-                        if (file.exists() && file.isFile) {
-                            FileInputStream(file).use { fileInputStream ->
-                                val entry = ZipEntry(file.name)
-                                zipOutputStream.putNextEntry(entry)
-                                fileInputStream.copyTo(zipOutputStream)
-                                zipOutputStream.closeEntry()
-                            }
-                        }
-                    }
-                    BackupRestoreUseCases.writeImageEntries(applicationContext, zipOutputStream)
-                }
-            } ?: run {
-                LogManager.e(TAG, "Could not open output stream for ${backupDocumentFile.uri}")
-                settingsFacade.setAutoBackupLastError(AutoBackupError.WRITE_FAILED)
-                return Result.failure()
-            }
-
-            LogManager.i(TAG, "Automatic backup successful to: ${backupDocumentFile.uri}")
-            settingsFacade.setAutoBackupLastSuccessfulTimestamp(System.currentTimeMillis())
-            settingsFacade.setAutoBackupLastError(null)
-            return Result.success()
-
-        } catch (e: Exception) {
-            LogManager.e(TAG, "Error during automatic backup", e)
-            settingsFacade.setAutoBackupLastError(AutoBackupError.WRITE_FAILED)
-            return Result.failure()
-        }
+        return if (autoBackup.backupToFolder() == null) Result.success() else Result.failure()
     }
 }
