@@ -17,6 +17,7 @@
  */
 package com.health.openscale.ui.screen.insights
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,16 +25,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +96,7 @@ import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.LineChart
 import com.health.openscale.ui.screen.components.MainActions
 import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.RowGroup
 import com.health.openscale.ui.screen.components.SectionTitle
@@ -123,48 +127,67 @@ fun InsightsScreen(
     val filter by remember { sharedViewModel.pageFilter(INSIGHTS_SCREEN_CONTEXT) }.collectAsState(PageFilter())
     val insight = (state as? UiState.Success)?.data
 
-    AppPage(
-        title = stringResource(R.string.route_title_insights),
-        subtitle = { HeaderSubtitle(filter.rangeTitle()) },
-        actions = {
-            DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
-            MainActions(navController, sharedViewModel, bluetoothViewModel)
-        },
-    ) {
-        if (insight == null) return@AppPage
-        val openReport = { navController.navigate(Routes.REPORT) }
-        val layout = windowLayout()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = PagePadding, end = PagePadding, bottom = 32.dp),
+    val layout = windowLayout()
+    // Only wide windows show the report here; the others open it as a page of its own.
+    var isReportOpen by rememberSaveable { mutableStateOf(false) }
+    val hasReportPane = isReportOpen && layout == WindowLayout.TWO_PANES
+    BackHandler(enabled = hasReportPane) { isReportOpen = false }
+    val openReport = {
+        if (layout == WindowLayout.TWO_PANES) isReportOpen = true else navController.navigate(Routes.REPORT)
+    }
+
+    Row {
+        AppPage(
+            title = stringResource(R.string.route_title_insights),
+            modifier = if (hasReportPane) Modifier.width(440.dp) else Modifier.weight(1f),
+            subtitle = { HeaderSubtitle(filter.rangeTitle()) },
+            actions = {
+                DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
+                MainActions(navController, sharedViewModel, bluetoothViewModel)
+            },
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TypeChoice(insight.type, sharedViewModel, Modifier.weight(1f, fill = false))
-                if (layout == WindowLayout.TWO_PANES) ReportButton(openReport, Modifier.width(240.dp))
-            }
-            val sections = sectionsOf(insight, openMeasurement = {
-                navController.navigate(Routes.measurement(it.measurementId))
-            })
-            if (sections.isEmpty()) EmptyMessage(stringResource(R.string.insights_too_few))
-            when (layout) {
-                WindowLayout.SINGLE -> Column(verticalArrangement = Arrangement.spacedBy(48.dp)) {
-                    sections.forEach { it(Modifier.fillMaxWidth()) }
+            if (insight == null) return@AppPage
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = PagePadding, end = PagePadding, bottom = 32.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TypeChoice(insight.type, sharedViewModel, Modifier.weight(1f, fill = false))
+                    if (layout == WindowLayout.TWO_PANES && !hasReportPane) ReportButton(openReport, Modifier.width(240.dp))
                 }
-                WindowLayout.TWO_COLUMNS -> Row(horizontalArrangement = Arrangement.spacedBy(PagePadding)) {
-                    val (left, right) = sections.withIndex().partition { it.index % 2 == 0 }
-                    listOf(left, right).forEach { column ->
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
-                            column.forEach { it.value(Modifier.fillMaxWidth()) }
+                val sections = sectionsOf(insight, openMeasurement = {
+                    navController.navigate(Routes.measurement(it.measurementId))
+                })
+                if (sections.isEmpty()) EmptyMessage(stringResource(R.string.insights_too_few))
+                when (layout) {
+                    WindowLayout.SINGLE -> Column(verticalArrangement = Arrangement.spacedBy(48.dp)) {
+                        sections.forEach { it(Modifier.fillMaxWidth()) }
+                    }
+                    WindowLayout.TWO_COLUMNS -> Row(horizontalArrangement = Arrangement.spacedBy(PagePadding)) {
+                        val (left, right) = sections.withIndex().partition { it.index % 2 == 0 }
+                        listOf(left, right).forEach { column ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+                                column.forEach { it.value(Modifier.fillMaxWidth()) }
+                            }
                         }
                     }
+                    WindowLayout.TWO_PANES -> SectionCards(sections, cardsPerRow = if (hasReportPane) 1 else 2)
                 }
-                WindowLayout.TWO_PANES -> SectionCards(sections)
+                if (layout != WindowLayout.TWO_PANES) {
+                    Spacer(Modifier.height(40.dp))
+                    ReportButton(openReport, Modifier.fillMaxWidth())
+                }
             }
-            if (layout != WindowLayout.TWO_PANES) {
-                Spacer(Modifier.height(40.dp))
-                ReportButton(openReport, Modifier.fillMaxWidth())
+        }
+        if (hasReportPane) {
+            Box(Modifier.weight(1f)) {
+                Box(Modifier.widthIn(max = PageMaxWidth)) { ReportScreen(sharedViewModel, onBack = { isReportOpen = false }) }
             }
         }
     }
@@ -173,19 +196,20 @@ fun InsightsScreen(
 private typealias Section = @Composable (Modifier) -> Unit
 
 /** The development takes two thirds of the first line, all other cards share theirs evenly. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SectionCards(sections: List<Section>) {
+private fun SectionCards(sections: List<Section>, cardsPerRow: Int) {
     FlowRow(
         modifier = Modifier.padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        maxItemsInEachRow = 2,
+        maxItemsInEachRow = cardsPerRow,
     ) {
         sections.forEachIndexed { index, section ->
             Box(
                 Modifier
                     .weight(if (index == 0) 2f else 1f)
-                    .fillMaxHeight()
+                    .fillMaxRowHeight()
                     .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)
                     .padding(24.dp)
             ) { section(Modifier.fillMaxWidth()) }
@@ -243,11 +267,12 @@ private fun sectionsOf(insight: MeasurementInsight, openMeasurement: (UnusualMea
 
 @Composable
 private fun InsightSection(finding: String, modifier: Modifier, detail: String? = null, content: @Composable () -> Unit) {
+    val isCard = windowLayout() == WindowLayout.TWO_PANES
     Column(modifier) {
         SectionTitle(
             text = finding,
-            modifier = Modifier.padding(top = 16.dp),
-            style = if (windowLayout() == WindowLayout.TWO_PANES) SectionTitleStyle.LARGE else SectionTitleStyle.HEADLINE,
+            modifier = if (isCard) Modifier else Modifier.padding(top = 16.dp),
+            style = if (isCard) SectionTitleStyle.LARGE else SectionTitleStyle.HEADLINE,
         )
         if (detail != null) {
             Text(

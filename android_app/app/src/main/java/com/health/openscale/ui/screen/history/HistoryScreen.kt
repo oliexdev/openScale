@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
@@ -66,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,16 +97,17 @@ import com.health.openscale.ui.screen.components.GroupedRowSpacing
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.LineChart
 import com.health.openscale.ui.screen.components.OptionSheet
-import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.SectionTitle
 import com.health.openscale.ui.screen.components.SectionTitleStyle
 import com.health.openscale.ui.screen.components.SegmentedChoice
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.ValueWithMark
+import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.groupedRowShape
 import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import com.health.openscale.ui.shared.SharedViewModel.UiState
@@ -189,58 +193,72 @@ fun HistoryScreen(
         }
         val selected = shownItems.find { it.measurement.timestamp == selectedTime }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = GroupedRowSpacing,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item(key = "values") {
-                HistoryItem {
-                    ValueCards(
-                        values = values,
-                        shown = selected ?: shownItems.firstOrNull(),
-                        level = filter.level,
-                        userContext = userContext,
-                        sharedViewModel = sharedViewModel,
-                        canCompare = selectableTypes.size > 1,
-                        onPick = { pickedSlot = it },
-                        onEndComparison = { comparedTypeId = null },
-                    )
+        val layout = windowLayout()
+        val cards = @Composable {
+            ValueCards(
+                values = values,
+                shown = selected ?: shownItems.firstOrNull(),
+                level = filter.level,
+                userContext = userContext,
+                sharedViewModel = sharedViewModel,
+                canCompare = selectableTypes.size > 1,
+                onPick = { pickedSlot = it },
+                onEndComparison = { comparedTypeId = null },
+            )
+        }
+        val chart = @Composable {
+            HistoryChart(
+                values = values,
+                newest = shownItems.first(),
+                canProject = !isFixedPeriod && filter.range != TimeRangeFilter.CUSTOM,
+                selectedTime = selected?.measurement?.timestamp,
+                onSelect = { selectedTime = it },
+                level = filter.level,
+                userContext = userContext,
+                sharedViewModel = sharedViewModel,
+                height = if (layout == WindowLayout.TWO_PANES) 256.dp else 184.dp,
+            )
+        }
+        val rows: LazyListScope.() -> Unit = {
+            historyRows(
+                items = shownItems,
+                values = values,
+                level = filter.level,
+                selected = selected,
+                userContext = userContext,
+                sharedViewModel = sharedViewModel,
+                onOpen = { item ->
+                    if (filter.level == AggregationLevel.NONE) {
+                        navController.navigate(Routes.measurement(item.measurement.id))
+                    } else {
+                        navController.navigate(Routes.history(type.id, item.periodStartMillis, item.periodEndMillis - 1))
+                    }
+                },
+            )
+        }
+
+        if (layout == WindowLayout.SINGLE || onBack == null || shownItems.isEmpty()) {
+            HistoryList(Modifier.fillMaxSize()) {
+                item(key = "values") { HistoryItem(cards) }
+                if (shownItems.isEmpty()) {
+                    item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
+                } else {
+                    item(key = "chart") { HistoryItem(chart) }
+                    rows()
                 }
             }
-            if (shownItems.isEmpty()) {
-                item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
-            } else {
-                item(key = "chart") {
-                    HistoryItem {
-                        HistoryChart(
-                            values = values,
-                            newest = shownItems.first(),
-                            canProject = !isFixedPeriod && filter.range != TimeRangeFilter.CUSTOM,
-                            selectedTime = selected?.measurement?.timestamp,
-                            onSelect = { selectedTime = it },
-                            level = filter.level,
-                            userContext = userContext,
-                            sharedViewModel = sharedViewModel,
-                        )
-                    }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = PagePadding, top = 8.dp, bottom = 32.dp)
+                ) {
+                    cards()
+                    chart()
                 }
-                historyRows(
-                    items = shownItems,
-                    values = values,
-                    level = filter.level,
-                    selected = selected,
-                    userContext = userContext,
-                    sharedViewModel = sharedViewModel,
-                    onOpen = { item ->
-                        if (filter.level == AggregationLevel.NONE) {
-                            navController.navigate(Routes.measurement(item.measurement.id))
-                        } else {
-                            navController.navigate(Routes.history(type.id, item.periodStartMillis, item.periodEndMillis - 1))
-                        }
-                    },
-                )
+                HistoryList(Modifier.weight(1f).fillMaxHeight(), rows)
             }
         }
     }
@@ -352,10 +370,21 @@ private fun rememberChartOptions(sharedViewModel: SharedViewModel): ChartOptions
     return ChartOptions(showDots, showGoal, showNormalRange, smoothing, projectionDays)
 }
 
-/** An entry of the list, kept at reading width on wide windows. */
+@Composable
+private fun HistoryList(modifier: Modifier, content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+        verticalArrangement = GroupedRowSpacing,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
+/** An entry of the list; on wide windows it stays narrow enough to read, but the chart gets some more room than a form. */
 @Composable
 private fun HistoryItem(content: @Composable () -> Unit) {
-    Box(Modifier.widthIn(max = PageMaxWidth).fillMaxWidth().padding(horizontal = PagePadding)) { content() }
+    Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = PagePadding)) { content() }
 }
 
 @Composable
@@ -452,6 +481,7 @@ private fun HistoryChart(
     level: AggregationLevel,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
+    height: Dp,
 ) {
     val context = LocalContext.current
     val options = rememberChartOptions(sharedViewModel)
@@ -500,6 +530,7 @@ private fun HistoryChart(
                 R.string.history_chart_desc,
                 values.joinToString { it.type.getDisplayName(context) },
             ),
+            height = height,
         )
         if (normalRange != null && single != null) NormalRangeLegend(normalRange, single)
     }

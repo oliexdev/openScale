@@ -83,6 +83,8 @@ import com.health.openscale.ui.shared.SharedViewModel.ValueCheck
  * One measurement with all its values; a value with a normal range opens to show where it lies.
  *
  * @param onBack also called when the measurement is gone, i.e. deleted or given to another user.
+ * @param onShow for a page beside this one that marks the shown measurement: it then has to pass
+ *   the id on as [measurementId]. Without it the page remembers the shown measurement itself.
  */
 @Composable
 fun MeasurementScreen(
@@ -91,9 +93,12 @@ fun MeasurementScreen(
     sharedViewModel: SharedViewModel,
     onBack: () -> Unit,
     closeInsteadOfBack: Boolean = false,
+    onShow: ((Int) -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val state by sharedViewModel.allMeasurements.collectAsStateWithLifecycle()
     var shownId by rememberSaveable(measurementId) { mutableIntStateOf(measurementId) }
+    val show = onShow ?: { shownId = it }
     // By type, so a value stays open while paging through the measurements.
     var expandedTypeIds by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     // Newest first
@@ -107,12 +112,13 @@ fun MeasurementScreen(
 
     AppPage(
         title = stringResource(R.string.measurement_title),
+        modifier = modifier,
         subtitle = { HeaderSubtitle(LocaleUtils.formatMoment(shown.measurement.timestamp)) },
         onBack = onBack,
         closeInsteadOfBack = closeInsteadOfBack,
         actions = {
-            NeighbourAction(Icons.AutoMirrored.Filled.KeyboardArrowLeft, R.string.measurement_older, all.getOrNull(index + 1)) { shownId = it }
-            NeighbourAction(Icons.AutoMirrored.Filled.KeyboardArrowRight, R.string.measurement_newer, all.getOrNull(index - 1)) { shownId = it }
+            NeighbourAction(Icons.AutoMirrored.Filled.KeyboardArrowLeft, R.string.measurement_older, all.getOrNull(index + 1), show)
+            NeighbourAction(Icons.AutoMirrored.Filled.KeyboardArrowRight, R.string.measurement_newer, all.getOrNull(index - 1), show)
             HeaderAction(
                 Icons.Outlined.Edit,
                 stringResource(R.string.action_edit_measurement_desc, LocaleUtils.formatMoment(shown.measurement.timestamp)),

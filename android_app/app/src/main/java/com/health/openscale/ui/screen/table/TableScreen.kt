@@ -18,7 +18,11 @@
 package com.health.openscale.ui.screen.table
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -113,11 +117,14 @@ import com.health.openscale.ui.screen.components.TonalButton
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.UserAvatar
 import com.health.openscale.ui.screen.components.ValueMark
+import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.displayText
 import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
+import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.dialog.highlightTags
+import com.health.openscale.ui.screen.measurement.MeasurementScreen
 import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
@@ -131,6 +138,7 @@ import kotlinx.coroutines.launch
 private val DateColumnWidth = 122.dp
 private val ValueColumnWidth = 88.dp
 private val TextColumnWidth = 160.dp
+private val PaneWidth = 400.dp
 
 /** Columns of the table until the user picks their own. */
 private val defaultColumns = setOf(
@@ -187,49 +195,79 @@ fun TableScreen(
     val clearSelection = { selectedKeys = emptyList() }
     BackHandler(enabled = selectedRows.isNotEmpty(), onBack = clearSelection)
 
-    AppPage(
-        title = if (selectedRows.isEmpty()) stringResource(R.string.route_title_table)
-        else stringResource(R.string.items_selected_count, selectedRows.sumOf { it.aggregatedFromCount }),
-        subtitle = if (selectedRows.isNotEmpty()) null else {
-            { HeaderSubtitle(if (isFixedPeriod) periodTitle(startMillis, endMillis) else filter.rangeTitle()) }
-        },
-        onBack = if (selectedRows.isEmpty()) onBack else clearSelection,
-        closeInsteadOfBack = selectedRows.isNotEmpty(),
-        actions = {
-            if (selectedRows.isNotEmpty()) {
-                SelectionActions(
-                    sharedViewModel = sharedViewModel,
-                    selectedRows = selectedRows,
-                    level = filter.level,
-                    onSelectAll = { selectedKeys = rows.map { it.rowKey } },
-                    onDone = clearSelection,
-                )
-            } else if (!isFixedPeriod) {
-                TableOptions(sharedViewModel, selectableTypes, columns, rows)
-                MainActions(navController, sharedViewModel, bluetoothViewModel)
-            }
-        },
-    ) {
-        when {
-            state is UiState.Loading -> Unit
-            rows.isEmpty() -> EmptyMessage(stringResource(R.string.history_no_data))
-            else -> MeasurementTable(
-                rows = rows,
-                columns = columns,
-                level = filter.level,
-                selectedKeys = selectedKeys,
-                sharedViewModel = sharedViewModel,
-                onOpenColumn = { navController.navigate(Routes.history(it.id)) },
-                onToggle = { row ->
-                    selectedKeys = if (row.rowKey in selectedKeys) selectedKeys - row.rowKey else selectedKeys + row.rowKey
-                },
-                onOpen = { row ->
-                    navController.navigate(
-                        if (filter.level == AggregationLevel.NONE) Routes.measurement(row.measurement.id)
-                        else Routes.tableDrillDown(row.periodStartMillis, row.periodEndMillis - 1)
+    // Only wide windows show the measurement here; the others open it as a page of its own.
+    val hasPane = windowLayout() == WindowLayout.TWO_PANES && filter.level == AggregationLevel.NONE
+    var openedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val paneId = openedId.takeIf { hasPane && selectedRows.isEmpty() }
+    val closePane = { openedId = null }
+    BackHandler(enabled = paneId != null, onBack = closePane)
+
+    Row {
+        AppPage(
+            modifier = Modifier.weight(1f),
+            title = if (selectedRows.isEmpty()) stringResource(R.string.route_title_table)
+            else stringResource(R.string.items_selected_count, selectedRows.sumOf { it.aggregatedFromCount }),
+            subtitle = if (selectedRows.isNotEmpty()) null else {
+                { HeaderSubtitle(if (isFixedPeriod) periodTitle(startMillis, endMillis) else filter.rangeTitle()) }
+            },
+            onBack = if (selectedRows.isEmpty()) onBack else clearSelection,
+            closeInsteadOfBack = selectedRows.isNotEmpty(),
+            actions = {
+                if (selectedRows.isNotEmpty()) {
+                    SelectionActions(
+                        sharedViewModel = sharedViewModel,
+                        selectedRows = selectedRows,
+                        level = filter.level,
+                        onSelectAll = { selectedKeys = rows.map { it.rowKey } },
+                        onDone = clearSelection,
                     )
-                },
-            )
+                } else if (!isFixedPeriod) {
+                    TableOptions(sharedViewModel, selectableTypes, columns, rows)
+                    MainActions(navController, sharedViewModel, bluetoothViewModel)
+                }
+            },
+        ) {
+            when {
+                state is UiState.Loading -> Unit
+                rows.isEmpty() -> EmptyMessage(stringResource(R.string.history_no_data))
+                else -> MeasurementTable(
+                    rows = rows,
+                    columns = columns,
+                    level = filter.level,
+                    selectedKeys = selectedKeys,
+                    openedId = paneId,
+                    sharedViewModel = sharedViewModel,
+                    onOpenColumn = { navController.navigate(Routes.history(it.id)) },
+                    onToggle = { row ->
+                        selectedKeys = if (row.rowKey in selectedKeys) selectedKeys - row.rowKey else selectedKeys + row.rowKey
+                    },
+                    onOpen = { row ->
+                        val id = row.measurement.id
+                        when {
+                            hasPane -> openedId = id.takeIf { it != openedId }
+                            filter.level == AggregationLevel.NONE -> navController.navigate(Routes.measurement(id))
+                            else -> navController.navigate(Routes.tableDrillDown(row.periodStartMillis, row.periodEndMillis - 1))
+                        }
+                    },
+                )
+            }
+        }
+        AnimatedContent(
+            targetState = paneId,
+            contentKey = { it != null },
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+        ) { id ->
+            if (id != null) {
+                MeasurementScreen(
+                    measurementId = id,
+                    navController = navController,
+                    sharedViewModel = sharedViewModel,
+                    onBack = closePane,
+                    closeInsteadOfBack = true,
+                    onShow = { openedId = it },
+                    modifier = Modifier.width(PaneWidth),
+                )
+            }
         }
     }
 }
@@ -407,6 +445,7 @@ private fun MeasurementTable(
     columns: List<MeasurementType>,
     level: AggregationLevel,
     selectedKeys: List<String>,
+    openedId: Int?,
     sharedViewModel: SharedViewModel,
     onOpenColumn: (MeasurementType) -> Unit,
     onToggle: (AggregatedMeasurement) -> Unit,
@@ -441,7 +480,7 @@ private fun MeasurementTable(
                             .combinedClickable(enabled = type.isNumeric, onClick = { onOpenColumn(type) })
                             .semantics { contentDescription = name }
                             .padding(end = 12.dp),
-                        contentAlignment = Alignment.CenterEnd,
+                        contentAlignment = if (type.isText) Alignment.CenterStart else Alignment.CenterEnd,
                     ) { TypeIcon(type, size = 32.dp) }
                 }
             }
@@ -455,7 +494,7 @@ private fun MeasurementTable(
                         dateWidth = dateWidth,
                         level = level,
                         isShaded = index % 2 == 0,
-                        isSelected = isSelected || row.rowKey == newKey,
+                        isSelected = isSelected || row.rowKey == newKey || row.measurement.id == openedId,
                         showCheck = isSelected,
                         horizontalScroll = horizontalScroll,
                         userContext = userContext,
@@ -469,8 +508,9 @@ private fun MeasurementTable(
     }
 }
 
-private fun MeasurementType.columnWidth(): Dp =
-    if (inputType == InputFieldType.TEXT || inputType == InputFieldType.SOURCE) TextColumnWidth else ValueColumnWidth
+private val MeasurementType.isText: Boolean get() = inputType == InputFieldType.TEXT || inputType == InputFieldType.SOURCE
+
+private fun MeasurementType.columnWidth(): Dp = if (isText) TextColumnWidth else ValueColumnWidth
 
 /**
  * A lazy list keeps its first row in place when a new one comes in above it, so a new measurement

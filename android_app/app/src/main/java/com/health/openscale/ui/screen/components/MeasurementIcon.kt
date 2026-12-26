@@ -51,7 +51,7 @@ fun MeasurementIcon(
         is IconResource.PainterResource -> {
             Icon(
                 painter = painterResource(id = icon.id),
-                contentDescription = icon.id.toString(),
+                contentDescription = null,
                 modifier = modifier.size(size),
                 tint = tint
             )
@@ -59,7 +59,7 @@ fun MeasurementIcon(
         is IconResource.VectorResource -> {
             Icon(
                 imageVector = icon.imageVector,
-                contentDescription = icon.imageVector.name,
+                contentDescription = null,
                 modifier = modifier.size(size),
                 tint = tint
             )

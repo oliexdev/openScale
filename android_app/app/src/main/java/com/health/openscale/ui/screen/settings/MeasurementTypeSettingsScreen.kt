@@ -151,7 +151,7 @@ fun MeasurementTypeSettingsScreen(
             verticalArrangement = GroupedRowSpacing,
         ) {
             itemsIndexed(rows, key = { _, type -> type.id }) { index, type ->
-                ReorderableItem(reorderState, key = type.id, modifier = Modifier.widthIn(max = PageMaxWidth)) { isDragging ->
+                ReorderableItem(reorderState, key = type.id, modifier = Modifier.widthIn(max = PageMaxWidth - PagePadding * 2)) { isDragging ->
                     val toggle = { selectedIds = if (type.id in selectedIds) selectedIds - type.id else selectedIds + type.id }
                     TypeRow(
                         type = type,

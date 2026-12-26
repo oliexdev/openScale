@@ -22,6 +22,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -46,6 +48,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.history.HistoryScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
 import com.health.openscale.ui.screen.insights.ReportScreen
@@ -92,124 +95,124 @@ fun AppNavHost(
         popEnterTransition = { fadeIn(fade) },
         popExitTransition = { if (isSubPage(initialState)) fadeOut(fade) + slideOutHorizontally(slide) { it / 12 } else fadeOut(fade) },
     ) {
-            composable(Routes.OVERVIEW) {
-                OverviewScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel)
-            }
-            composable(
-                route = Routes.HISTORY,
-                arguments = listOf(
-                    navArgument("type") { type = NavType.IntType },
-                    navArgument("start") { type = NavType.LongType },
-                    navArgument("end") { type = NavType.LongType },
-                )
-            ) { entry ->
-                HistoryScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    initialTypeId = entry.arguments?.getInt("type"),
-                    onBack = onBack,
-                    startMillis = entry.arguments?.getLong("start")?.takeIf { it >= 0 },
-                    endMillis = entry.arguments?.getLong("end")?.takeIf { it >= 0 },
-                )
-            }
-            composable(Routes.TABLE) {
-                TableScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
-                )
-            }
-            composable(
-                route = Routes.TABLE_DRILLDOWN,
-                arguments = listOf(
-                    navArgument("start") { type = NavType.LongType },
-                    navArgument("end")   { type = NavType.LongType }
-                )
-            ) { backStackEntry ->
-                TableScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel,
-                    startMillis = backStackEntry.arguments?.getLong("start"),
-                    endMillis = backStackEntry.arguments?.getLong("end"),
-                    onBack = onBack,
-                )
-            }
-            composable(Routes.INSIGHTS) {
-                InsightsScreen(navController, sharedViewModel, bluetoothViewModel)
-            }
-            composable(Routes.REPORT) { ReportScreen(sharedViewModel, onBack) }
-            composable(Routes.SETTINGS) {
-                ListDetailRoute(
-                    navController = navController,
-                    defaultKey = Routes.MEASUREMENT_TYPES,
-                    detailRoute = { route -> route },
-                    list = { openedRoute, openDetail ->
-                        SettingsScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel, openedRoute, openDetail)
-                    },
-                    detail = { route ->
-                        SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack = null)
-                    }
-                )
-            }
-            settingsCategoryRoutes.forEach { route ->
-                composable(route) {
-                    SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack)
+        composable(Routes.OVERVIEW) {
+            OverviewScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel)
+        }
+        composable(
+            route = Routes.HISTORY,
+            arguments = listOf(
+                navArgument("type") { type = NavType.IntType },
+                navArgument("start") { type = NavType.LongType },
+                navArgument("end") { type = NavType.LongType },
+            )
+        ) { entry ->
+            HistoryScreen(
+                navController = navController,
+                sharedViewModel = sharedViewModel,
+                initialTypeId = entry.arguments?.getInt("type"),
+                onBack = onBack,
+                startMillis = entry.arguments?.getLong("start")?.takeIf { it >= 0 },
+                endMillis = entry.arguments?.getLong("end")?.takeIf { it >= 0 },
+            )
+        }
+        composable(Routes.TABLE) {
+            TableScreen(
+                navController = navController,
+                sharedViewModel = sharedViewModel,
+                bluetoothViewModel = bluetoothViewModel
+            )
+        }
+        composable(
+            route = Routes.TABLE_DRILLDOWN,
+            arguments = listOf(
+                navArgument("start") { type = NavType.LongType },
+                navArgument("end")   { type = NavType.LongType }
+            )
+        ) { backStackEntry ->
+            TableScreen(
+                navController = navController,
+                sharedViewModel = sharedViewModel,
+                bluetoothViewModel = bluetoothViewModel,
+                startMillis = backStackEntry.arguments?.getLong("start"),
+                endMillis = backStackEntry.arguments?.getLong("end"),
+                onBack = onBack,
+            )
+        }
+        composable(Routes.INSIGHTS) {
+            InsightsScreen(navController, sharedViewModel, bluetoothViewModel)
+        }
+        composable(Routes.REPORT) { ReportScreen(sharedViewModel, onBack) }
+        composable(Routes.SETTINGS) {
+            ListDetailRoute(
+                navController = navController,
+                defaultKey = Routes.MEASUREMENT_TYPES,
+                detailRoute = { route -> route },
+                list = { openedRoute, openDetail ->
+                    SettingsScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel, openedRoute, openDetail)
+                },
+                detail = { route ->
+                    SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack = null)
                 }
-            }
-            val idArguments = listOf(navArgument("id") { type = NavType.IntType })
-            composable(Routes.USER_DETAIL, idArguments) { entry ->
-                UserDetailScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
-            }
-            composable(
-                route = Routes.MEASUREMENT,
-                arguments = listOf(navArgument("id") { type = NavType.IntType }),
-            ) { entry ->
-                MeasurementScreen(entry.idArgument, navController, sharedViewModel, onBack)
-            }
-            composable(
-                route = Routes.MEASUREMENT_FORM,
-                arguments = listOf(
-                    navArgument("measurementId") { type = NavType.IntType },
-                    navArgument("userId") { type = NavType.IntType },
-                )
-            ) {
-                MeasurementFormScreen(
-                    sharedViewModel = sharedViewModel,
-                    onClose = onBack,
-                    onDeleted = { if (!navController.popBackStack(Routes.MEASUREMENT, inclusive = true)) onBack() },
-                )
-            }
-            composable(Routes.MEASUREMENT_TYPE_DETAIL, idArguments) { entry ->
-                MeasurementTypeDetailScreen(entry.idArgument, navController, sharedViewModel, settingsViewModel, onBack)
-            }
-            composable(Routes.MEASUREMENT_TYPE_FORMULA, idArguments) { entry ->
-                MeasurementTypeFormulaScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
-            }
-            composable(Routes.MEASUREMENT_TYPE_EVALUATION, idArguments) { entry ->
-                MeasurementTypeEvaluationScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
-            }
-            composable(Routes.BACKUP_SETTINGS) { BackupScreen(settingsViewModel, onBack) }
-            composable(Routes.SCALE_SEARCH) {
-                ScaleSearchScreen(bluetoothViewModel, onBack, onChosen = {
-                    // The settings of the new scale replace the search, also when it was started from those of the old one.
-                    navController.popBackStack(Routes.SCALE_SEARCH, inclusive = true)
-                    navController.navigate(Routes.SCALE_SETTINGS) { launchSingleTop = true }
-                })
-            }
-            composable(Routes.WEIGHING) {
-                WeighingScreen(
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel,
-                    onClose = { navController.popBackStack(Routes.WEIGHING, inclusive = true) },
-                    onOpenSettings = { navController.navigate(Routes.SCALE_SETTINGS) },
-                )
-            }
-            composable(Routes.WEIGHED) { entry ->
-                val ids = entry.arguments?.getString("ids").orEmpty().split(",").mapNotNull { it.toIntOrNull() }
-                WeighedScreen(ids, sharedViewModel, onBack)
+            )
+        }
+        settingsCategoryRoutes.forEach { route ->
+            composable(route) {
+                SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack)
             }
         }
+        val idArguments = listOf(navArgument("id") { type = NavType.IntType })
+        composable(Routes.USER_DETAIL, idArguments) { entry ->
+            UserDetailScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
+        }
+        composable(
+            route = Routes.MEASUREMENT,
+            arguments = listOf(navArgument("id") { type = NavType.IntType }),
+        ) { entry ->
+            MeasurementScreen(entry.idArgument, navController, sharedViewModel, onBack)
+        }
+        composable(
+            route = Routes.MEASUREMENT_FORM,
+            arguments = listOf(
+                navArgument("measurementId") { type = NavType.IntType },
+                navArgument("userId") { type = NavType.IntType },
+            )
+        ) {
+            MeasurementFormScreen(
+                sharedViewModel = sharedViewModel,
+                onClose = onBack,
+                onDeleted = { if (!navController.popBackStack(Routes.MEASUREMENT, inclusive = true)) onBack() },
+            )
+        }
+        composable(Routes.MEASUREMENT_TYPE_DETAIL, idArguments) { entry ->
+            MeasurementTypeDetailScreen(entry.idArgument, navController, sharedViewModel, settingsViewModel, onBack)
+        }
+        composable(Routes.MEASUREMENT_TYPE_FORMULA, idArguments) { entry ->
+            MeasurementTypeFormulaScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
+        }
+        composable(Routes.MEASUREMENT_TYPE_EVALUATION, idArguments) { entry ->
+            MeasurementTypeEvaluationScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
+        }
+        composable(Routes.BACKUP_SETTINGS) { BackupScreen(settingsViewModel, onBack) }
+        composable(Routes.SCALE_SEARCH) {
+            ScaleSearchScreen(bluetoothViewModel, onBack, onChosen = {
+                // The settings of the new scale replace the search, also when it was started from those of the old one.
+                navController.popBackStack(Routes.SCALE_SEARCH, inclusive = true)
+                navController.navigate(Routes.SCALE_SETTINGS) { launchSingleTop = true }
+            })
+        }
+        composable(Routes.WEIGHING) {
+            WeighingScreen(
+                sharedViewModel = sharedViewModel,
+                bluetoothViewModel = bluetoothViewModel,
+                onClose = { navController.popBackStack(Routes.WEIGHING, inclusive = true) },
+                onOpenSettings = { navController.navigate(Routes.SCALE_SETTINGS) },
+            )
+        }
+        composable(Routes.WEIGHED) { entry ->
+            val ids = entry.arguments?.getString("ids").orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+            WeighedScreen(ids, sharedViewModel, onBack)
+        }
+    }
 }
 
 /** The "id" argument of a route, -1 for something new. */
@@ -316,7 +319,10 @@ private fun ListDetailRoute(
         detailPane = {
             AnimatedPane {
                 val paneKey = openedKey ?: defaultKey
-                key(paneKey) { detail(paneKey) }
+                key(paneKey) {
+                    // The header ends where its content does.
+                    Box(Modifier.widthIn(max = PageMaxWidth)) { detail(paneKey) }
+                }
             }
         }
     )

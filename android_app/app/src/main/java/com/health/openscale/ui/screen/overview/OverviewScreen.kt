@@ -144,7 +144,15 @@ fun OverviewScreen(
             if (measurements.isEmpty()) {
                 WelcomePage(navController, bluetoothViewModel, selectedUser)
             } else {
-                Overview(navController, sharedViewModel, measurements, selectedUser, layout, openHistory)
+                Overview(
+                    navController = navController,
+                    sharedViewModel = sharedViewModel,
+                    measurements = measurements,
+                    user = selectedUser,
+                    layout = layout,
+                    openedTypeId = historyTypeId.takeIf { layout == WindowLayout.TWO_PANES },
+                    onOpenHistory = openHistory,
+                )
             }
         }
         if (layout == WindowLayout.TWO_PANES && measurements.isNotEmpty()) {
@@ -164,6 +172,7 @@ private fun Overview(
     measurements: List<AggregatedMeasurement>,
     user: User,
     layout: WindowLayout,
+    openedTypeId: Int?,
     onOpenHistory: (MeasurementType) -> Unit,
 ) {
     val userContext by sharedViewModel.userEvaluationContext.collectAsState()
@@ -199,7 +208,7 @@ private fun Overview(
         }
     }
     val details: @Composable () -> Unit = {
-        ValueList(shown, mainType, pointsByType, userContext, sharedViewModel, onOpenHistory)
+        ValueList(shown, mainType, pointsByType, userContext, sharedViewModel, openedTypeId, onOpenHistory)
         val progress = (goals as? UiState.Success)?.data.orEmpty()
         if (progress.isNotEmpty()) GoalList(progress) { navController.navigate(Routes.userDetail(user.id)) }
     }
@@ -339,6 +348,7 @@ private fun ValueList(
     pointsByType: Map<Int, List<TrendPoint>>,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
+    openedTypeId: Int?,
     onOpenHistory: (MeasurementType) -> Unit,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
@@ -362,6 +372,7 @@ private fun ValueList(
                     supporting = if (value.value.inherited) stringResource(R.string.value_inherited) else {
                         pointsByType[value.type.id]?.recentChange(value.type, shown.measurement.timestamp)
                     },
+                    selected = value.type.id == openedTypeId,
                     onClick = if (value.number == null) null else ({ onOpenHistory(value.type) }),
                 )
             }

@@ -104,6 +104,7 @@ fun MeasurementValueRow(
     imageFile: (String?) -> File?,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    selected: Boolean = false,
     onClick: (() -> Unit)? = null,
     onPhotoClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -112,7 +113,7 @@ fun MeasurementValueRow(
     val text = value.displayText()
     val isLongText = value.number == null && text.length > MAX_INLINE_TEXT
     val isPhoto = value.type.inputType == InputFieldType.IMAGE
-    GroupRow(modifier = modifier, onClick = if (isPhoto) onPhotoClick else onClick) {
+    GroupRow(modifier = modifier, selected = selected, onClick = if (isPhoto) onPhotoClick else onClick) {
         TypeIcon(value.type)
         if (isLongText) {
             Column(Modifier.weight(1f)) {
