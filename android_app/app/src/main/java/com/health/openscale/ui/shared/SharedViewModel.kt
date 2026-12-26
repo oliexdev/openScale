@@ -27,7 +27,6 @@ import androidx.lifecycle.viewModelScope
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
-import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
@@ -60,9 +59,7 @@ import java.io.File
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -85,7 +82,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Shared ViewModel coordinating user selection, measurement flows, and UI chrome.
@@ -205,15 +201,10 @@ class SharedViewModel @Inject constructor(
     }
 
     // -------------------------------------------------------------------------
-    // Init guard
-    // -------------------------------------------------------------------------
-
-    private val didRunDerivedBackfill = AtomicBoolean(false)
-    private val _isInitialUserLoadComplete = MutableStateFlow(false)
-
-    // -------------------------------------------------------------------------
     // Users
     // -------------------------------------------------------------------------
+
+    private val _isInitialUserLoadComplete = MutableStateFlow(false)
 
     val allUsers: StateFlow<List<User>> =
         userFacade.observeAllUsers()
@@ -569,17 +560,6 @@ class SharedViewModel @Inject constructor(
         MeasurementSource.Unknown, is MeasurementSource.Other -> null
     }
 
-    private fun imageDir(): File = MeasurementCrudUseCases.imageDir(appContext)
-
-    private fun undoImageDir(): File = File(appContext.cacheDir, "undo_images")
-
-    private fun copyImages(fileNames: List<String>, from: File, to: File) {
-        fileNames.filter(MeasurementCrudUseCases::isImageFileName).forEach { name ->
-            val source = File(from, name)
-            if (source.exists()) source.copyTo(File(to, name), overwrite = true)
-        }
-    }
-
     /**
      * Fire-and-forget delete: owns its coroutine on the internal [viewModelScope] so it completes
      * even if the calling screen is disposed / navigates away immediately afterwards. The result is
@@ -590,11 +570,7 @@ class SharedViewModel @Inject constructor(
             // Capture the measurement with its values before deleting, so it can be restored via Undo
             // (the delete cascades the value rows away).
             val snapshot = getMeasurementById(measurement.id).first()
-            val undoImages = snapshot?.values.orEmpty()
-                .filter { it.type.inputType == InputFieldType.IMAGE }
-                .mapNotNull { it.value.textValue }
-            withContext(Dispatchers.IO) { copyImages(undoImages, from = imageDir(), to = undoImageDir()) }
-            val result = withContext(Dispatchers.IO) { measurementFacade.deleteMeasurement(measurement) }
+            val result = withContext(Dispatchers.IO) { measurementFacade.deleteMeasurement(measurement, canUndo = true) }
             if (result.isSuccess) {
                 val dateStr = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                     .format(Date(measurement.timestamp))
@@ -604,14 +580,8 @@ class SharedViewModel @Inject constructor(
                     actionLabelResId = if (snapshot != null) R.string.action_undo else null,
                     onAction = snapshot?.let { snap ->
                         {
-                            viewModelScope.launch {
-                                withContext(Dispatchers.IO) {
-                                    copyImages(undoImages, from = undoImageDir(), to = imageDir())
-                                    measurementFacade.restoreMeasurement(
-                                        snap.measurement,
-                                        snap.values.map { it.value },
-                                    )
-                                }
+                            viewModelScope.launch(Dispatchers.IO) {
+                                measurementFacade.restoreMeasurement(snap.measurement, snap.values.map { it.value })
                             }
                         }
                     },
@@ -797,79 +767,9 @@ class SharedViewModel @Inject constructor(
                 .onFailure { LogManager.e(TAG, "Failed to restore/select default user: ${it.message}") }
                 .also { _isInitialUserLoadComplete.value = true }
 
-            maybeBackfillDerivedValues()
-        }
-    }
-
-    /**
-     * Ensures derived measurement values (e.g. BMI) are present for all users.
-     * Runs at most once per app session.
-     */
-    fun maybeBackfillDerivedValues() {
-        if (!didRunDerivedBackfill.compareAndSet(false, true)) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val types = withTimeoutOrNull(10.seconds) {
-                    measurementFacade.getAllMeasurementTypes().first { it.isNotEmpty() }
-                }
-                if (types.isNullOrEmpty()) {
-                    LogManager.w(TAG, "Backfill skip: no measurement types loaded after 10s")
-                    return@launch
-                }
-
-                val bmiType = types.firstOrNull { it.key == MeasurementType.BMI } ?: run {
-                    LogManager.w(TAG, "Backfill skip: BMI type not found.")
-                    return@launch
-                }
-
-                val users = withTimeoutOrNull(10.seconds) {
-                    allUsers.first { it.isNotEmpty() }
-                }
-                if (users.isNullOrEmpty()) {
-                    LogManager.w(TAG, "Backfill skip: no users loaded after 10s")
-                    return@launch
-                }
-
-                var totalMeasurements = 0
-                var ok = 0
-                var usersAffected = 0
-
-                users.forEach { user ->
-                    val allForUser = measurementFacade.getMeasurementsForUser(user.id).first()
-                    if (allForUser.isEmpty()) return@forEach
-
-                    val hasAnyBmi = allForUser.any { mwv ->
-                        mwv.values.any { v ->
-                            v.type.id == bmiType.id && (v.value.floatValue ?: 0f) > 0f
-                        }
-                    }
-                    if (hasAnyBmi) return@forEach
-
-                    usersAffected++
-                    totalMeasurements += allForUser.size
-                    LogManager.i(TAG, "No BMI for userId=${user.id} — recalculating ${allForUser.size} measurements…")
-                    showSnackbar(messageResId = R.string.derived_backfill_start, duration = SnackbarDuration.Short)
-
-                    allForUser.forEach { mwv ->
-                        try {
-                            measurementFacade.recalculateDerivedValuesForMeasurement(mwv.measurement.id)
-                            ok++
-                        } catch (e: Exception) {
-                            LogManager.e(TAG, "Recalc failed for measurementId=${mwv.measurement.id}", e)
-                        }
-                    }
-                }
-
-                if (usersAffected == 0) {
-                    LogManager.i(TAG, "Derived backfill not needed for any user.")
-                } else {
-                    LogManager.i(TAG, "Derived backfill done: $ok/$totalMeasurements processed across $usersAffected users.")
-                    showSnackbar(messageResId = R.string.derived_backfill_done, duration = SnackbarDuration.Short)
-                }
-            } catch (e: Exception) {
-                LogManager.e(TAG, "Derived backfill fatal error", e)
-            }
+            measurementFacade.backfillDerivedValues(onStart = { showSnackbar(messageResId = R.string.derived_backfill_start) })
+                .onSuccess { hasCalculated -> if (hasCalculated) showSnackbar(messageResId = R.string.derived_backfill_done) }
+                .onFailure { LogManager.e(TAG, "Derived backfill failed", it) }
         }
     }
 }

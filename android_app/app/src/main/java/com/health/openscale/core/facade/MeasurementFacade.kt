@@ -86,8 +86,7 @@ class MeasurementFacade @Inject constructor(
 
     fun recentTags(userId: Int): Flow<List<Pair<String, Int>>> = query.recentTags(userId)
 
-    suspend fun recalculateDerivedValuesForMeasurement(measurementId: Int) =
-        crud.recalculateDerivedValuesForMeasurement(measurementId)
+    suspend fun backfillDerivedValues(onStart: () -> Unit): Result<Boolean> = crud.backfillDerivedValues(onStart)
 
     // -------------------------------------------------------------------------
     // Enriched flow (no aggregation)
@@ -243,8 +242,8 @@ class MeasurementFacade @Inject constructor(
         values: List<MeasurementValue>,
     ) = crud.restoreMeasurement(measurement, values)
 
-    suspend fun deleteMeasurement(measurement: Measurement) =
-        crud.deleteMeasurement(measurement)
+    suspend fun deleteMeasurement(measurement: Measurement, canUndo: Boolean = false) =
+        crud.deleteMeasurement(measurement, canUndo)
 
     // -------------------------------------------------------------------------
     // Measurement types

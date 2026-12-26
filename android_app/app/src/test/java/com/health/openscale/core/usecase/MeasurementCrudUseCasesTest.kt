@@ -601,6 +601,47 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
+    fun restoreMeasurement_bringsBackThePhotoOfADeleteThatCanBeUndone() = runBlocking {
+        val photoType = insertPhotoType()
+        val photo = createPhoto()
+        val snapshot = repo.getMeasurementWithValuesById(saveWithPhoto(photoType.id, photo)).first()!!
+
+        crud.deleteMeasurement(snapshot.measurement, canUndo = true).getOrThrow()
+        assertThat(photoExists(photo)).isFalse()
+
+        val restoredId = crud.restoreMeasurement(snapshot.measurement, snapshot.values.map { it.value }).getOrThrow()
+
+        assertThat(valuesOf(restoredId, photoType.id).single().textValue).isEqualTo(photo)
+        assertThat(photoExists(photo)).isTrue()
+    }
+
+    @Test
+    fun backfillDerivedValues_calculatesOnlyForUsersWithoutAnyBmi() = runBlocking {
+        val bmiId = typeId(MeasurementType.BMI)
+        val updated = repo.insertUser(repo.getUserById(userId).first()!!.copy(id = 0, name = "updated")).toInt()
+        // Written past the repository, as the migration from an old version does.
+        suspend fun insertWeight(userId: Int, timestamp: Long): Int {
+            val id = db.measurementDao().insert(Measurement(userId = userId, timestamp = timestamp)).toInt()
+            db.measurementValueDao().insert(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f))
+            return id
+        }
+        val withoutBmi = listOf(insertWeight(updated, 1_000L), insertWeight(updated, 2_000L))
+        val leftAlone = insertWeight(userId, 1_000L)
+        crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 2_000L),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 70f)),
+        ).getOrThrow()
+
+        var starts = 0
+        assertThat(crud.backfillDerivedValues { starts++ }.getOrThrow()).isTrue()
+
+        withoutBmi.forEach { assertThat(valuesOf(it, bmiId)).hasSize(1) }
+        assertThat(valuesOf(leftAlone, bmiId)).isEmpty()
+        assertThat(crud.backfillDerivedValues { starts++ }.getOrThrow()).isFalse()
+        assertThat(starts).isEqualTo(1)
+    }
+
+    @Test
     fun deleteUserAndPurge_deletePhotoFiles() = runBlocking {
         val photoType = insertPhotoType()
         val settings = RoomTestSupport.settingsFacadeFor(

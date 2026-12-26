@@ -27,6 +27,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
@@ -51,6 +52,7 @@ import kotlinx.coroutines.withContext
  * - [updateMeasurement]: change a stored measurement and its edited values.
  * - [restoreMeasurement]: undo a delete.
  * - [deleteMeasurement]: delete a measurement (and rely on DB constraints to cascade values if configured).
+ * - [backfillDerivedValues]: calculate the derived values old app versions did not store.
  */
 @Singleton
 class MeasurementCrudUseCases @Inject constructor(
@@ -80,15 +82,18 @@ class MeasurementCrudUseCases @Inject constructor(
     }
 
     /**
-     * Re-inserts a deleted [measurement] with the [values] it had. They are stored as they are:
-     * the weight already carries the amputation correction.
+     * Re-inserts a [measurement] deleted with `canUndo`, with the [values] it had. They are stored
+     * as they are: the weight already carries the amputation correction.
      *
      * @return see [saveMeasurement].
      */
     suspend fun restoreMeasurement(
         measurement: Measurement,
         values: List<MeasurementValue>
-    ): Result<Int> = runCatching { insert(measurement.copy(id = 0), values) }
+    ): Result<Int> = runCatching {
+        copyImages(imageFileNames(values), from = undoImageDir(), to = imageDir(appContext))
+        insert(measurement.copy(id = 0), values)
+    }
 
     private suspend fun insert(measurement: Measurement, values: List<MeasurementValue>): Int {
         // Measurement and values go in together; a (userId, timestamp) duplicate is ignored
@@ -212,12 +217,15 @@ class MeasurementCrudUseCases @Inject constructor(
      * Note: If value rows aren't configured to cascade-delete in the schema,
      * the repository is expected to handle value cleanup as needed.
      *
+     * @param canUndo keeps a copy of the photos for [restoreMeasurement].
      * @return [Result.success] on success or [Result.failure] on error.
      */
     suspend fun deleteMeasurement(
-        measurement: Measurement
+        measurement: Measurement,
+        canUndo: Boolean = false,
     ): Result<Unit> = runCatching {
         val images = imageFileNames(databaseRepository.getValuesForMeasurement(measurement.id).first())
+        if (canUndo) copyImages(images, from = imageDir(appContext), to = undoImageDir())
         databaseRepository.deleteMeasurement(measurement)
         deleteImageFiles(appContext, images)
         sync.triggerSyncDelete(measurement.id, measurement.userId, Date(measurement.timestamp), "com.health.openscale.sync")
@@ -260,8 +268,39 @@ class MeasurementCrudUseCases @Inject constructor(
         return values.filter { it.typeId in imageTypeIds }.mapNotNull { it.textValue }.toSet()
     }
 
-    suspend fun recalculateDerivedValuesForMeasurement(measurementId: Int) {
-        databaseRepository.recalculateDerivedValuesForMeasurement(measurementId)
+    private fun undoImageDir(): File = File(appContext.cacheDir, "undo_images")
+
+    private fun copyImages(fileNames: Collection<String>, from: File, to: File) {
+        fileNames.filter(::isImageFileName).forEach { name ->
+            val source = File(from, name)
+            if (source.exists()) source.copyTo(File(to, name), overwrite = true)
+        }
+    }
+
+    /**
+     * Calculates the derived values of users who have no BMI at all, as after the update from an
+     * old app version, which did not store them.
+     *
+     * @param onStart called once if there is something to calculate.
+     * @return whether there was.
+     */
+    suspend fun backfillDerivedValues(onStart: () -> Unit): Result<Boolean> = runCatching {
+        val missing = databaseRepository.getAllUsers().first().flatMap { user ->
+            val measurements = databaseRepository.getMeasurementsWithValuesForUser(user.id).first()
+            val hasBmi = measurements.any { item ->
+                item.values.any { it.type.key == MeasurementType.BMI && (it.value.floatValue ?: 0f) > 0f }
+            }
+            if (hasBmi) emptyList() else measurements.map { it.measurement.id }
+        }
+        if (missing.isEmpty()) return@runCatching false
+
+        LogManager.i(TAG, "Calculating the derived values of ${missing.size} measurements")
+        onStart()
+        missing.forEach { id ->
+            runCatching { databaseRepository.recalculateDerivedValuesForMeasurement(id) }
+                .onFailure { LogManager.e(TAG, "Derived values of measurement $id failed", it) }
+        }
+        true
     }
 
     private suspend fun maybeVibrateOnMeasurement() {
