@@ -159,8 +159,11 @@ fun LineChart(
                     clipRect(left = -stroke.width, top = 0f, right = size.width * reveal.value + stroke.width, bottom = size.height) {
                         curves.forEach { curve ->
                             curve.band?.let { drawPath(it, curve.series.color, alpha = 0.18f) }
+                            // Years of daily readings get smaller dots, so the line stays visible.
+                            val dotRadius = (size.width / curve.series.measured.size.coerceAtLeast(1)).coerceIn(1.5.dp.toPx(), 3.dp.toPx())
+                            val dotAlpha = if (curve.band == null) 1f else 0.5f
+                            curve.series.measured.forEach { drawCircle(curve.series.color, dotRadius, curve.at(it), dotAlpha) }
                             drawPath(curve.path, curve.series.color, style = stroke)
-                            curve.series.measured.forEach { drawCircle(curve.series.color, 3.dp.toPx(), curve.at(it)) }
                         }
                     }
                     if (reveal.value < 1f) return@onDrawBehind

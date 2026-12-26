@@ -37,11 +37,13 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -168,36 +170,41 @@ class StoreScreenshotTest {
 
     @Test
     fun captureStoreScreenshots() {
+        val isTablet = kind == "tablet"
         open(R.string.route_title_overview)
-        click(R.string.content_description_filter_chart_data, byDescription = true)
-        click(R.string.time_range_last_30_days)
-        if (exists(R.string.time_range_all_days)) pressBack()
         capture(1)
-        if (kind == "tablet") captureReadme("tablet", "Adapts to every screen – phone, tablet, foldable")
+        if (isTablet) captureReadme("tablet", "Adapts to every screen – phone, tablet, foldable")
 
         open(R.string.route_title_settings)
-        click(R.string.settings_item_bluetooth)
-        click(R.string.search_for_scales_button)
+        click(R.string.measurement_source_scale)
+        click(R.string.scale_search_other)
         capture(2)
         pressBack()
+        if (!isTablet) pressBack()
 
-        open(R.string.route_title_graph)
+        open(R.string.route_title_table)
+        click(R.string.measurement_type_weight, byDescription = true)
         capture(3)
-        // Insights keeps an infinite animation running, so Compose never reports idle there
-        compose.mainClock.autoAdvance = false
+        pressBack()
+
         open(R.string.route_title_insights)
-        Thread.sleep(3000)
-        compose.mainClock.advanceTimeBy(3000)
         capture(4)
-        open(R.string.route_title_statistics)
-        compose.mainClock.autoAdvance = true
+        compose.onNode(hasText(string(R.string.report_share)) and hasClickAction()).performScrollTo()
+        click(R.string.report_share)
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithContentDescription(string(R.string.report_title)).fetchSemanticsNodes().isNotEmpty()
+        }
         capture(5)
+        pressBack()
+
         open(R.string.route_title_settings)
         click(R.string.settings_item_measurement_types)
         capture(6)
-        if (kind == "tablet") {
-            click(R.string.settings_item_general)
+        if (isTablet) {
+            click(R.string.settings_appearance_title)
             captureReadme("tablet_settings", "Tune every detail to your needs")
+        } else {
+            pressBack()
         }
         open(R.string.route_title_table)
         capture(7)
@@ -217,9 +224,6 @@ class StoreScreenshotTest {
         return text
     }
 
-    private fun exists(@StringRes id: Int): Boolean =
-        compose.onAllNodesWithText(string(id)).fetchSemanticsNodes().isNotEmpty()
-
     private fun click(@StringRes id: Int, byDescription: Boolean = false) {
         settle()
         val nodes = if (byDescription) compose.onAllNodesWithContentDescription(string(id))
@@ -230,13 +234,8 @@ class StoreScreenshotTest {
         settle()
     }
 
-    /** Phones reach top-level screens through the drawer, tablets through the navigation rail. */
-    private fun open(@StringRes route: Int) {
-        settle()
-        val menu = compose.onAllNodesWithContentDescription(string(R.string.content_desc_open_menu))
-        if (menu.fetchSemanticsNodes().isNotEmpty()) menu.onFirst().performClick()
-        click(route)
-    }
+    /** Main pages; the bottom bar of a phone is gone on their sub-pages, so those have to be left first. */
+    private fun open(@StringRes route: Int) = click(route)
 
     private fun pressBack() {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
@@ -245,7 +244,7 @@ class StoreScreenshotTest {
 
     private fun settle() {
         instrumentation.waitForIdleSync()
-        if (compose.mainClock.autoAdvance) compose.waitForIdle() else compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
     }
 
     private fun shell(cmd: String): String =
@@ -608,7 +607,7 @@ class StoreScreenshotTest {
             2 to ("bluetooth" to "Works with 90+\nBluetooth scales"),
             3 to ("chart" to "See your trends\nat a glance"),
             4 to ("insights" to "Insights that explain\nyour progress"),
-            5 to ("statistics" to "Evaluate your progress"),
+            5 to ("statistics" to "Share your progress\nas a PDF report"),
             6 to ("body_metrics" to "27+ body metrics –\nor add your own"),
             7 to ("table" to "Your data stays yours:\nCSV & ZIP export"),
             8 to ("languages_themes" to "25+ languages,\nlight & dark theme"),

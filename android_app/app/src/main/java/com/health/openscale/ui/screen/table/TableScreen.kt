@@ -138,6 +138,7 @@ import kotlinx.coroutines.launch
 private val DateColumnWidth = 122.dp
 private val ValueColumnWidth = 88.dp
 private val TextColumnWidth = 160.dp
+private val EndPadding = 12.dp
 private val PaneWidth = 400.dp
 
 /** Columns of the table until the user picks their own. */
@@ -466,11 +467,11 @@ private fun MeasurementTable(
         val dateWidth = DateColumnWidth * fontScale
         val needed = columns.fold(0.dp) { sum, type -> sum + type.columnWidth() * fontScale }
         // With room to spare the columns share the whole width.
-        val stretch = if (needed > 0.dp) ((maxWidth - dateWidth) / needed).coerceAtLeast(1f) else 1f
+        val stretch = if (needed > 0.dp) ((maxWidth - dateWidth - EndPadding) / needed).coerceAtLeast(1f) else 1f
         val widths = columns.associateWith { it.columnWidth() * fontScale * stretch }
 
         Column {
-            Row(Modifier.fillMaxWidth().padding(start = dateWidth).horizontalScroll(horizontalScroll)) {
+            Row(Modifier.fillMaxWidth().padding(start = dateWidth).horizontalScroll(horizontalScroll).padding(end = EndPadding)) {
                 columns.forEach { type ->
                     val name = type.getDisplayName(LocalContext.current)
                     Box(
@@ -562,7 +563,7 @@ private fun TableRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DateCell(row, level, showCheck, Modifier.width(dateWidth))
-        Row(Modifier.weight(1f).horizontalScroll(horizontalScroll), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).padding(end = EndPadding), verticalAlignment = Alignment.CenterVertically) {
             columns.forEach { type ->
                 val entry = remember(row, type) { row.enriched.valuesWithTrend.find { it.currentValue.type.id == type.id } }
                 Box(Modifier.width(widths.getValue(type)).padding(start = 4.dp, end = 2.dp)) {

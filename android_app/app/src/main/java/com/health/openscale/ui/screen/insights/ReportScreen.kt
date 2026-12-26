@@ -56,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -278,8 +279,9 @@ private fun ReportPreview(report: Report?, isEmpty: Boolean) {
                 Text(stringResource(R.string.history_no_data), textAlign = TextAlign.Center)
             } else {
                 Crossfade(report) { shown ->
-                    if (shown == null) return@Crossfade
-                    Image(
+                    if (shown == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else Image(
                         bitmap = shown.firstPage.asImageBitmap(),
                         contentDescription = stringResource(R.string.report_title),
                         modifier = Modifier.fillMaxSize().shadow(2.dp),

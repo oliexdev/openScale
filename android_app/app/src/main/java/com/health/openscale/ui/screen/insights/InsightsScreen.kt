@@ -25,10 +25,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -196,23 +196,21 @@ fun InsightsScreen(
 private typealias Section = @Composable (Modifier) -> Unit
 
 /** The development takes two thirds of the first line, all other cards share theirs evenly. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SectionCards(sections: List<Section>, cardsPerRow: Int) {
-    FlowRow(
-        modifier = Modifier.padding(top = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        maxItemsInEachRow = cardsPerRow,
-    ) {
-        sections.forEachIndexed { index, section ->
-            Box(
-                Modifier
-                    .weight(if (index == 0) 2f else 1f)
-                    .fillMaxRowHeight()
-                    .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)
-                    .padding(24.dp)
-            ) { section(Modifier.fillMaxWidth()) }
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        sections.chunked(cardsPerRow).forEachIndexed { rowIndex, row ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                row.forEachIndexed { index, section ->
+                    Box(
+                        Modifier
+                            .weight(if (rowIndex == 0 && index == 0) 2f else 1f)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)
+                            .padding(24.dp)
+                    ) { section(Modifier.fillMaxWidth()) }
+                }
+            }
         }
     }
 }
@@ -314,7 +312,7 @@ private fun DevelopmentSection(development: Development, type: MeasurementType, 
             contentDescription = stringResource(R.string.insights_chart_desc, name),
             height = 208.dp,
         )
-        FlowRow(
+        Row(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -325,9 +323,14 @@ private fun DevelopmentSection(development: Development, type: MeasurementType, 
                     LocaleUtils.formatMeasurement(development.average, type.unit, computed = true),
                 ),
                 style = style,
+                modifier = Modifier.weight(1f, fill = false),
             )
             development.usualDeviation?.let {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Spacer(Modifier.size(16.dp).background(color.copy(alpha = 0.3f), RoundedCornerShape(4.dp)))
                     Text(stringResource(R.string.insights_usual_deviation, "±" + magnitude(it, type.unit)), style = style)
                 }
@@ -365,7 +368,7 @@ private fun PaceSection(pace: Pace, type: MeasurementType, modifier: Modifier) {
         MonthBars(
             bars = pace.months.mapIndexed { index, month ->
                 Bar(
-                    label = monthName(month.month, "LLL"),
+                    label = monthName(month.month, if (last < 6) "LLL" else "LLLLL"),
                     value = month.change,
                     text = changeWithoutUnit(month.change, type.unit).takeIf { pace.months.size < 7 || index == 0 || index == last },
                     isMain = index == last,
