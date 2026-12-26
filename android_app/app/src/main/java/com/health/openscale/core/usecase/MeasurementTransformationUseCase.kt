@@ -256,7 +256,10 @@ class MeasurementTransformationUseCase @Inject constructor(
                         } else null
                     }
                     BodyFatFormulaOption.DEURENBERG_1991 ->
-                        (1.2 * bmi) + (0.23 * ageYears) - if (isMale) 16.2 else 5.4
+                        if (ageYears >= 16)
+                            (1.2 * bmi) + (0.23 * ageYears) - (if (isMale) 16.2 else 5.4)
+                        else
+                            (1.51 * bmi) - (0.70 * ageYears) - (if (isMale) 3.6 else 0.0) + 1.4
                     BodyFatFormulaOption.DEURENBERG_1992 ->
                         if (ageYears >= 16)
                             (1.2 * bmi) + (0.23 * ageYears) - (10.8 * (if (isMale) 1 else 0)) - 5.4
