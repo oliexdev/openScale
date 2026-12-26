@@ -145,7 +145,7 @@ fun InsightsScreen(
                 if (layout == WindowLayout.TWO_PANES) ReportButton(openReport, Modifier.width(240.dp))
             }
             val sections = sectionsOf(insight, openMeasurement = {
-                navController.navigate(Routes.measurementDetail(it.measurementId, sharedViewModel.selectedUserId.value))
+                navController.navigate(Routes.measurement(it.measurementId))
             })
             if (sections.isEmpty()) EmptyMessage(stringResource(R.string.insights_too_few))
             when (layout) {

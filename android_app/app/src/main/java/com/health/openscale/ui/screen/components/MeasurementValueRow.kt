@@ -17,13 +17,18 @@
  */
 package com.health.openscale.ui.screen.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -33,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -40,14 +46,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
+import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.model.MeasurementValueWithType
+import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.MeasurementImageThumbnail
 import com.health.openscale.ui.components.RoundMeasurementIcon
 import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.ui.shared.SharedViewModel.ValueCheck
+import com.health.openscale.ui.theme.evaluation
 import java.io.File
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -152,6 +162,60 @@ fun ValueMark(check: ValueCheck?, size: Dp, modifier: Modifier = Modifier) {
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.requiredSize(size + 4.dp),
             )
+        }
+    }
+}
+
+/** Where a value lies: the normal zone always sits at the same place, only the zone it is in has a colour. */
+@Composable
+fun RangeGauge(evaluation: MeasurementEvaluationResult, unit: UnitType, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val low = evaluation.lowLimit.takeIf { it > 0f }
+    val normalStart = if (low != null) 0.3f else 0f
+    val normalEnd = if (low != null) 0.7f else 0.65f
+    val zones = listOfNotNull(
+        if (low != null) EvaluationState.LOW to normalStart else null,
+        EvaluationState.NORMAL to normalEnd - normalStart,
+        EvaluationState.HIGH to 1f - normalEnd,
+    )
+    val position = (normalStart + (normalEnd - normalStart) * (evaluation.value - (low ?: 0f)) / (evaluation.highLimit - (low ?: 0f)))
+        .coerceIn(0.03f, 0.97f)
+
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.CenterStart) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                zones.forEach { (state, share) ->
+                    val color = colors.evaluation(state).takeIf { state == evaluation.state } ?: colors.outlineVariant
+                    Box(Modifier.weight(share).height(6.dp).background(color, CircleShape))
+                }
+            }
+            AtFraction(position) {
+                Box(Modifier.size(16.dp).background(colors.surfaceContainer, CircleShape).padding(3.dp).background(colors.onSurface, CircleShape))
+            }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            listOf(low to normalStart, evaluation.highLimit to normalEnd).forEach { (limit, fraction) ->
+                if (limit != null) {
+                    AtFraction(fraction) {
+                        Text(
+                            text = LocaleUtils.formatValueWithoutUnit(limit.toString(), unit),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Centres [content] on a point of the available width. */
+@Composable
+private fun AtFraction(fraction: Float, content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints.copy(minWidth = 0))
+        layout(constraints.maxWidth, placeable.height) {
+            placeable.placeRelative((constraints.maxWidth * fraction).toInt() - placeable.width / 2, 0)
         }
     }
 }

@@ -225,7 +225,7 @@ fun TableScreen(
                 },
                 onOpen = { row ->
                     navController.navigate(
-                        if (filter.level == AggregationLevel.NONE) Routes.measurementDetail(row.measurement.id, row.measurement.userId)
+                        if (filter.level == AggregationLevel.NONE) Routes.measurement(row.measurement.id)
                         else Routes.tableDrillDown(row.periodStartMillis, row.periodEndMillis - 1)
                     )
                 },

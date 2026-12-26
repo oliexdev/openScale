@@ -1228,4 +1228,12 @@
         <item quantity="one">Unchanged for %1$d week</item>
         <item quantity="other">Unchanged for %1$d weeks</item>
     </plurals>
+    <string name="measurement_title">Measurement</string>
+    <string name="measurement_older">Older measurement</string>
+    <string name="measurement_newer">Newer measurement</string>
+    <string name="measurement_change_since">Change since %1$s</string>
+    <string name="measurement_add_photo">Add</string>
+    <string name="form_value_implausible">%1$s: plausible is %2$s</string>
+    <string name="form_time_taken">There already is a measurement at this time</string>
+    <string name="form_done">Done</string>
 </resources>

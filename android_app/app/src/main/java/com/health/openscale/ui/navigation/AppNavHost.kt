@@ -57,7 +57,8 @@ import com.health.openscale.ui.screen.components.rememberBackAction
 import com.health.openscale.ui.screen.history.HistoryScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
 import com.health.openscale.ui.screen.insights.ReportScreen
-import com.health.openscale.ui.screen.overview.MeasurementDetailScreen
+import com.health.openscale.ui.screen.measurement.MeasurementFormScreen
+import com.health.openscale.ui.screen.measurement.MeasurementScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
 import com.health.openscale.ui.screen.settings.BluetoothDetailScreen
@@ -193,26 +194,23 @@ fun AppNavHost(
                 ) }
             }
             composable(
-                route = "${Routes.MEASUREMENT_DETAIL}?measurementId={measurementId}&userId={userId}",
+                route = Routes.MEASUREMENT,
+                arguments = listOf(navArgument("id") { type = NavType.IntType }),
+            ) { entry ->
+                MeasurementScreen(entry.arguments?.getInt("id") ?: -1, navController, sharedViewModel, onBack)
+            }
+            composable(
+                route = Routes.MEASUREMENT_FORM,
                 arguments = listOf(
-                    navArgument("measurementId") {
-                        type = NavType.IntType
-                        defaultValue = -1 // Default if not provided
-                    },
-                    navArgument("userId") {
-                        type = NavType.IntType
-                        defaultValue = -1 // Default if not provided, might also fetch from selectedUser if appropriate
-                    }
+                    navArgument("measurementId") { type = NavType.IntType },
+                    navArgument("userId") { type = NavType.IntType },
                 )
-            ) { backStackEntry ->
-                val measurementId = backStackEntry.arguments?.getInt("measurementId") ?: -1
-                val userId = backStackEntry.arguments?.getInt("userId") ?: -1
-                LegacyPage(sharedViewModel, onBack) { MeasurementDetailScreen(
-                    navController = navController,
-                    measurementId = measurementId,
-                    userId = userId,
-                    sharedViewModel = sharedViewModel
-                ) }
+            ) {
+                MeasurementFormScreen(
+                    sharedViewModel = sharedViewModel,
+                    onClose = onBack,
+                    onDeleted = { if (!navController.popBackStack(Routes.MEASUREMENT, inclusive = true)) onBack() },
+                )
             }
             composable(
                 route = "${Routes.MEASUREMENT_TYPE_DETAIL}?id={id}",

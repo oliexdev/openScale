@@ -188,7 +188,7 @@ private fun Overview(
                 sharedViewModel = sharedViewModel,
                 onOpenHistory = { onOpenHistory(mainType) },
                 onEdit = {
-                    navController.navigate(Routes.measurementDetail(shown.measurement.id, shown.measurement.userId))
+                    navController.navigate(Routes.measurementForm(shown.measurement.id, shown.measurement.userId))
                 },
             )
             // Wide windows show the same curve larger beside the overview.
@@ -451,7 +451,7 @@ private fun WelcomePage(navController: NavController, bluetoothViewModel: Blueto
         }
         TonalButton(
             text = stringResource(R.string.overview_enter_manually),
-            onClick = { navController.navigate(Routes.measurementDetail(measurementId = null, userId = user.id)) },
+            onClick = { navController.navigate(Routes.measurementForm(measurementId = null, userId = user.id)) },
         )
     }
 }

@@ -18,9 +18,6 @@
 package com.health.openscale.ui.shared
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -32,15 +29,15 @@ import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.TimeRangeFilter
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
-import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
-import com.health.openscale.core.usecase.MeasurementCrudUseCases
+import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.usecase.SyncUseCases
 import com.health.openscale.testutil.FakeBluetoothFacade
 import com.health.openscale.testutil.MainDispatcherRule
 import com.health.openscale.testutil.RoomTestSupport
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,8 +54,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Integration tests for [SharedViewModel] against the REAL facades wired to in-memory Room +
@@ -98,6 +93,8 @@ class SharedViewModelTest {
             facades.userFacade, facades.measurementFacade, facades.dataManagementFacade, settings, sync,
             FakeBluetoothFacade(), app,
         )
+        // Start-up selects a default user; doing so late would replace the user a test selects.
+        runBlocking { withTimeout(5_000) { vm.allMeasurements.first { it is SharedViewModel.UiState.Success } } }
     }
 
     @After
@@ -129,7 +126,7 @@ class SharedViewModelTest {
 
             val selected = withTimeout(5_000) { vm.selectedUser.first { it?.id == idBob } }
             assertThat(selected?.name).isEqualTo("Bob")
-            assertThat(vm.selectedUserId.first { it == idBob }).isEqualTo(idBob)
+            assertThat(withTimeout(5_000) { vm.selectedUserId.first { it == idBob } }).isEqualTo(idBob)
         }
     }
 
@@ -251,25 +248,6 @@ class SharedViewModelTest {
         vm.goalProgressFlow
             .first { it is SharedViewModel.UiState.Success && it.data.isNotEmpty() }
             .let { (it as SharedViewModel.UiState.Success).data }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun saveImage_downscalesToTheLongSideLimitAndStoresUnderAValidName() {
-        runBlocking {
-            val source = File(app.cacheDir, "big-${System.nanoTime()}.png")
-            source.outputStream().use {
-                Bitmap.createBitmap(3200, 1600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-
-            val name = vm.saveImage(Uri.fromFile(source)).getOrThrow()
-
-            assertThat(MeasurementCrudUseCases.isImageFileName(name)).isTrue()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(MeasurementCrudUseCases.imageFile(app, name)!!.path, bounds)
-            assertThat(bounds.outWidth).isEqualTo(1600)
-            assertThat(bounds.outHeight).isEqualTo(800)
-        }
-    }
 
     @Test
     fun screenFlow_overview_keepsCommentAndPhotoValues() {

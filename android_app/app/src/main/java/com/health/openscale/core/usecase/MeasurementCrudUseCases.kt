@@ -19,6 +19,9 @@ package com.health.openscale.core.usecase
 
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -27,13 +30,17 @@ import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.widget.MeasurementWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import kotlinx.coroutines.flow.first
 import java.util.Date
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Bundles CRUD-related use cases for measurements.
@@ -205,6 +212,31 @@ class MeasurementCrudUseCases @Inject constructor(
         MeasurementWidget.refreshAll(appContext)
     }
 
+    /** Downscales and re-encodes the picked image into app storage; returns the stored file name. */
+    suspend fun saveImage(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = ImageDecoder.createSource(appContext.contentResolver, uri)
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val longSide = maxOf(info.size.width, info.size.height)
+                if (longSide > MAX_IMAGE_SIDE_PX) {
+                    val scale = MAX_IMAGE_SIDE_PX.toFloat() / longSide
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt(),
+                        (info.size.height * scale).toInt(),
+                    )
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val fileName = "${UUID.randomUUID()}.jpg"
+            val file = File(imageDir(appContext).apply { mkdirs() }, fileName)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+            bitmap.recycle()
+            fileName
+        }.onFailure { LogManager.e(TAG, "Saving image failed: ${it.message}", it) }
+    }
+
+    fun deleteImages(fileNames: Collection<String>) = deleteImageFiles(appContext, fileNames)
+
     private suspend fun imageFileNames(values: List<MeasurementValue>): Set<String> {
         val imageTypeIds = databaseRepository.getAllMeasurementTypes().first()
             .filter { it.inputType == InputFieldType.IMAGE }
@@ -239,6 +271,9 @@ class MeasurementCrudUseCases @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "MeasurementCrud"
+        private const val MAX_IMAGE_SIDE_PX = 1600
+        private const val JPEG_QUALITY = 85
         private const val IMAGE_DIR = "measurement_images"
         private val IMAGE_FILE_NAME = Regex("^[0-9a-f-]{36}\\.jpg$")
 

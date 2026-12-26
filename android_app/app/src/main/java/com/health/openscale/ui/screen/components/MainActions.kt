@@ -52,7 +52,7 @@ fun MainActions(
     val selectedUser = user ?: return
 
     HeaderAction(Icons.Default.Add, stringResource(R.string.action_add_measurement_desc)) {
-        navController.navigate(Routes.measurementDetail(measurementId = null, userId = selectedUser.id))
+        navController.navigate(Routes.measurementForm(measurementId = null, userId = selectedUser.id))
     }
     val bluetooth = rememberBluetoothActionButton(bluetoothViewModel, sharedViewModel, navController)
     HeaderAction(bluetooth.icon, bluetooth.contentDescription.orEmpty(), bluetooth.tint ?: LocalContentColor.current, bluetooth.onClick)

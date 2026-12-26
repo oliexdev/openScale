@@ -23,6 +23,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,6 +126,7 @@ fun windowLayout(): WindowLayout {
  * Frame of a page: its own header above its content. The header belongs to the page and not to the
  * app shell, so two pages can stand side by side on wide windows.
  *
+ * @param onTitleClick for a subtitle that can be changed.
  * @param onBack shows the back arrow; leave it null for main destinations and side panes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +135,7 @@ fun AppPage(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: (@Composable () -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     closeInsteadOfBack: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
@@ -142,7 +145,11 @@ fun AppPage(
     Column(modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
         TopAppBar(
             title = {
-                Column(Modifier.padding(start = if (onBack == null) PagePadding - 16.dp else 0.dp)) {
+                Column(
+                    Modifier
+                        .then(if (onTitleClick != null) Modifier.clip(RoundedCornerShape(RowRadius)).clickable(onClick = onTitleClick) else Modifier)
+                        .padding(start = if (onBack == null) PagePadding - 16.dp else 0.dp)
+                ) {
                     Text(
                         text = title,
                         fontSize = 20.sp,

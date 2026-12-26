@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.facade
 
+import android.net.Uri
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
@@ -210,6 +211,18 @@ class MeasurementFacade @Inject constructor(
             Measurement(userId = userId, timestamp = timestamp),
             emptyList(),
         )
+
+    /** The calculated values that saving [measurement] would bring, by type id. */
+    suspend fun previewCalculatedValues(
+        measurement: Measurement,
+        editedValues: List<MeasurementValue>,
+        storedValues: List<MeasurementValue>,
+    ): Map<Int, Float> = transformation.previewCalculatedValues(measurement, editedValues, storedValues)
+
+    /** Copies the picture behind [uri] into the app; returns the stored file name. */
+    suspend fun saveImage(uri: Uri): Result<String> = crud.saveImage(uri)
+
+    fun deleteImages(fileNames: Collection<String>) = crud.deleteImages(fileNames)
 
     suspend fun saveMeasurement(
         measurement: Measurement,

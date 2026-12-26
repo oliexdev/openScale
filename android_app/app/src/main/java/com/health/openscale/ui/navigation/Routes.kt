@@ -41,7 +41,8 @@ object Routes {
     /** Destinations of the bottom bar and the rail, in that order. */
     val mainRoutes = listOf(OVERVIEW, TABLE, INSIGHTS, SETTINGS)
 
-    const val MEASUREMENT_DETAIL = "measurementDetail" // Not a main navigation item, but a route
+    const val MEASUREMENT = "measurement/{id}"
+    const val MEASUREMENT_FORM = "measurementForm?measurementId={measurementId}&userId={userId}"
 
     // Sub-pages (Settings Subgraph)
     const val GENERAL_SETTINGS = "settings/general"
@@ -63,8 +64,11 @@ object Routes {
     fun measurementTypeDetail(typeId: Int?) = "$MEASUREMENT_TYPE_DETAIL?id=${typeId ?: -1}"
     fun measurementTypeEvaluation(typeId: Int, unit: UnitType) = "$MEASUREMENT_TYPE_EVALUATION?id=$typeId&unit=${unit.name}"
 
-    fun measurementDetail(measurementId: Int?, userId: Int?): String =
-        "$MEASUREMENT_DETAIL?measurementId=${measurementId ?: -1}&userId=$userId"
+    fun measurement(id: Int) = "measurement/$id"
+
+    /** @param measurementId null for a new measurement. */
+    fun measurementForm(measurementId: Int?, userId: Int) =
+        "measurementForm?measurementId=${measurementId ?: -1}&userId=$userId"
 
     /** @param startMillis with [endMillis] (both inclusive) a fixed period instead of the saved time range. */
     fun history(typeId: Int, startMillis: Long = -1, endMillis: Long = -1) =

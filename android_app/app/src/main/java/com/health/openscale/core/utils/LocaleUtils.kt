@@ -18,22 +18,24 @@
 package com.health.openscale.core.utils
 
 import android.app.LocaleManager
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.icu.text.DisplayContext
 import android.icu.text.MeasureFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
-import android.content.res.Configuration
-import android.content.res.Resources
+import android.os.Build
+import android.os.LocaleList
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.view.View
-import android.os.Build
-import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import com.health.openscale.core.data.SupportedLanguage
 import com.health.openscale.core.data.UnitType
+import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -45,8 +47,6 @@ import java.time.temporal.WeekFields
 import java.util.Date
 import java.util.Locale
 import kotlin.math.pow
-
-
 
 /**
  * Utility object for language-related operations within the application.
@@ -198,6 +198,26 @@ object LocaleUtils {
 
     private fun measurementFraction(unit: UnitType, computed: Boolean): Int =
         maxFractionFor(unit).coerceAtMost(if (computed) 1 else 2)
+
+    /** [value] as the text of an input field: the decimal separator of the locale, but no grouping. */
+    fun numberInput(value: Float, unit: UnitType): String {
+        // Stones are entered as stones and pounds; two decimals are too few to hit every pound.
+        val decimals = if (unit == UnitType.ST) 3 else 2
+        val rounded = value.toBigDecimal().setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros()
+        return rounded.setScale(maxOf(rounded.scale(), 1)).toPlainString()
+            .replace('.', DecimalFormatSymbols.getInstance(effectiveLocale()).decimalSeparator)
+    }
+
+    /** Reads what a user typed, whichever digits and decimal separator the keyboard offers. */
+    fun parseNumber(text: String): Float? = text.trim()
+        .map { char ->
+            when {
+                char.isDigit() -> Character.digit(char, 10).digitToChar()
+                char == ',' || char == '\u066B' -> '.'
+                else -> char
+            }
+        }
+        .joinToString("").toFloatOrNull()?.takeIf { it.isFinite() }
 
     /** The mark keeps the sign in front of the number in right-to-left languages. */
     private fun signOf(value: Double): String {

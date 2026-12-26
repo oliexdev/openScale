@@ -380,6 +380,34 @@ class MeasurementTransformationUseCase @Inject constructor(
     }
 
     /**
+     * The calculated values (BMI, BMR, a body fat formula, …) that saving [measurement] would
+     * bring, by type id. Nothing is stored.
+     *
+     * @param editedValues values that would be written; only they get the amputation correction.
+     * @param storedValues values that stay as they are.
+     */
+    suspend fun previewCalculatedValues(
+        measurement: Measurement,
+        editedValues: List<MeasurementValue>,
+        storedValues: List<MeasurementValue> = emptyList(),
+    ): Map<Int, Float> {
+        val user = userUseCases.observeUserById(measurement.userId).first() ?: return emptyMap()
+        val types = query.getAllMeasurementTypes().first()
+        val calculatedIds = types.filter { it.isDerived }.map { it.id }.toSet()
+        val inputs = (applyAmputationCorrection(measurement, editedValues) + storedValues)
+            .filter { it.typeId !in calculatedIds }
+
+        val withFormulas = applySelectedFormulasForMeasurement(measurement, inputs)
+        val derived = DerivedValuesCalculator.derive(withFormulas, types, user, measurement.timestamp)
+        return buildMap {
+            withFormulas.forEach { value ->
+                value.floatValue?.takeIf { value.typeId in calculatedIds }?.let { put(value.typeId, it) }
+            }
+            types.forEach { type -> derived[type.key]?.let { put(type.id, it) } }
+        }
+    }
+
+    /**
      * Fills the gaps in [measurement] from the chronologically preceding measurement of the same
      * user — the one and only inheritance rule in the app, used both when a scale delivers a
      * measurement and when the "new measurement" form is pre-filled.

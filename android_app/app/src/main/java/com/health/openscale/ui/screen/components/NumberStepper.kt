@@ -1,0 +1,188 @@
+/*
+ * openScale
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.health.openscale.ui.screen.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.health.openscale.R
+import kotlinx.coroutines.delay
+
+/** Room for the number and its unit between the buttons of a [NumberStepper]. */
+val StepperValueWidth = 96.dp
+
+private val UnitWidth = 36.dp
+
+/**
+ * Pill with a number to type in, or to change step by step; holding a button keeps it going.
+ *
+ * @param label what the number is, for screen readers.
+ * @param muted for a number that nobody entered yet.
+ * @param onUnitClick for a unit that can be switched.
+ * @param onTextClick opens another editor instead of the keyboard (stones and pounds).
+ */
+@Composable
+fun NumberStepper(
+    text: String,
+    unit: String,
+    label: String,
+    onTextChange: (String) -> Unit,
+    onStep: (up: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    isInteger: Boolean = false,
+    isError: Boolean = false,
+    muted: Boolean = false,
+    onUnitClick: (() -> Unit)? = null,
+    onTextClick: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+        color = if (muted) colors.onSurfaceVariant else colors.onSurface,
+        fontWeight = FontWeight.Medium,
+    )
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.surface)
+            .border(2.dp, if (isError) colors.error else Color.Transparent, CircleShape)
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepButton(Icons.Default.Remove, stringResource(R.string.content_desc_decrease_value, label)) { onStep(false) }
+        Row(Modifier.width(StepperValueWidth), verticalAlignment = Alignment.CenterVertically) {
+            if (onTextClick != null) {
+                Text(
+                    text = text,
+                    style = textStyle.copy(textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).clickable(onClick = onTextClick).padding(vertical = 12.dp),
+                )
+            } else {
+                NumberInput(text, label, textStyle.copy(textAlign = TextAlign.End), isInteger, onTextChange, Modifier.weight(1f))
+                Text(
+                    text = unit,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (onUnitClick != null) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .then(if (onUnitClick != null) Modifier.clip(CircleShape).clickable(onClick = onUnitClick) else Modifier)
+                        .width(UnitWidth)
+                        .padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
+                )
+            }
+        }
+        StepButton(Icons.Default.Add, stringResource(R.string.content_desc_increase_value, label)) { onStep(true) }
+    }
+}
+
+@Composable
+private fun NumberInput(
+    text: String,
+    label: String,
+    style: TextStyle,
+    isInteger: Boolean,
+    onTextChange: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    var field by remember { mutableStateOf(TextFieldValue(text)) }
+    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+
+    // Typing replaces the number.
+    LaunchedEffect(isFocused) { if (isFocused) field = field.copy(selection = TextRange(0, field.text.length)) }
+
+    BasicTextField(
+        value = field,
+        onValueChange = { new ->
+            field = new.copy(text = new.text.filter { it.isDigit() || !isInteger && it in ".,\u066B" })
+            if (field.text != text) onTextChange(field.text)
+        },
+        textStyle = style,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (isInteger) KeyboardType.Number else KeyboardType.Decimal,
+            imeAction = ImeAction.Next,
+        ),
+        interactionSource = interactionSource,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        modifier = modifier.semantics { contentDescription = label },
+    )
+}
+
+@Composable
+private fun StepButton(icon: ImageVector, description: String, onStep: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val currentStep by rememberUpdatedState(onStep)
+    var isRepeating by remember { mutableStateOf(false) }
+    LaunchedEffect(isPressed) {
+        if (!isPressed) return@LaunchedEffect
+        isRepeating = false
+        delay(450)
+        isRepeating = true
+        while (true) {
+            currentStep()
+            delay(70)
+        }
+    }
+    IconButton(onClick = { if (!isRepeating) onStep() }, interactionSource = interactionSource) {
+        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
+    }
+}

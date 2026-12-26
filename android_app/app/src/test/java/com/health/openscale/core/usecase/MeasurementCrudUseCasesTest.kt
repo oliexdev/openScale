@@ -19,6 +19,9 @@ package com.health.openscale.core.usecase
 
 import android.app.Application
 import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
@@ -36,6 +39,8 @@ import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacadeImpl
 import com.health.openscale.testutil.RoomTestSupport
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,8 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.UUID
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Tests inserting, updating (only edited values are touched) and restoring measurements
@@ -587,5 +591,24 @@ class MeasurementCrudUseCasesTest {
         assertThat(MeasurementCrudUseCases.imageFile(app, "../openScale.db")).isNull()
         assertThat(MeasurementCrudUseCases.imageFile(app, "notes.txt")).isNull()
         assertThat(MeasurementCrudUseCases.imageFile(app, null)).isNull()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun saveImage_downscalesToTheLongSideLimitAndStoresUnderAValidName() {
+        runBlocking {
+            val source = File(app.cacheDir, "big-${System.nanoTime()}.png")
+            source.outputStream().use {
+                Bitmap.createBitmap(3200, 1600, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+
+            val name = crud.saveImage(Uri.fromFile(source)).getOrThrow()
+
+            assertThat(MeasurementCrudUseCases.isImageFileName(name)).isTrue()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(MeasurementCrudUseCases.imageFile(app, name)!!.path, bounds)
+            assertThat(bounds.outWidth).isEqualTo(1600)
+            assertThat(bounds.outHeight).isEqualTo(800)
+        }
     }
 }

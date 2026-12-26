@@ -235,7 +235,7 @@ fun HistoryScreen(
                     sharedViewModel = sharedViewModel,
                     onOpen = { item ->
                         if (filter.level == AggregationLevel.NONE) {
-                            navController.navigate(Routes.measurementDetail(item.measurement.id, item.measurement.userId))
+                            navController.navigate(Routes.measurement(item.measurement.id))
                         } else {
                             navController.navigate(Routes.history(type.id, item.periodStartMillis, item.periodEndMillis - 1))
                         }

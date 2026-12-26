@@ -19,8 +19,6 @@ package com.health.openscale.ui.shared
 
 import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarDuration
@@ -61,7 +59,6 @@ import java.text.DateFormat
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
@@ -124,8 +121,6 @@ class SharedViewModel @Inject constructor(
 
     companion object {
         private const val TAG = "SharedViewModel"
-        private const val MAX_IMAGE_SIDE_PX = 1600
-        private const val JPEG_QUALITY = 85
 
         private const val TIME_RANGE_SUFFIX = "_time_range"
         private const val CUSTOM_START_SUFFIX = "_custom_start_date_millis"
@@ -161,14 +156,6 @@ class SharedViewModel @Inject constructor(
         _topBarActions.value = if (action != null) listOf(action) else emptyList()
     }
     fun setTopBarActions(actions: List<TopBarAction>) { _topBarActions.value = actions }
-
-    private val _isInContextualSelectionMode = MutableStateFlow(false)
-    val isInContextualSelectionMode: StateFlow<Boolean> =
-        _isInContextualSelectionMode.asStateFlow()
-
-    fun setContextualSelectionMode(isActive: Boolean) {
-        _isInContextualSelectionMode.value = isActive
-    }
 
     // -------------------------------------------------------------------------
     // Bluetooth / Assisted Weighing
@@ -489,47 +476,11 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
-    // -------------------------------------------------------------------------
-    // Current measurement (detail screen)
-    // -------------------------------------------------------------------------
-
-    private val _currentMeasurementId = MutableStateFlow<Int?>(null)
-
-    val currentMeasurementWithValues: StateFlow<MeasurementWithValues?> =
-        _currentMeasurementId
-            .flatMapLatest { id ->
-                if (id == null || id == -1) flowOf(null)
-                else measurementFacade.getMeasurementWithValuesById(id)
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun setCurrentMeasurementId(measurementId: Int?) {
-        _currentMeasurementId.value = measurementId
-    }
-
-    // -------------------------------------------------------------------------
-    // Last measurement of selected user (used by add-measurement screen pre-fill)
-    // -------------------------------------------------------------------------
-
-    val lastMeasurementOfSelectedUser: StateFlow<MeasurementWithValues?> =
-        selectedUserId
-            .flatMapLatest { uid ->
-                if (uid == null) flowOf(null)
-                else measurementFacade.getMeasurementsForUser(uid)
-                    .map { list -> list.firstOrNull() }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     /** Oldest first, for the report. */
     suspend fun reportMeasurements(user: User, filter: PageFilter): List<AggregatedMeasurement> =
         measurementsOf(user.id, filter).first().asReversed()
 
     fun evaluationContextOf(user: User): UserEvaluationContext = userFacade.evaluationContextOf(user)
-
-    val recentTags: StateFlow<List<Pair<String, Int>>> =
-        selectedUserId
-            .flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else measurementFacade.recentTags(uid) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
      * How far the selected user has come since the start point of each of their goals.
@@ -557,13 +508,6 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
-    /**
-     * The values to pre-fill an empty add-measurement form with — produced by the same carry-over a
-     * Bluetooth sync runs, so a manual entry starts out exactly where a scale sync would.
-     */
-    suspend fun prefillValuesForNewMeasurement(userId: Int, timestamp: Long): List<MeasurementValue> =
-        measurementFacade.prefillValuesForNewMeasurement(userId, timestamp)
-
     // -------------------------------------------------------------------------
     // CRUD
     // -------------------------------------------------------------------------
@@ -572,16 +516,15 @@ class SharedViewModel @Inject constructor(
         measurementFacade.getMeasurementWithValuesById(id)
 
     /**
-     * Fire-and-forget save of a new measurement: owns its coroutine on the internal [viewModelScope] so
-     * it completes even if the edit screen is left (e.g. navigated back) mid-save. The result is
-     * reported via snackbar (which may appear on the previous screen if the user already navigated).
+     * Stores a new measurement or the edited values of a stored one; values of a stored one that are
+     * not passed stay as they are. Owns its coroutine, so it completes even though the form is left;
+     * the result is reported via snackbar.
      */
-    fun saveMeasurement(measurement: Measurement, values: List<MeasurementValue>) =
-        launchSave(measurement) { measurementFacade.saveMeasurement(measurement, values) }
-
-    /** Like [saveMeasurement] for a stored measurement; values that are not passed stay as they are. */
-    fun updateMeasurement(measurement: Measurement, changedValues: List<MeasurementValue>, clearedTypeIds: Set<Int>) =
-        launchSave(measurement) { measurementFacade.updateMeasurement(measurement, changedValues, clearedTypeIds) }
+    fun saveMeasurement(measurement: Measurement, values: List<MeasurementValue>, clearedTypeIds: Set<Int> = emptySet()) =
+        launchSave(measurement) {
+            if (measurement.id == 0) measurementFacade.saveMeasurement(measurement, values)
+            else measurementFacade.updateMeasurement(measurement, values, clearedTypeIds)
+        }
 
     private fun launchSave(measurement: Measurement, save: suspend () -> Result<Int>) {
         viewModelScope.launch {
@@ -627,36 +570,6 @@ class SharedViewModel @Inject constructor(
         MeasurementSource.Unknown, is MeasurementSource.Other -> null
     }
 
-    /** Downscales and re-encodes the picked image into app storage; returns the stored file name. */
-    suspend fun saveImage(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val source = ImageDecoder.createSource(appContext.contentResolver, uri)
-            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                val longSide = maxOf(info.size.width, info.size.height)
-                if (longSide > MAX_IMAGE_SIDE_PX) {
-                    val scale = MAX_IMAGE_SIDE_PX.toFloat() / longSide
-                    decoder.setTargetSize(
-                        (info.size.width * scale).toInt(),
-                        (info.size.height * scale).toInt(),
-                    )
-                }
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-            val fileName = "${UUID.randomUUID()}.jpg"
-            val file = File(imageDir().apply { mkdirs() }, fileName)
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-            bitmap.recycle()
-            fileName
-        }.onFailure { LogManager.e(TAG, "Saving image failed: ${it.message}", it) }
-    }
-
-    fun deleteImages(fileNames: Collection<String>) {
-        if (fileNames.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            MeasurementCrudUseCases.deleteImageFiles(appContext, fileNames)
-        }
-    }
-
     private fun imageDir(): File = MeasurementCrudUseCases.imageDir(appContext)
 
     private fun undoImageDir(): File = File(appContext.cacheDir, "undo_images")
@@ -684,7 +597,6 @@ class SharedViewModel @Inject constructor(
             withContext(Dispatchers.IO) { copyImages(undoImages, from = imageDir(), to = undoImageDir()) }
             val result = withContext(Dispatchers.IO) { measurementFacade.deleteMeasurement(measurement) }
             if (result.isSuccess) {
-                if (_currentMeasurementId.value == measurement.id) _currentMeasurementId.value = null
                 val dateStr = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                     .format(Date(measurement.timestamp))
                 showSnackbar(
@@ -821,8 +733,6 @@ class SharedViewModel @Inject constructor(
         measurement: MeasurementWithValues,
         weightKg: Float? = measurementFacade.weightKgOf(measurement),
     ) = measurementFacade.evaluate(type, value, userEvaluationContext, measurement, weightKg)
-
-    fun weightKgOf(measurement: MeasurementWithValues) = measurementFacade.weightKgOf(measurement)
 
     fun plausibleRangeFor(type: MeasurementType, measurement: MeasurementWithValues) =
         measurementFacade.plausibleRangeFor(type, measurement)

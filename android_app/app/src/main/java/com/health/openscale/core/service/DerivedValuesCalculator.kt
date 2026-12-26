@@ -21,11 +21,10 @@ import androidx.annotation.VisibleForTesting
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.GenderType
-import com.health.openscale.core.data.MeasureUnit
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
-import com.health.openscale.core.data.WeightUnit
+import com.health.openscale.core.data.User
 import com.health.openscale.core.database.MeasurementDao
 import com.health.openscale.core.database.MeasurementTypeDao
 import com.health.openscale.core.database.MeasurementValueDao
@@ -33,9 +32,9 @@ import com.health.openscale.core.database.UserDao
 import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /**
  * Computes and persists derived measurement values (BMI, WHR, WHtR, BMR, TDEE, fat caliper)
@@ -50,199 +49,75 @@ class DerivedValuesCalculator @Inject constructor(
     private val measurementValueDao: MeasurementValueDao
 ) {
 
-    private val DERIVED_VALUES_TAG = "DerivedValues" // Specific tag for this complex logic
-
     suspend fun recalculateDerivedValuesForMeasurement(measurementId: Int) {
-        val startTime = System.nanoTime()
-        LogManager.i(DERIVED_VALUES_TAG, "Starting recalculation of derived values for measurementId: $measurementId")
+        val measurement = measurementDao.getMeasurementById(measurementId) ?: return
+        val user = userDao.getById(measurement.userId).first() ?: return
+        val types = measurementTypeDao.getAll().first()
+        val stored = measurementValueDao.getValuesForMeasurement(measurementId).first()
 
-        val measurement = measurementDao.getMeasurementById(measurementId) ?: run {
-            //LogManager.w(DERIVED_VALUES_TAG, "Measurement with ID $measurementId not found. Cannot recalculate derived values.")
-            return
-        }
-        val userId = measurement.userId
-
-        // Fetch all current values for this specific measurement and all global MeasurementType definitions
-        val currentMeasurementValues = measurementValueDao.getValuesForMeasurement(measurementId).first()
-        val allGlobalTypes = measurementTypeDao.getAll().first() // These are MeasurementType objects, containing unit info
-        val user = userDao.getById(userId).first() ?: run {
-           // LogManager.w(DERIVED_VALUES_TAG, "User with ID $userId not found for measurement $measurementId. Cannot recalculate derived values.")
-            return
-        }
-
-       // LogManager.d(DERIVED_VALUES_TAG, "Fetched ${currentMeasurementValues.size} current values, " +
-       //         "${allGlobalTypes.size} global types, and user '${user.name}' for measurement $measurementId.")
-
-        // Helper to find a raw value and its unit from the persisted MeasurementValues and MeasurementTypes
-        val findValueAndUnit = { key: MeasurementType.Key<*> ->
-            val measurementTypeObject = allGlobalTypes.find { it.key == key }
-            if (measurementTypeObject == null) {
-                LogManager.w(DERIVED_VALUES_TAG, "MeasurementType for key '$key' not found in global types list.")
-                Pair(null, null) // Return nulls if the type definition is missing
-            } else {
-                val valueObject = currentMeasurementValues.find { it.typeId == measurementTypeObject.id }
-                val value = valueObject?.floatValue
-                val unit = measurementTypeObject.unit // The unit is defined in the MeasurementType object
-                Pair(value, unit)
+        derive(stored, types, user, measurement.timestamp).forEach { (key, value) ->
+            val typeId = types.find { it.key == key }?.id ?: return@forEach
+            val row = stored.find { it.typeId == typeId }
+            when {
+                value == null -> row?.let { measurementValueDao.deleteById(it.id) }
+                row == null -> measurementValueDao.insert(
+                    MeasurementValue(measurementId = measurementId, typeId = typeId, floatValue = value)
+                )
+                row.floatValue != value -> measurementValueDao.update(row.copy(floatValue = value))
             }
         }
-
-        // Helper to save or update a derived measurement value
-        val saveOrUpdateDerivedValue: suspend (value: Float?, typeKey: MeasurementType.Key<*>) -> Unit =
-            save@{ derivedValue, derivedValueTypeKey ->
-                val derivedTypeObject = allGlobalTypes.find { it.key == derivedValueTypeKey }
-
-                if (derivedTypeObject == null) {
-                    LogManager.w(DERIVED_VALUES_TAG, "Cannot save/update derived value: Type for key '$derivedValueTypeKey' not found.")
-                    return@save
-                }
-
-                val existingDerivedValueObject = currentMeasurementValues.find { it.typeId == derivedTypeObject.id }
-
-                if (derivedValue == null) {
-                    // If derived value is null, delete any existing persisted value for it
-                    if (existingDerivedValueObject != null) {
-                        measurementValueDao.deleteById(existingDerivedValueObject.id)
-                        //LogManager.d(DERIVED_VALUES_TAG, "Derived value for key ${derivedTypeObject.key} is null. Deleted existing value (ID: ${existingDerivedValueObject.id}).")
-                    } else {
-                    }
-                } else {
-                    // If derived value is not null, insert or update it
-                    val roundedValue = CalculationUtils.roundTo(derivedValue) // Apply rounding
-                    if (existingDerivedValueObject != null) {
-                        if (existingDerivedValueObject.floatValue != roundedValue) {
-                            measurementValueDao.update(existingDerivedValueObject.copy(floatValue = roundedValue))
-                         //   LogManager.d(DERIVED_VALUES_TAG, "Derived value for key ${derivedTypeObject.key} updated from ${existingDerivedValueObject.floatValue} to $roundedValue.")
-                        } else {
-                        }
-                    } else {
-                        measurementValueDao.insert(
-                            MeasurementValue(
-                                measurementId = measurementId,
-                                typeId = derivedTypeObject.id,
-                                floatValue = roundedValue
-                            )
-                        )
-                        //LogManager.d(DERIVED_VALUES_TAG, "New derived value for key ${derivedTypeObject.key} inserted: $roundedValue.")
-                    }
-                }
-            }
-
-        // Fetch raw values and their original units
-        val (weightValue, weightUnitType) = findValueAndUnit(MeasurementType.WEIGHT)
-        val (bodyFatValue, _) = findValueAndUnit(MeasurementType.BODY_FAT) // Unit usually % (UnitType.PERCENT)
-        val (waistValue, waistUnitType) = findValueAndUnit(MeasurementType.WAIST)
-        val (hipsValue, hipsUnitType) = findValueAndUnit(MeasurementType.HIPS)
-        val (caliper1Value, caliper1UnitType) = findValueAndUnit(MeasurementType.CALIPER_1)
-        val (caliper2Value, caliper2UnitType) = findValueAndUnit(MeasurementType.CALIPER_2)
-        val (caliper3Value, caliper3UnitType) = findValueAndUnit(MeasurementType.CALIPER_3)
-
-        // --- CONVERT VALUES TO REQUIRED UNITS FOR CALCULATIONS ---
-
-        // Convert weight to Kilograms (KG)
-        val weightKg: Float? = if (weightValue != null && weightUnitType != null) {
-            when (weightUnitType) {
-                UnitType.KG -> weightValue
-                UnitType.LB -> ConverterUtils.toKilogram(weightValue, WeightUnit.LB)
-                UnitType.ST -> ConverterUtils.toKilogram(weightValue, WeightUnit.ST)
-                else -> {
-                    LogManager.w(DERIVED_VALUES_TAG, "Unsupported unit $weightUnitType for weight conversion. Assuming KG if value present for ${MeasurementType.WEIGHT}.")
-                    weightValue // Fallback or handle error appropriately
-                }
-            }
-        } else null
-
-        // Convert waist circumference to Centimeters (CM)
-        val waistCm: Float? = if (waistValue != null && waistUnitType != null) {
-            when (waistUnitType) {
-                UnitType.CM -> waistValue
-                UnitType.INCH -> ConverterUtils.toCentimeter(waistValue, MeasureUnit.INCH)
-                else -> {
-                    LogManager.w(DERIVED_VALUES_TAG, "Unsupported unit $waistUnitType for waist conversion. Assuming CM if value present for ${MeasurementType.WAIST}.")
-                    waistValue
-                }
-            }
-        } else null
-
-        // Convert hips circumference to Centimeters (CM)
-        val hipsCm: Float? = if (hipsValue != null && hipsUnitType != null) {
-            when (hipsUnitType) {
-                UnitType.CM -> hipsValue
-                UnitType.INCH -> ConverterUtils.toCentimeter(hipsValue, MeasureUnit.INCH)
-                else -> {
-                    LogManager.w(DERIVED_VALUES_TAG, "Unsupported unit $hipsUnitType for hips conversion. Assuming CM if value present for ${MeasurementType.HIPS}.")
-                    hipsValue
-                }
-            }
-        } else null
-
-        // Convert caliper measurements to Centimeters (CM)
-        val caliper1Cm: Float? = if (caliper1Value != null && caliper1UnitType != null) {
-            when (caliper1UnitType) {
-                UnitType.CM -> caliper1Value
-                UnitType.INCH -> ConverterUtils.toCentimeter(caliper1Value, MeasureUnit.INCH)
-                else -> caliper1Value // Fallback
-            }
-        } else null
-        val caliper2Cm: Float? = if (caliper2Value != null && caliper2UnitType != null) {
-            when (caliper2UnitType) {
-                UnitType.CM -> caliper2Value
-                UnitType.INCH -> ConverterUtils.toCentimeter(caliper2Value, MeasureUnit.INCH)
-                else -> caliper2Value
-            }
-        } else null
-        val caliper3Cm: Float? = if (caliper3Value != null && caliper3UnitType != null) {
-            when (caliper3UnitType) {
-                UnitType.CM -> caliper3Value
-                UnitType.INCH -> ConverterUtils.toCentimeter(caliper3Value, MeasureUnit.INCH)
-                else -> caliper3Value
-            }
-        } else null
-
-        // User's height is assumed to be stored in CM in the User object
-        val userHeightCm = user.heightCm
-
-        val ageAtMeasurementYears = CalculationUtils.ageOn(
-            dateMillis = measurement.timestamp,
-            birthDateMillis = user.birthDate
-        )
-
-        // --- PERFORM DERIVED VALUE CALCULATIONS ---
-        // Pass the converted values (e.g., weightKg, waistCm) to the processing functions
-
-        processBmiCalculation(weightKg, userHeightCm).also { saveOrUpdateDerivedValue(it, MeasurementType.BMI) }
-        processWhrCalculation(waistCm, hipsCm).also { saveOrUpdateDerivedValue(it, MeasurementType.WHR) }
-        processWhtrCalculation(waistCm, userHeightCm).also { saveOrUpdateDerivedValue(it, MeasurementType.WHTR) }
-        // BMR is calculated with the chosen formula whenever a measurement is saved
-        // (MeasurementTransformationUseCase). Mifflin-St Jeor only fills in for rows that
-        // arrive without one, e.g. from a CSV import or the ContentProvider.
-        val bmrTypeId = allGlobalTypes.find { it.key == MeasurementType.BMR }?.id
-        val existingBmr = bmrTypeId?.let { id ->
-            currentMeasurementValues.find { it.typeId == id }?.floatValue
-        }
-        val bmr = existingBmr ?: processBmrCalculation(
-            weightKg = weightKg,
-            heightCm = user.heightCm,
-            ageYears = ageAtMeasurementYears,
-            gender = user.gender
-        )?.also { saveOrUpdateDerivedValue(it, MeasurementType.BMR) }
-        processTDEECalculation(bmr, user.activityLevel).also { saveOrUpdateDerivedValue(it, MeasurementType.TDEE) }
-
-        processFatCaliperCalculation(
-            caliper1Cm = caliper1Cm,
-            caliper2Cm = caliper2Cm,
-            caliper3Cm = caliper3Cm,
-            ageYears = ageAtMeasurementYears,
-            gender = user.gender
-        ).also { saveOrUpdateDerivedValue(it, MeasurementType.CALIPER) }
-
-        val endTime = System.nanoTime()
-        val durationMillis = (endTime - startTime) / 1_000_000
-        LogManager.i(DERIVED_VALUES_TAG, "Finished recalculation of derived values for measurementId: $measurementId. Took $durationMillis ms.")    }
+        LogManager.d(TAG, "Recalculated derived values for measurement $measurementId.")
+    }
 
     // --- Calculation helper functions (pure; in companion object, @VisibleForTesting for unit tests) ---
     companion object {
+    private const val TAG = "DerivedValues"
     private const val CALC_PROCESS_TAG = "DerivedValuesProcess"
+
+    /**
+     * The values that follow from [values], rounded as they are stored; null if an input is missing.
+     *
+     * A BMR among [values] stays and is not part of the result: it was calculated with the chosen
+     * formula when the measurement was saved (MeasurementTransformationUseCase). Mifflin-St Jeor
+     * only fills in for rows that arrive without one, e.g. from a CSV import or the ContentProvider.
+     */
+    fun derive(
+        values: List<MeasurementValue>,
+        types: List<MeasurementType>,
+        user: User,
+        timestamp: Long,
+    ): Map<MeasurementType.Key<*>, Float?> {
+        fun input(key: MeasurementType.Key<*>, unit: UnitType): Float? {
+            val type = types.find { it.key == key } ?: return null
+            val value = values.find { it.typeId == type.id }?.floatValue ?: return null
+            return ConverterUtils.convertFloatValueUnit(value, type.unit, unit)
+        }
+
+        val weightKg = input(MeasurementType.WEIGHT, UnitType.KG)
+        val waistCm = input(MeasurementType.WAIST, UnitType.CM)
+        val ageYears = CalculationUtils.ageOn(dateMillis = timestamp, birthDateMillis = user.birthDate)
+        val givenBmr = input(MeasurementType.BMR, UnitType.KCAL)
+        val bmr = givenBmr ?: processBmrCalculation(weightKg, user.heightCm, ageYears, user.gender)
+
+        return buildMap {
+            put(MeasurementType.BMI, processBmiCalculation(weightKg, user.heightCm))
+            put(MeasurementType.WHR, processWhrCalculation(waistCm, input(MeasurementType.HIPS, UnitType.CM)))
+            put(MeasurementType.WHTR, processWhtrCalculation(waistCm, user.heightCm))
+            if (givenBmr == null && bmr != null) put(MeasurementType.BMR, bmr)
+            put(MeasurementType.TDEE, processTDEECalculation(bmr, user.activityLevel))
+            put(
+                MeasurementType.CALIPER,
+                processFatCaliperCalculation(
+                    caliper1Cm = input(MeasurementType.CALIPER_1, UnitType.CM),
+                    caliper2Cm = input(MeasurementType.CALIPER_2, UnitType.CM),
+                    caliper3Cm = input(MeasurementType.CALIPER_3, UnitType.CM),
+                    ageYears = ageYears,
+                    gender = user.gender,
+                )
+            )
+        }.mapValues { (_, value) -> value?.let { CalculationUtils.roundTo(it) } }
+    }
+
 
     @VisibleForTesting
     internal fun processBmiCalculation(weightKg: Float?, heightCm: Float?): Float? {
