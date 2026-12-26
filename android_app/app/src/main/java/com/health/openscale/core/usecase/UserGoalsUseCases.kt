@@ -70,7 +70,8 @@ data class GoalProgress(
     /** When the target is reached if the current trend goes on; null when it leads elsewhere. */
     val expectedDate: LocalDate?,
 ) {
-    val isReached: Boolean get() = if (goalFraction == null) remainingToGoal == 0f else goalFraction >= 1f
+    /** Also true when the rest is too small to be shown: values have at most two decimals. */
+    val isReached: Boolean get() = abs(remainingToGoal) < 0.005f || (goalFraction ?: 0f) >= 1f
 }
 
 @Singleton

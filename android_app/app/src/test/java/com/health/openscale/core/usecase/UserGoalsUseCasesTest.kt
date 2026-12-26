@@ -204,6 +204,19 @@ class UserGoalsUseCasesTest {
     }
 
     @Test
+    fun isReached_ignoresARestTooSmallToBeShown() {
+        fun isReached(goalValue: Float, vararg values: Float) = progressFor(
+            series(weight, *values.mapIndexed { index, value -> index * 10L to value }.toTypedArray()),
+            goals = listOf(goal(weight, goalValue = goalValue)),
+        ).single().isReached
+
+        assertThat(isReached(65.98f, 65.984f)).isTrue()
+        assertThat(isReached(65.98f, 70f, 65.984f)).isTrue()
+        assertThat(isReached(65.98f, 70f, 65f)).isTrue()
+        assertThat(isReached(65.98f, 70f, 66f)).isFalse()
+    }
+
+    @Test
     fun goalFractionFollowsTheTargetForGainGoalsToo() {
         val gaining = progressFor(
             series(weight, 0L to 70.0f, 42L to 72.0f),
