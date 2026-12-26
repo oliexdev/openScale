@@ -19,8 +19,6 @@ package com.health.openscale.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val AppBrandBlue = Color(0xFF0099CC)
-
 /**
  * Success, as a pair rather than one colour: Material 3 has no success role, and no single green
  * can carry both themes as text — the light surface needs a dark one, the dark surface a light one.

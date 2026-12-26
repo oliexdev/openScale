@@ -119,11 +119,11 @@ import com.health.openscale.ui.screen.components.UserAvatar
 import com.health.openscale.ui.screen.components.ValueMark
 import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.displayText
+import com.health.openscale.ui.screen.components.highlightTags
 import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
 import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
-import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.ui.screen.measurement.MeasurementScreen
 import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel

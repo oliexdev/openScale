@@ -65,7 +65,6 @@ interface BluetoothFacade {
     val isScanning: StateFlow<Boolean>
     val scanError: StateFlow<String?>
 
-    val connectedDeviceAddress: StateFlow<String?>
     val connectionStatus: StateFlow<ConnectionStatus>
     val connectionError: StateFlow<String?>
 
@@ -144,7 +143,7 @@ class BluetoothFacadeImpl @Inject constructor(
     override val isScanning: StateFlow<Boolean> = scanner.isScanning
     override val scanError: StateFlow<String?> = scanner.scanError
 
-    override val connectedDeviceAddress: StateFlow<String?> = connection.connectedDeviceAddress
+    private val connectedDeviceAddress: StateFlow<String?> = connection.connectedDeviceAddress
     override val connectionStatus: StateFlow<ConnectionStatus> = connection.connectionStatus
     override val connectionError: StateFlow<String?> = connection.connectionError
     override val deviceMessage: StateFlow<String?> = connection.deviceMessage

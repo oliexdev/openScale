@@ -62,7 +62,6 @@ class BluetoothViewModel @Inject constructor(
     val isScanning = bt.isScanning
     val scanError = bt.scanError
 
-    val connectedDeviceAddress = bt.connectedDeviceAddress
     val connectionStatus = bt.connectionStatus
     val connectionError = bt.connectionError
 

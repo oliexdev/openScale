@@ -681,7 +681,6 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override val scannedDevices = MutableStateFlow<List<ScannedDeviceInfo>>(emptyList())
     override val isScanning = MutableStateFlow(false)
     override val scanError = MutableStateFlow<String?>(null)
-    override val connectedDeviceAddress = MutableStateFlow<String?>(null)
     override val connectionStatus = MutableStateFlow(ConnectionStatus.NONE)
     override val connectionError = MutableStateFlow<String?>(null)
     override val deviceMessage = MutableStateFlow<String?>(null)

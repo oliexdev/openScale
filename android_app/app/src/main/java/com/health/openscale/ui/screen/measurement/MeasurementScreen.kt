@@ -92,9 +92,9 @@ fun MeasurementScreen(
     navController: NavController,
     sharedViewModel: SharedViewModel,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     closeInsteadOfBack: Boolean = false,
     onShow: ((Int) -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val state by sharedViewModel.allMeasurements.collectAsStateWithLifecycle()
     var shownId by rememberSaveable(measurementId) { mutableIntStateOf(measurementId) }

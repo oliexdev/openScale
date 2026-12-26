@@ -461,7 +461,7 @@ fun MeasurementTypeFormulaScreen(
                         supporting = preview.option.shortDescription(context),
                         value = when {
                             preview.missing.isNotEmpty() ->
-                                stringResource(R.string.formula_value_missing, preview.missing.joinToString { context.getString(it.nameResId) })
+                                stringResource(R.string.formula_value_missing, preview.missing.map { stringResource(it.nameResId) }.joinToString())
                             weight == null -> null
                             else -> preview.value?.let { LocaleUtils.formatMeasurement(it, type.unit, computed = true) } ?: "–"
                         },

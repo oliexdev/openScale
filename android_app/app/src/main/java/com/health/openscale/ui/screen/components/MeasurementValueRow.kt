@@ -35,13 +35,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,10 +57,10 @@ import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.model.MeasurementValueWithType
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.MeasurementEvaluationResult
+import com.health.openscale.core.usecase.MeasurementQueryUseCases
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.MeasurementImageThumbnail
 import com.health.openscale.ui.components.RoundMeasurementIcon
-import com.health.openscale.ui.screen.dialog.highlightTags
 import com.health.openscale.ui.shared.SharedViewModel.ValueCheck
 import com.health.openscale.ui.theme.evaluation
 import java.io.File
@@ -241,4 +245,18 @@ fun GoalProgress.dateText(): String = when {
     isReached -> ""
     expectedDate == null -> stringResource(R.string.overview_goal_no_date)
     else -> stringResource(R.string.overview_goal_date, expectedDate.format(LocaleUtils.dateFormatter("MMMy")))
+}
+
+/** [text] with its `#tags` drawn in the primary color. */
+@Composable
+fun highlightTags(text: String): AnnotatedString {
+    val color = MaterialTheme.colorScheme.primary
+    return remember(text, color) {
+        buildAnnotatedString {
+            append(text)
+            MeasurementQueryUseCases.TAG_REGEX.findAll(text).forEach {
+                addStyle(SpanStyle(color = color), it.range.first, it.range.last + 1)
+            }
+        }
+    }
 }
