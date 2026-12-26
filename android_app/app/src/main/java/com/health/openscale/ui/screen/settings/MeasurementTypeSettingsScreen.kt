@@ -98,7 +98,7 @@ fun MeasurementType.with(visibility: TypeVisibility): MeasurementType =
     copy(isEnabled = visibility != TypeVisibility.HIDDEN, isPinned = visibility == TypeVisibility.PINNED)
 
 /** Date, time and user belong to every measurement and have nothing to set up. */
-private val typesWithoutSettings = setOf(MeasurementType.DATE, MeasurementType.TIME, MeasurementType.USER)
+internal val typesWithoutSettings = setOf(MeasurementType.DATE, MeasurementType.TIME, MeasurementType.USER)
 
 /**
  * All types in the order the app shows them. Dragging changes the order, a long press starts

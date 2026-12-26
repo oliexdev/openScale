@@ -84,6 +84,15 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Random
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -94,15 +103,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
-import java.io.File
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Random
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Renders the Play Store / README screenshots with synthetic users on every connected phone and
@@ -576,7 +576,7 @@ class StoreScreenshotTest {
             }
 
             p.goals.forEach { (key, value) ->
-                userFacade.insertUserGoal(
+                userFacade.saveUserGoal(
                     UserGoals(
                         userId = userId,
                         measurementTypeId = typeId(key),

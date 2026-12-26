@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,7 +82,14 @@ private fun UserSheet(
                 ValueRow(
                     title = user.name,
                     selected = user.id == selectedUserId,
-                    leading = { UserAvatar(user) },
+                    leading = {
+                        UserAvatar(
+                            name = user.name,
+                            icon = user.icon,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    },
                     trailing = {
                         HeaderAction(Icons.Outlined.Edit, stringResource(R.string.user_settings_content_description_edit)) {
                             onDismiss()

@@ -69,9 +69,18 @@ object LocaleUtils {
      *
      * @param activity The ComponentActivity whose locale is to be updated.
      * @param languageCode The language code (e.g., "en", "de") of the target language.
-     *                     If null, the default system language will be used.
+     *                     If null, the app follows the language of the system.
      */
     fun updateAppLocale(activity: ComponentActivity, languageCode: String?) {
+        if (languageCode == null) {
+            appLocaleOverride = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList.getEmptyLocaleList()
+            } else {
+                activity.recreate()
+            }
+            return
+        }
         val targetLanguageEnum = SupportedLanguage.fromCode(languageCode)
             ?: SupportedLanguage.getDefault() // Fallback to the default language defined in the enum
 
@@ -351,6 +360,9 @@ object LocaleUtils {
     @JvmStatic
     fun toLocalDate(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
         Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
+
+    fun startOfDay(date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
+        date.atStartOfDay(zone).toInstant().toEpochMilli()
 
     // Pure calendar dates (birth date, goal target date) are stored as UTC midnight of that day.
     // The Material date picker takes and returns the same form, so use these two for it as well.

@@ -26,11 +26,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.health.openscale.R
 import com.health.openscale.core.data.AutoBackupError
+import com.health.openscale.core.data.AutoBackupState
 import com.health.openscale.core.data.BackupInterval
 import com.health.openscale.core.data.FormulaOption
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.User
-import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.facade.DataManagementFacade
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.facade.UserFacade
@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -139,13 +140,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    suspend fun updateUser(user: User) {
-        try {
-            userFacade.updateUser(user).getOrThrow()
-            showSnackbar(R.string.user_updated_successfully, listOf(user.name))
-        } catch (e: Exception) {
-            LogManager.e(TAG, "updateUser failed", e)
-            showSnackbar(R.string.user_updated_error, listOf(user.name))
+    fun editUser(userId: Int, change: (User) -> User) {
+        viewModelScope.launch {
+            userFacade.editUser(userId, change).onFailure { e ->
+                LogManager.e(TAG, "editUser failed", e)
+                showSnackbar(R.string.user_updated_error, listOf(allUsers.value.find { it.id == userId }?.name.orEmpty()))
+            }
         }
     }
 
@@ -162,46 +162,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Creates [user] together with its [goals] and selects the new user — all on [viewModelScope],
-     * so the operation completes even if the edit screen navigates away immediately. Errors are
-     * reported by [addUser] via snackbar.
-     */
-    fun createUserWithGoals(user: User, goals: List<UserGoals>) {
+    /** Stores [user] and selects them. [addUser] reports errors. */
+    fun createUser(user: User) {
         viewModelScope.launch {
             val newId = addUser(user)
             if (newId > 0) {
-                val uid = newId.toInt()
-                goals.forEach { userFacade.insertUserGoal(it.copy(userId = uid)) }
-                userFacade.setSelectedUserId(uid)
+                userFacade.setSelectedUserId(newId.toInt())
                 showSnackbar(R.string.user_added_successfully, listOf(user.name))
-            }
-        }
-    }
-
-    /**
-     * Updates [user] and reconciles its goals (delete removed, insert new, update changed value) on
-     * [viewModelScope]. [updateUser] reports success/failure via snackbar.
-     */
-    fun updateUserWithGoals(
-        user: User,
-        pendingGoals: List<UserGoals>,
-        originalGoals: List<UserGoals>,
-    ) {
-        viewModelScope.launch {
-            updateUser(user)
-            originalGoals
-                .filter { orig -> pendingGoals.none { it.measurementTypeId == orig.measurementTypeId } }
-                .forEach { userFacade.deleteUserGoal(user.id, it.measurementTypeId) }
-            pendingGoals.forEach { pending ->
-                val goal = pending.copy(userId = user.id)
-                val orig = originalGoals.find { it.measurementTypeId == goal.measurementTypeId }
-                when {
-                    orig == null -> userFacade.insertUserGoal(goal)
-                    // The whole row, not just the goal value: the target date and start point are
-                    // edited in the same dialog and were being dropped silently.
-                    orig != goal -> userFacade.updateUserGoal(goal)
-                }
             }
         }
     }
@@ -227,6 +194,20 @@ class SettingsViewModel @Inject constructor(
 
     val autoBackupLastErrorTimestamp =
         dataManagementFacade.autoBackupLastErrorTimestamp.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    val autoBackupState: StateFlow<AutoBackupState> = combine(
+        dataManagementFacade.isAutoBackupEnabled,
+        dataManagementFacade.autoBackupTargetUri,
+        dataManagementFacade.autoBackupLastError,
+        dataManagementFacade.autoBackupLastErrorTimestamp,
+        dataManagementFacade.autoBackupLastSuccessTimestamp,
+    ) { isEnabled, folder, error, errorTimestamp, successTimestamp ->
+        when {
+            !isEnabled -> AutoBackupState.OFF
+            folder == null || error != null && errorTimestamp >= successTimestamp -> AutoBackupState.PAUSED
+            else -> AutoBackupState.ON
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoBackupState.OFF)
 
     /** When the next automatic backup is due, or null if none is queued. */
     val autoBackupNextRunAtMillis: StateFlow<Long?> =
@@ -439,8 +420,12 @@ class SettingsViewModel @Inject constructor(
         Runtime.getRuntime().exit(0)
     }
 
-    suspend fun requestReminderReschedule() {
-        reminderUseCase.rescheduleNext()
+    /** Applies [change] and plans the next reminder accordingly. */
+    fun changeReminder(change: suspend () -> Unit) {
+        viewModelScope.launch {
+            change()
+            reminderUseCase.rescheduleNext()
+        }
     }
 
     // --- Measurement types (MeasurementFacade) ---

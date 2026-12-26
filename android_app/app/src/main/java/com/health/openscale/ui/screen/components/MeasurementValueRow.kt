@@ -51,6 +51,7 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.model.MeasurementValueWithType
+import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.MeasurementImageThumbnail
@@ -61,6 +62,7 @@ import com.health.openscale.ui.theme.evaluation
 import java.io.File
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.abs
 
 /** The round, coloured icon of a type, as it leads every row. */
 @Composable
@@ -218,4 +220,24 @@ private fun AtFraction(fraction: Float, content: @Composable () -> Unit) {
             placeable.placeRelative((constraints.maxWidth * fraction).toInt() - placeable.width / 2, 0)
         }
     }
+}
+
+/** "3.4 kg to go until 75 kg" */
+@Composable
+fun GoalProgress.statusText(): String {
+    val target = LocaleUtils.formatValueForDisplay(goalValue.toString(), type.unit)
+    return if (isReached) stringResource(R.string.overview_goal_reached, target)
+    else stringResource(
+        R.string.overview_goal_left,
+        LocaleUtils.formatValueForDisplay(abs(remainingToGoal).toString(), type.unit),
+        target,
+    )
+}
+
+/** When the goal is reached if the trend goes on; empty once it is reached. */
+@Composable
+fun GoalProgress.dateText(): String = when {
+    isReached -> ""
+    expectedDate == null -> stringResource(R.string.overview_goal_no_date)
+    else -> stringResource(R.string.overview_goal_date, expectedDate.format(LocaleUtils.dateFormatter("MMMy")))
 }

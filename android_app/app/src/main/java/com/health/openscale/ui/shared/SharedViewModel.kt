@@ -246,44 +246,13 @@ class SharedViewModel @Inject constructor(
     // User Goals
     // -------------------------------------------------------------------------
 
-    data class UserGoalDialogContext(
-        val showDialog: Boolean = false,
-        val typeForDialog: MeasurementType? = null,
-        val existingGoalForDialog: UserGoals? = null,
-    )
-
-    private val _userGoalDialogContext = MutableStateFlow(UserGoalDialogContext())
-    val userGoalDialogContext: StateFlow<UserGoalDialogContext> =
-        _userGoalDialogContext.asStateFlow()
-
-    fun showUserGoalDialogWithContext(
-        type: MeasurementType,
-        existingGoal: UserGoals? = null,
-    ) {
-        _userGoalDialogContext.value = UserGoalDialogContext(
-            showDialog            = true,
-            typeForDialog         = type,
-            existingGoalForDialog = existingGoal,
-        )
-    }
-
-    fun dismissUserGoalDialogWithContext() {
-        if (_userGoalDialogContext.value.showDialog) {
-            _userGoalDialogContext.value = UserGoalDialogContext(showDialog = false)
-        }
-    }
-
     fun getAllGoalsForUser(userId: Int): Flow<List<UserGoals>> {
         if (userId == 0) return flowOf(emptyList())
         return userFacade.getAllGoalsForUser(userId).catch { emit(emptyList()) }
     }
 
-    fun insertUserGoal(goal: UserGoals) {
-        viewModelScope.launch { userFacade.insertUserGoal(goal) }
-    }
-
-    fun updateUserGoal(goal: UserGoals) {
-        viewModelScope.launch { userFacade.updateUserGoal(goal) }
+    fun saveUserGoal(goal: UserGoals) {
+        viewModelScope.launch { userFacade.saveUserGoal(goal) }
     }
 
     fun deleteUserGoal(userId: Int, measurementTypeId: Int) {
@@ -507,23 +476,25 @@ class SharedViewModel @Inject constructor(
     fun evaluationContextOf(user: User): UserEvaluationContext = userFacade.evaluationContextOf(user)
 
     /**
-     * How far the selected user has come since the start point of each of their goals.
+     * How far a user has come since the start point of each of their goals.
      *
-     * Built from the user's full history rather than from [screenFlow]: each window is
+     * Built from the full history rather than from [screenFlow]: each window is
      * `[start, now]`, so switching the chart to "last 7 days" must not shrink it.
      */
+    fun goalProgressOf(userId: Int): Flow<List<GoalProgress>> = measurementTypes.flatMapLatest { types ->
+        userFacade.observeProgress(userId, types.filter { it.isEnabled && !it.isInternal })
+    }
+
+    fun previewProgress(goal: UserGoals, type: MeasurementType): Flow<GoalProgress?> = userFacade.previewProgress(goal, type)
+
+    /** [goalProgressOf] the selected user. */
     val goalProgressFlow: StateFlow<UiState<List<GoalProgress>>> =
         selectedUserId
             .flatMapLatest<Int?, UiState<List<GoalProgress>>> { uid ->
                 if (uid == null || uid == 0) {
                     flowOf(UiState.Success(emptyList()))
                 } else {
-                    measurementTypes.flatMapLatest { types ->
-                        userFacade.observeProgress(
-                            userId = uid,
-                            types  = types.filter { it.isEnabled && !it.isInternal },
-                        ).map { UiState.Success(it) }
-                    }
+                    goalProgressOf(uid).map { UiState.Success(it) }
                 }
             }
             .catch { e ->

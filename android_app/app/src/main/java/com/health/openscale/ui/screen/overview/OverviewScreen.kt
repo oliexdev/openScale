@@ -102,7 +102,9 @@ import com.health.openscale.ui.screen.components.TonalButton
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.ValueWithMark
 import com.health.openscale.ui.screen.components.WindowLayout
+import com.health.openscale.ui.screen.components.dateText
 import com.health.openscale.ui.screen.components.displayText
+import com.health.openscale.ui.screen.components.statusText
 import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.history.HistoryScreen
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
@@ -110,7 +112,6 @@ import com.health.openscale.ui.screen.settings.SettingsViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.UiState
 import com.health.openscale.ui.theme.lineColor
-import kotlin.math.abs
 
 private const val CHART_DAYS = 60
 
@@ -413,29 +414,10 @@ private fun GoalList(goals: List<GoalProgress>, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )
-                if (!goal.isReached) {
-                    Text(
-                        text = goal.expectedDate?.let {
-                            stringResource(R.string.overview_goal_date, it.format(LocaleUtils.dateFormatter("MMMy")))
-                        } ?: stringResource(R.string.overview_goal_no_date),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(goal.dateText(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-}
-
-@Composable
-private fun GoalProgress.statusText(): String {
-    val target = LocaleUtils.formatValueForDisplay(goalValue.toString(), type.unit)
-    return if (isReached) stringResource(R.string.overview_goal_reached, target)
-    else stringResource(
-        R.string.overview_goal_left,
-        LocaleUtils.formatValueForDisplay(abs(remainingToGoal).toString(), type.unit),
-        target,
-    )
 }
 
 /** A user without measurements: the two ways to get the first one. */

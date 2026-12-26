@@ -72,8 +72,8 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SquareFoot
 import androidx.compose.material.icons.filled.StackedLineChart
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,47 +90,47 @@ import java.util.Locale
 enum class SupportedLanguage(val code: String, val nativeDisplayName: String) {
     // Keep the list below alphabetically sorted
     // Native names from https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes
-    //ARABIC("ar", "Arabic (العربية)"),
-    //BENGALI("bn-BD", "Bengali (বাংলা)"),
-    BASQUE("eu", "Basque (Euskara)"),
-    BULGARIAN("bg", "Bulgarian (български език)"),
-    CATALAN("ca", "Catalan (català)"),
-    CHINESE_SIMPLIFIED("zh-CN", "Chinese (simplified; 中文 (汉语))"),
-    CHINESE_TRADITIONAL("zh-TW", "Chinese (traditional; 中文 (繁體))"),
-    //CROATIAN("hr", "Croatian (hrvatski jezik)"),
-    CZECH("cs", "Czech (čeština)"),
-    //DANISH("da", "Danish (dansk)"),
-    DUTCH("nl", "Dutch (Nederlands)"),
+    //ARABIC("ar", "العربية"),
+    //BENGALI("bn-BD", "বাংলা"),
+    BASQUE("eu", "Euskara"),
+    BULGARIAN("bg", "Български"),
+    CATALAN("ca", "Català"),
+    CHINESE_SIMPLIFIED("zh-CN", "简体中文"),
+    CHINESE_TRADITIONAL("zh-TW", "繁體中文"),
+    //CROATIAN("hr", "Hrvatski"),
+    CZECH("cs", "Čeština"),
+    //DANISH("da", "Dansk"),
+    DUTCH("nl", "Nederlands"),
     ENGLISH("en", "English"),
     //ESPERANTO("eo", "Esperanto"),
-    FINNISH("fi", "Finnish (suomi)"),
-    FRENCH("fr", "French (français)"),
-    //GALICIAN("gl", "Galician (Galego)"),
-    GERMAN("de", "German (Deutsch)"),
-    GREEK("el", "Greek (ελληνικά)"),
-    HEBREW("iw", "Hebrew (עברית)"),
-    HINDI("hi", "Hindi (हिन्दी)"),
-    HUNGARIAN("hu", "Hungarian (magyar)"),
-    //INDONESIAN("id", "Indonesian (Bahasa Indonesia)"),
-    ITALIAN("it", "Italian (Italiano)"),
-    JAPANESE("ja", "Japanese (日本語)"),
-    KOREAN("ko", "Korean (한국어)"),
-    //LITHUANIAN("lt", "Lithuanian (lietuvių kalba)"),
-    //NORWEGIAN_BOKMAL("nb", "Norwegian Bokmål (Norsk)"),
-    POLISH("pl", "Polish (język polski)"),
-    PORTUGUESE("pt", "Portuguese (Português)"),
-    PORTUGUESE_BRAZIL("pt-BR", "Portuguese (Brazil; Português)"),
-    PERSIAN("fa", "Persian (فارسی)"),
-    ROMANIAN("ro", "Romanian (Română)"),
-    RUSSIAN("ru", "Russian (русский)"),
-    //SLOVAK("sk", "Slovak (Slovenčina)"),
-    SLOVENIAN("sl", "Slovenian (Slovenski Jezik)"),
-    SPANISH("es", "Spanish (Español)"),
-    SWEDISH("sv", "Swedish (Svenska)"),
-    //TAMIL("ta", "Tamil (தமிழ்)"),
-    TURKISH("tr", "Turkish (Türkçe)");
-    //UKRAINIAN("uk", "Ukrainian (Українська)"),
-    //VIETNAMESE("vi", "Vietnamese (Tiếng Việt)");
+    FINNISH("fi", "Suomi"),
+    FRENCH("fr", "Français"),
+    //GALICIAN("gl", "Galego"),
+    GERMAN("de", "Deutsch"),
+    GREEK("el", "Ελληνικά"),
+    HEBREW("iw", "עברית"),
+    HINDI("hi", "हिन्दी"),
+    HUNGARIAN("hu", "Magyar"),
+    //INDONESIAN("id", "Bahasa Indonesia"),
+    ITALIAN("it", "Italiano"),
+    JAPANESE("ja", "日本語"),
+    KOREAN("ko", "한국어"),
+    //LITHUANIAN("lt", "Lietuvių"),
+    //NORWEGIAN_BOKMAL("nb", "Norsk bokmål"),
+    POLISH("pl", "Polski"),
+    PORTUGUESE("pt", "Português"),
+    PORTUGUESE_BRAZIL("pt-BR", "Português (Brasil)"),
+    PERSIAN("fa", "فارسی"),
+    ROMANIAN("ro", "Română"),
+    RUSSIAN("ru", "Русский"),
+    //SLOVAK("sk", "Slovenčina"),
+    SLOVENIAN("sl", "Slovenščina"),
+    SPANISH("es", "Español"),
+    SWEDISH("sv", "Svenska"),
+    //TAMIL("ta", "தமிழ்"),
+    TURKISH("tr", "Türkçe");
+    //UKRAINIAN("uk", "Українська"),
+    //VIETNAMESE("vi", "Tiếng Việt");
 
     fun toLocale(): Locale {
         val parts = code.split("-")
@@ -171,8 +171,12 @@ enum class GenderType(@param:StringRes val displayNameResId: Int) {
     }
 }
 
-enum class ActivityLevel {
-    SEDENTARY, MILD, MODERATE, HEAVY, EXTREME;
+enum class ActivityLevel(@param:StringRes val displayNameResId: Int) {
+    SEDENTARY(R.string.activity_sedentary),
+    MILD(R.string.activity_mild),
+    MODERATE(R.string.activity_moderate),
+    HEAVY(R.string.activity_heavy),
+    EXTREME(R.string.activity_extreme);
 
     fun toInt(): Int {
         when (this) {
@@ -224,7 +228,13 @@ enum class Limb(@param:StringRes val displayNameResId: Int) {
     LEFT_ARM(R.string.amputation_left_arm),
     RIGHT_ARM(R.string.amputation_right_arm),
     LEFT_LEG(R.string.amputation_left_leg),
-    RIGHT_LEG(R.string.amputation_right_leg)
+    RIGHT_LEG(R.string.amputation_right_leg);
+
+    val parts: List<AmputationPart>
+        get() = when (this) {
+            LEFT_ARM, RIGHT_ARM -> listOf(AmputationPart.HAND, AmputationPart.FOREARM, AmputationPart.FULL_ARM)
+            LEFT_LEG, RIGHT_LEG -> listOf(AmputationPart.FOOT, AmputationPart.LOWER_LEG, AmputationPart.FULL_LEG)
+        }
 }
 
 enum class AmputationPart(
@@ -861,3 +871,6 @@ enum class LbmFormulaOption : FormulaOption {
         WEIGHT_MINUS_BODY_FAT -> ctx.getString(R.string.lbm_weight_minus_bf_short)
     }
 }
+
+/** PAUSED means that a backup is wanted but cannot be written. */
+enum class AutoBackupState { OFF, PAUSED, ON }

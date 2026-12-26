@@ -24,14 +24,16 @@ import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.model.UserEvaluationContext
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Collection of user-related use cases.
@@ -47,6 +49,8 @@ class UserUseCases @Inject constructor(
     private val settingsFacade: SettingsFacade,
     private val sync: SyncUseCases
 ) {
+    private val editMutex = Mutex()
+
     /** Observe all users stored in the database. */
     fun observeAllUsers(): Flow<List<User>> = databaseRepository.getAllUsers()
 
@@ -120,9 +124,11 @@ class UserUseCases @Inject constructor(
         databaseRepository.insertUser(user)
     }
 
-    /** Update an existing user. */
-    suspend fun updateUser(user: User): Result<Unit> = runCatching {
-        databaseRepository.updateUser(user)
+    /** Applies [change] to the stored user, so quick edits add up instead of overwriting each other. */
+    suspend fun editUser(userId: Int, change: (User) -> User): Result<Unit> = runCatching {
+        editMutex.withLock {
+            databaseRepository.getUserById(userId).first()?.let { databaseRepository.updateUser(change(it)) }
+        }
     }
 
     /** Delete all measurements for the given user. Returns number of deleted rows. */

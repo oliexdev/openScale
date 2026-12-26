@@ -25,11 +25,6 @@ import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.service.TrendPoint
 import com.health.openscale.core.service.recentTrend
 import com.health.openscale.core.utils.LocaleUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,6 +34,12 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToLong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** Derived from the sign of `goalValue` minus the value at the start — never stored. */
 private enum class ProgressDirection { DOWN, UP, HOLD }
@@ -76,12 +77,9 @@ data class GoalProgress(
 class UserGoalsUseCases @Inject constructor(
     private val databaseRepository: DatabaseRepository
 ) {
-    suspend fun insertUserGoal(goal: UserGoals): Long {
-        return databaseRepository.insertUserGoal(goal)
-    }
-
-    suspend fun updateUserGoal(goal: UserGoals) {
-        databaseRepository.updateUserGoal(goal)
+    /** Stores [goal] in place of the one the user has for the same type. */
+    suspend fun saveUserGoal(goal: UserGoals) {
+        if (databaseRepository.insertUserGoal(goal) == -1L) databaseRepository.updateUserGoal(goal)
     }
 
     suspend fun deleteUserGoal(userId: Int, measurementTypeId: Int) {
@@ -110,6 +108,12 @@ class UserGoalsUseCases @Inject constructor(
             computeProgress(measurements, goals, types)
         }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+
+    /** What [goal] would look like, null as long as [type] has no readings. */
+    fun previewProgress(goal: UserGoals, type: MeasurementType): Flow<GoalProgress?> =
+        databaseRepository.getMeasurementsWithValuesForUser(goal.userId)
+            .map { computeProgress(it, listOf(goal), listOf(type)).singleOrNull() }
             .flowOn(Dispatchers.Default)
 
     companion object {

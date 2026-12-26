@@ -274,4 +274,19 @@ class SharedViewModelTest {
             assertThat(shown).containsAtLeast(weight, comment, photo)
         }
     }
+
+    @Test
+    fun saveUserGoal_replacesTheGoalOfTheSameType() = runBlocking {
+        repo.insertAllMeasurementTypes(MeasurementType.seedRows())
+        val userId = repo.insertUser(user("Alice")).toInt()
+        val type = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.WEIGHT }.id
+        val goal = UserGoals(userId = userId, measurementTypeId = type, goalValue = 75f, startDate = 0L)
+
+        vm.saveUserGoal(goal)
+        withTimeout(5_000) { repo.getAllGoalsForUser(userId).first { goals -> goals.any { it.goalValue == 75f } } }
+        vm.saveUserGoal(goal.copy(goalValue = 72f))
+
+        val goals = withTimeout(5_000) { repo.getAllGoalsForUser(userId).first { goals -> goals.any { it.goalValue == 72f } } }
+        assertThat(goals.filter { it.measurementTypeId == type }).hasSize(1)
+    }
 }

@@ -65,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -86,7 +85,6 @@ import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementTypeIcon
-import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.usecase.MeasurementQueryUseCases
 import com.health.openscale.core.utils.LocaleUtils
@@ -112,7 +110,6 @@ import com.health.openscale.ui.screen.components.ValueRow
 import com.health.openscale.ui.screen.components.rememberBackAction
 import com.health.openscale.ui.screen.dialog.DateInputDialog
 import com.health.openscale.ui.screen.dialog.DiscardChangesDialog
-import com.health.openscale.ui.screen.dialog.NumberInputDialog
 import com.health.openscale.ui.screen.dialog.TimeInputDialog
 import com.health.openscale.ui.screen.measurement.MeasurementFormViewModel.Form
 import com.health.openscale.ui.screen.measurement.MeasurementFormViewModel.Submission
@@ -257,38 +254,17 @@ private val TextFieldWidth = 176.dp
 
 @Composable
 private fun NumberRow(type: MeasurementType, form: Form, viewModel: MeasurementFormViewModel) {
-    val name = type.getDisplayName(LocalContext.current)
-    val text = form.texts[type.id].orEmpty()
     val problem = viewModel.problemOf(type, form)
-    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
     GroupRow(contentPadding = FieldRowPadding) {
         TypeIcon(type)
-        RowLabel(name, problem?.plausibleRange, supportingColor = MaterialTheme.colorScheme.error)
+        RowLabel(type.getDisplayName(LocalContext.current), problem?.plausibleRange, supportingColor = MaterialTheme.colorScheme.error)
         NumberStepper(
-            text = if (type.unit == UnitType.ST) LocaleUtils.parseNumber(text)?.let { LocaleUtils.formatMeasurement(it, type.unit) } ?: "–" else text,
-            unit = type.unit.displayName,
-            label = name,
+            type = type,
+            text = form.texts[type.id].orEmpty(),
             onTextChange = { viewModel.setText(type, it) },
             onStep = { viewModel.step(type, it) },
-            isInteger = type.inputType == InputFieldType.INT,
             isError = problem != null,
             muted = viewModel.isNew && type.key != MeasurementType.WEIGHT && form.isUntouched(type.id),
-            onTextClick = if (type.unit == UnitType.ST) ({ isDialogOpen = true }) else null,
-        )
-    }
-    if (isDialogOpen) {
-        NumberInputDialog(
-            title = stringResource(R.string.dialog_title_edit_value, name),
-            initialValue = LocaleUtils.parseNumber(text)?.toString().orEmpty(),
-            inputType = type.inputType,
-            unit = type.unit,
-            measurementIcon = type.icon,
-            iconBackgroundColor = Color(type.color),
-            onDismiss = { isDialogOpen = false },
-            onConfirm = {
-                viewModel.setText(type, it)
-                isDialogOpen = false
-            },
         )
     }
 }

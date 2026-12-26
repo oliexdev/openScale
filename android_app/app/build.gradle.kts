@@ -242,8 +242,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // Vico charts
-
     // Glance
     implementation(libs.androidx.glance)
     implementation(libs.androidx.glance.appwidget)

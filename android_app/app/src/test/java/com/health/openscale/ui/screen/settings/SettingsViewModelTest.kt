@@ -20,18 +20,19 @@ package com.health.openscale.ui.screen.settings
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.ActivityLevel
+import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
-import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
+import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.testutil.MainDispatcherRule
 import com.health.openscale.testutil.RoomTestSupport
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Integration tests for [SettingsViewModel] against the REAL facades + in-memory Room
@@ -68,6 +68,7 @@ class SettingsViewModelTest {
     private val app: Application get() = ApplicationProvider.getApplicationContext()
     private lateinit var db: AppDatabase
     private lateinit var repo: DatabaseRepository
+    private lateinit var settings: SettingsFacade
     private lateinit var vm: SettingsViewModel
 
     private fun user(name: String) = User(
@@ -81,7 +82,7 @@ class SettingsViewModelTest {
         repo = RoomTestSupport.repositoryFor(db)
         repo.insertAllMeasurementTypes(MeasurementType.seedRows())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val settings = RoomTestSupport.settingsFacadeFor(
+        settings = RoomTestSupport.settingsFacadeFor(
             scope, File(app.cacheDir, "settings-${System.nanoTime()}.preferences_pb")
         )
         val facades = RoomTestSupport.facadesFor(app, repo, settings)
@@ -119,53 +120,22 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun createUserWithGoals_persistsUserAndGoals() = runBlocking {
-        repo.insertAllMeasurementTypes(MeasurementType.seedRows())
-        val typeId = repo.getAllMeasurementTypes().first().first().id
+    fun createUser_persistsAndSelectsUser() = runBlocking {
+        vm.createUser(user("Alice"))
 
-        vm.createUserWithGoals(
-            user("Alice"),
-            listOf(UserGoals(userId = 0, measurementTypeId = typeId, goalValue = 80f, startDate = GOAL_START)),
-        )
-
-        val uid = withTimeout(5_000) {
-            repo.getAllUsers().first { users -> users.any { it.name == "Alice" } }
-        }.first { it.name == "Alice" }.id
-        val goals = withTimeout(5_000) { repo.getAllGoalsForUser(uid).first { it.isNotEmpty() } }
-        assertThat(goals.map { it.measurementTypeId }).containsExactly(typeId)
-        assertThat(goals.first().goalValue).isEqualTo(80f)
+        val id = withTimeout(5_000) { repo.getAllUsers().first { users -> users.any { it.name == "Alice" } } }.first { it.name == "Alice" }.id
+        assertThat(withTimeout(5_000) { settings.currentUserId.first { it == id } }).isEqualTo(id)
     }
 
     @Test
-    fun updateUserWithGoals_reconcilesGoals() = runBlocking {
-        repo.insertAllMeasurementTypes(MeasurementType.seedRows())
-        val types = repo.getAllMeasurementTypes().first()
-        val keptType = types[0].id
-        val removedType = types[1].id
+    fun editUser_quickEditsAddUp() = runBlocking {
+        val id = vm.addUser(user("Alice")).toInt()
 
-        val uid = vm.addUser(user("Alice")).toInt()
-        repo.insertUserGoal(UserGoals(userId = uid, measurementTypeId = keptType, goalValue = 70f, startDate = GOAL_START))
-        repo.insertUserGoal(UserGoals(userId = uid, measurementTypeId = removedType, goalValue = 90f, startDate = GOAL_START))
-        val stored = repo.getAllUsers().first().first { it.id == uid }
-        val original = repo.getAllGoalsForUser(uid).first()
+        vm.editUser(id) { it.copy(name = "Bea") }
+        vm.editUser(id) { it.copy(heightCm = 180f) }
 
-        // Keep keptType (changed 70 → 75), drop removedType.
-        vm.updateUserWithGoals(
-            user = stored,
-            pendingGoals = listOf(UserGoals(userId = uid, measurementTypeId = keptType, goalValue = 75f, startDate = GOAL_START)),
-            originalGoals = original,
-        )
-
-        // Wait for the FINAL reconciled state (removed gone AND kept updated to 75), not an
-        // intermediate emission between the delete and the update.
-        val after = withTimeout(5_000) {
-            repo.getAllGoalsForUser(uid).first { goals ->
-                goals.none { it.measurementTypeId == removedType } &&
-                    goals.any { it.measurementTypeId == keptType && it.goalValue == 75f }
-            }
-        }
-        assertThat(after.map { it.measurementTypeId }).containsExactly(keptType)
-        assertThat(after.first { it.measurementTypeId == keptType }.goalValue).isEqualTo(75f)
+        val stored = withTimeout(5_000) { repo.getUserById(id).first { it?.name == "Bea" && it.heightCm == 180f } }
+        assertThat(stored).isNotNull()
     }
 
     @Test

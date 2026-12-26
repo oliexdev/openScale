@@ -44,9 +44,10 @@ object Routes {
     const val MEASUREMENT_FORM = "measurementForm?measurementId={measurementId}&userId={userId}"
 
     // Sub-pages (Settings Subgraph)
-    const val GENERAL_SETTINGS = "settings/general"
-    const val USER_SETTINGS = "settings/users"
-    const val USER_DETAIL = "settings/userDetail"
+    const val APPEARANCE_SETTINGS = "settings/appearance"
+    const val LANGUAGE_SETTINGS = "settings/language"
+    const val REMINDER_SETTINGS = "settings/reminder"
+    const val USER_DETAIL = "settings/user?id={id}"
     const val MEASUREMENT_TYPES = "settings/types"
     const val MEASUREMENT_TYPE_DETAIL = "settings/type?id={id}"
     const val MEASUREMENT_TYPE_FORMULA = "settings/type/{id}/formula"
@@ -60,7 +61,8 @@ object Routes {
     const val HISTORY = "history?type={type}&start={start}&end={end}"
 
     // Routes with parameters
-    fun userDetail(userId: Int?) = "$USER_DETAIL?id=${userId ?: -1}"
+    /** @param userId null for a new user. */
+    fun userDetail(userId: Int?) = "settings/user?id=${userId ?: -1}"
 
     /** @param typeId null for a new type. */
     fun measurementTypeDetail(typeId: Int?) = "settings/type?id=${typeId ?: -1}"

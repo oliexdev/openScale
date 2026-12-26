@@ -1,6 +1,6 @@
 /*
  * openScale
- * Copyright (C) 2025 olie.xdev <olie.xdeveloper@googlemail.com>
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,344 +17,214 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import android.R.attr.contentDescription
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Launch
-import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.Copyright
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.BuildConfig
 import com.health.openscale.R
 import com.health.openscale.core.usecase.MeasurementDemoUseCase
 import com.health.openscale.core.utils.LogManager
+import com.health.openscale.ui.screen.components.AppLogo
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageColumn
+import com.health.openscale.ui.screen.components.RowGroup
+import com.health.openscale.ui.screen.components.SectionTitle
+import com.health.openscale.ui.screen.components.SwitchRow
+import com.health.openscale.ui.screen.components.ValueRow
 import com.health.openscale.ui.shared.SharedViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * Composable function for the "About" screen.
- * Displays information about the application, project, license, and provides diagnostic tools.
- *
- * @param navController The NavController for navigation.
- * @param sharedViewModel The SharedViewModel for accessing shared data and actions.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(
-    navController: NavController,
-    sharedViewModel: SharedViewModel,
-) {
+fun AboutScreen(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
-    val projectHomepageUrl = "https://github.com/oliexdev/openScale"
-    val licenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html"
-
-    val screenTitle = stringResource(R.string.about_screen_title)
-
-    LaunchedEffect(screenTitle) {
-        sharedViewModel.setTopBarTitle(screenTitle)
+    fun open(url: String) = try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+    } catch (e: ActivityNotFoundException) {
+        LogManager.w("AboutScreen", "No app opens $url", e)
     }
 
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(0.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val launcherIconRes = when (BuildConfig.BUILD_TYPE) {
-                "beta", "oss" -> R.drawable.ic_launcher_beta_foreground
-                "debug" -> R.drawable.ic_launcher_dev_foreground
-                else -> R.drawable.ic_launcher_foreground
-            }
-
-            Image(
-                painter = painterResource(id = launcherIconRes),
-                contentDescription = stringResource(R.string.app_logo_content_description),
-                modifier = Modifier
-                    .size(128.dp)
-                    .padding(bottom = 8.dp)
-            )
-            Text(
-                text = stringResource(R.string.app_name), // Using a string resource for app name display
-                style = MaterialTheme.typography.headlineLarge,
-            )
-            Text(
-                text = stringResource(R.string.version_info, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 32.dp)
-            )
-        }
-
-        // --- Project Information ---
-        Text(
-            text = stringResource(R.string.project_information_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            fontWeight = FontWeight.Bold
-        )
-        InfoListItem(
-            headlineText = "olie.xdev",
-            supportingText = stringResource(R.string.maintainer_label),
-            leadingIconVector = Icons.Filled.Business,
-            leadingIconContentDescription = stringResource(R.string.maintainer_icon_content_description)
-        )
-        InfoListItem(
-            headlineText = stringResource(R.string.project_homepage_display),
-            supportingText = stringResource(R.string.official_project_page_label),
-            leadingIconVector = Icons.Filled.Home,
-            leadingIconContentDescription = stringResource(R.string.homepage_icon_content_description),
-            url = projectHomepageUrl,
-            uriHandler = uriHandler
-        )
-        InfoListItem(
-            headlineText = "GNU GPL v3.0 or newer",
-            supportingText = stringResource(R.string.software_license_details_label),
-            leadingIconVector = Icons.Filled.Copyright,
-            leadingIconContentDescription = stringResource(R.string.license_icon_content_description),
-            url = licenseUrl,
-            uriHandler = uriHandler
-        )
-
-
-        if (BuildConfig.DEBUG) {
-            Spacer(modifier = Modifier.height(24.dp))
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Danger Zone Title
-            Text(
-                text = stringResource(R.string.dev_tools_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                fontWeight = FontWeight.Bold
-            )
-
-            var selectedScenario by remember { mutableStateOf(MeasurementDemoUseCase.DemoScenario.TREND_PROGRESS) }
-            var selectedRange by remember { mutableStateOf(MeasurementDemoUseCase.TimeRange.LAST_6_MONTHS) }
-            var wipeExisting by remember { mutableStateOf(false) }
-            var showConfirmDialog by remember { mutableStateOf(false) }
-
-            // --- Scenario Dropdown ---
-            var scenarioExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(
-                expanded = scenarioExpanded,
-                onExpandedChange = { scenarioExpanded = it },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.dev_tools_scenario_label), color = MaterialTheme.colorScheme.error) },
-                    supportingContent = { Text(selectedScenario.getDisplayName(context), color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)) },
-                    leadingContent = { Icon(Icons.Default.Timeline, null, tint = MaterialTheme.colorScheme.error) },
-                    trailingContent = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = scenarioExpanded) },
-                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).clickable { scenarioExpanded = true },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
-                ExposedDropdownMenu(expanded = scenarioExpanded, onDismissRequest = { scenarioExpanded = false }) {
-                    MeasurementDemoUseCase.DemoScenario.entries.forEach { scenario ->
-                        DropdownMenuItem(
-                            text = { Text(scenario.getDisplayName(context), color = MaterialTheme.colorScheme.error) },
-                            onClick = { selectedScenario = scenario; scenarioExpanded = false }
-                        )
-                    }
-                }
-            }
-
-            // --- Time Range Dropdown ---
-            var rangeExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(
-                expanded = rangeExpanded,
-                onExpandedChange = { rangeExpanded = it },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.dev_tools_time_range_label), color = MaterialTheme.colorScheme.error) },
-                    supportingContent = { Text(selectedRange.getDisplayName(context), color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)) },
-                    leadingContent = { Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.error) },
-                    trailingContent = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = rangeExpanded) },
-                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).clickable { rangeExpanded = true },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
-                ExposedDropdownMenu(expanded = rangeExpanded, onDismissRequest = { rangeExpanded = false }) {
-                    MeasurementDemoUseCase.TimeRange.entries.forEach { range ->
-                        DropdownMenuItem(
-                            text = { Text(range.getDisplayName(context), color = MaterialTheme.colorScheme.error) },
-                            onClick = { selectedRange = range; rangeExpanded = false }
-                        )
-                    }
-                }
-            }
-
-            // --- Wipe Toggle ---
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.dev_tools_wipe_data_label), color = MaterialTheme.colorScheme.error) },
-                leadingContent = { Icon(Icons.Default.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
-                trailingContent = {
-                    Switch(
-                        checked = wipeExisting,
-                        onCheckedChange = { wipeExisting = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.error,
-                            checkedTrackColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    )
-                },
-                modifier = Modifier.clickable { wipeExisting = !wipeExisting },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // --- Generate Button ---
-            TextButton(
-                onClick = { showConfirmDialog = true },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text(stringResource(R.string.dev_tools_generate_button).uppercase(), fontWeight = FontWeight.Bold)
-            }
-
-            // --- Confirmation Dialog ---
-            if (showConfirmDialog) {
-                AlertDialog(
-                    onDismissRequest = { showConfirmDialog = false },
-                    icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) },
-                    title = { Text(stringResource(R.string.dev_tools_dialog_title)) },
-                    text = {
-                        Text(if (wipeExisting) stringResource(R.string.dev_tools_dialog_wipe_warning)
-                        else stringResource(R.string.dev_tools_dialog_add_warning))
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                sharedViewModel.generateDemoData(selectedScenario, selectedRange, wipeExisting)
-                                showConfirmDialog = false
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) { Text(stringResource(R.string.dev_tools_dialog_confirm)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showConfirmDialog = false }) { Text(stringResource(R.string.cancel_button)) }
-                    }
+    AppPage(stringResource(R.string.about_screen_title), onBack = onBack) {
+        PageColumn {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                AppLogo(Modifier.size(128.dp))
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = stringResource(R.string.version_info, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            RowGroup {
+                ValueRow(stringResource(R.string.project_homepage_display), onClick = { open("https://github.com/oliexdev/openScale") })
+                ValueRow(
+                    title = stringResource(R.string.about_license),
+                    value = "GPLv3",
+                    onClick = { open("https://www.gnu.org/licenses/gpl-3.0.html") },
+                )
+                ValueRow(stringResource(R.string.maintainer_label), value = "olie.xdev")
+            }
+            LogFileRows(sharedViewModel)
+            if (BuildConfig.DEBUG) DemoDataRows(sharedViewModel)
         }
     }
 }
 
-/**
- * A private composable function to display an information list item.
- * It can show a headline, supporting text, a leading icon, and can be clickable if a URL is provided.
- *
- * @param headlineText The main text of the list item.
- * @param supportingText Optional supporting text displayed below the headline.
- * @param leadingIconVector Optional vector graphic for the leading icon.
- * @param leadingIconContentDescription Content description for the leading icon, for accessibility.
- * @param url Optional URL to open when the item is clicked.
- * @param uriHandler Optional UriHandler to handle opening the URL.
- */
 @Composable
-private fun InfoListItem(
-    headlineText: String,
-    supportingText: String? = null,
-    leadingIconVector: ImageVector? = null,
-    leadingIconContentDescription: String?,
-    url: String? = null,
-    uriHandler: UriHandler? = null
-) {
-    val itemModifier = if (url != null && uriHandler != null) {
-        Modifier.clickable {
-            try {
-                uriHandler.openUri(url)
-            } catch (e: Exception) {
-                // Log the error, a Snackbar could also be shown to the user if desired.
-                LogManager.e("AboutScreen", "Failed to open URL: $url", e)
-                // Consider showing a Snackbar to the user:
-                // scope.launch { sharedViewModel.showSnackbar(context.getString(R.string.error_opening_link)) }
-            }
+private fun LogFileRows(sharedViewModel: SharedViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isLogging by sharedViewModel.isFileLoggingEnabled.collectAsStateWithLifecycle(false)
+    val hasLogFile = remember(isLogging) { LogManager.getLogFile()?.exists() == true }
+    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
+
+    fun setLogging(isOn: Boolean) {
+        scope.launch {
+            sharedViewModel.setFileLoggingEnabled(isOn)
+            LogManager.updateLoggingPreference(isOn)
         }
-    } else {
-        Modifier
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val isExported = withContext(Dispatchers.IO) { LogManager.exportLogToUri(context, uri) }
+            sharedViewModel.showSnackbar(messageResId = if (isExported) R.string.log_export_success else R.string.log_export_error)
+        }
     }
 
-    ListItem(
-        headlineContent = { Text(headlineText, style = MaterialTheme.typography.bodyMedium) },
-        modifier = itemModifier,
-        supportingContent = if (supportingText != null) { { Text(supportingText, style = MaterialTheme.typography.bodySmall) } } else null,
-        leadingContent = if (leadingIconVector != null) {
-            {
-                Icon(
-                    imageVector = leadingIconVector,
-                    contentDescription = leadingIconContentDescription
-                )
-            }
-        } else null,
-        trailingContent = if (url != null) {
-            {
-                Icon(
-                    Icons.AutoMirrored.Filled.Launch,
-                    contentDescription = stringResource(R.string.open_link_content_description), // Specific description
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        } else null,
-        colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent // Makes the list item background transparent
+    RowGroup {
+        SwitchRow(
+            title = stringResource(R.string.file_logging_label),
+            supporting = stringResource(R.string.file_logging_hint),
+            checked = isLogging,
+            onCheckedChange = { if (it) isDialogOpen = true else setLogging(false) },
         )
-    )
+        if (isLogging || hasLogFile) {
+            ValueRow(
+                title = stringResource(R.string.export_log_file_button),
+                onClick = {
+                    val file = LogManager.getLogFile()?.takeIf { it.exists() }
+                    try {
+                        if (file != null) export.launch(file.name)
+                        else sharedViewModel.showSnackbar(messageResId = R.string.log_export_no_file_to_export)
+                    } catch (e: ActivityNotFoundException) {
+                        LogManager.e("AboutScreen", "No app to save the log file with", e)
+                        sharedViewModel.showSnackbar(messageResId = R.string.log_export_no_app_error)
+                    }
+                },
+            )
+        }
+    }
+    if (isDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { isDialogOpen = false },
+            title = { Text(stringResource(R.string.enable_file_logging_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.enable_file_logging_dialog_message))
+                    if (hasLogFile) Text(stringResource(R.string.enable_file_logging_dialog_message_warning))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    isDialogOpen = false
+                    setLogging(true)
+                }) { Text(stringResource(R.string.enable_button)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { isDialogOpen = false }) { Text(stringResource(R.string.cancel_button)) }
+            },
+        )
+    }
+}
+
+/** Only in debug builds. */
+@Composable
+private fun DemoDataRows(sharedViewModel: SharedViewModel) {
+    val context = LocalContext.current
+    var scenario by rememberSaveable { mutableStateOf(MeasurementDemoUseCase.DemoScenario.TREND_PROGRESS) }
+    var range by rememberSaveable { mutableStateOf(MeasurementDemoUseCase.TimeRange.LAST_6_MONTHS) }
+    var isWiping by rememberSaveable { mutableStateOf(false) }
+    var isScenarioSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isRangeSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.dev_tools_title))
+        RowGroup {
+            ValueRow(
+                title = stringResource(R.string.dev_tools_scenario_label),
+                value = scenario.getDisplayName(context),
+                onClick = { isScenarioSheetOpen = true },
+            )
+            ValueRow(
+                title = stringResource(R.string.dev_tools_time_range_label),
+                value = range.getDisplayName(context),
+                onClick = { isRangeSheetOpen = true },
+            )
+            SwitchRow(stringResource(R.string.dev_tools_wipe_data_label), checked = isWiping, onCheckedChange = { isWiping = it })
+            ValueRow(stringResource(R.string.dev_tools_generate_button), destructive = true, onClick = { isDialogOpen = true })
+        }
+    }
+    if (isScenarioSheetOpen) {
+        OptionSheet(
+            title = stringResource(R.string.dev_tools_scenario_label),
+            options = MeasurementDemoUseCase.DemoScenario.entries,
+            selected = scenario,
+            onSelect = { scenario = it },
+            onDismiss = { isScenarioSheetOpen = false },
+            label = { it.getDisplayName(context) },
+        )
+    }
+    if (isRangeSheetOpen) {
+        OptionSheet(
+            title = stringResource(R.string.dev_tools_time_range_label),
+            options = MeasurementDemoUseCase.TimeRange.entries,
+            selected = range,
+            onSelect = { range = it },
+            onDismiss = { isRangeSheetOpen = false },
+            label = { it.getDisplayName(context) },
+        )
+    }
+    if (isDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { isDialogOpen = false },
+            title = { Text(stringResource(R.string.dev_tools_dialog_title)) },
+            text = { Text(stringResource(if (isWiping) R.string.dev_tools_dialog_wipe_warning else R.string.dev_tools_dialog_add_warning)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    isDialogOpen = false
+                    sharedViewModel.generateDemoData(scenario, range, isWiping)
+                }) { Text(stringResource(R.string.dev_tools_dialog_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { isDialogOpen = false }) { Text(stringResource(R.string.cancel_button)) }
+            },
+        )
+    }
 }

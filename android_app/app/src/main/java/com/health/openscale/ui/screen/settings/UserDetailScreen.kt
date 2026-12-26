@@ -1,6 +1,6 @@
 /*
  * openScale
- * Copyright (C) 2025 olie.xdev <olie.xdeveloper@googlemail.com>
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,642 +17,420 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.ZeroCornerSize
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.health.openscale.R
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.AmputationPart
 import com.health.openscale.core.data.GenderType
-import com.health.openscale.core.data.IconResource
-import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.Limb
+import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.data.UserIcon
+import com.health.openscale.core.usecase.GoalProgress
+import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
-import com.health.openscale.ui.components.RoundMeasurementIcon
-import com.health.openscale.ui.screen.dialog.AmputationInputDialog
-import com.health.openscale.ui.screen.dialog.IconPickerDialog
-import com.health.openscale.ui.screen.dialog.UserGoalDialog
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.AppSheet
+import com.health.openscale.ui.screen.components.GroupRow
+import com.health.openscale.ui.screen.components.HeaderAction
+import com.health.openscale.ui.screen.components.NumberStepper
+import com.health.openscale.ui.screen.components.OptionSheet
+import com.health.openscale.ui.screen.components.PageColumn
+import com.health.openscale.ui.screen.components.PageMaxWidth
+import com.health.openscale.ui.screen.components.PagePadding
+import com.health.openscale.ui.screen.components.PillTextField
+import com.health.openscale.ui.screen.components.PrimaryButton
+import com.health.openscale.ui.screen.components.RowGroup
+import com.health.openscale.ui.screen.components.RowLabel
+import com.health.openscale.ui.screen.components.SectionTitle
+import com.health.openscale.ui.screen.components.SegmentedChoice
+import com.health.openscale.ui.screen.components.SwitchRow
+import com.health.openscale.ui.screen.components.TonalButton
+import com.health.openscale.ui.screen.components.TypeIcon
+import com.health.openscale.ui.screen.components.UserAvatar
+import com.health.openscale.ui.screen.components.ValueRow
+import com.health.openscale.ui.screen.components.dateText
+import com.health.openscale.ui.screen.components.statusText
+import com.health.openscale.ui.screen.dialog.DateInputDialog
+import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.shared.SharedViewModel
-import com.health.openscale.ui.shared.TopBarAction
+import com.health.openscale.ui.theme.lineColor
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
+private val HeightRangeCm = 40f..250f
+
 /**
- * Composable screen for adding a new user or editing an existing user's details.
+ * Everything about one user. Changes to a stored user apply at once; a new one is stored with the
+ * button at the bottom.
  *
- * This screen provides input fields for user's name, height, gender, activity level,
- * and birth date. It interacts with [SettingsViewModel] to save or update user data
- * and with [SharedViewModel] to manage top bar actions and titles.
- *
- * @param navController The NavController used for navigation, e.g., to go back after saving.
- * @param userId The ID of the user to edit. If -1, a new user is being added.
- * @param sharedViewModel The ViewModel shared across different screens, used here for top bar configuration and user selection.
- * @param settingsViewModel The ViewModel responsible for user data operations like adding or updating users.
+ * @param userId -1 for a new user.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserDetailScreen(
-    navController: NavController,
     userId: Int,
     sharedViewModel: SharedViewModel,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    onBack: () -> Unit,
 ) {
-    val isEdit = userId != -1
+    val users by sharedViewModel.allUsers.collectAsStateWithLifecycle()
+    val isNew = userId == -1
+    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(NewUser) }
+    // Nobody should get a sex or an age they did not enter: body values are calculated from both.
+    var hasGender by rememberSaveable { mutableStateOf(!isNew) }
+    var hasBirthDate by rememberSaveable { mutableStateOf(!isNew) }
+    var isHeightValid by rememberSaveable { mutableStateOf(true) }
+    val user = if (isNew) draft else users.find { it.id == userId } ?: return
+    var name by rememberSaveable { mutableStateOf(user.name) }
+    var isDeleteDialogOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Retrieve the user from SharedViewModel if editing, or prepare for a new user.
-    val user by remember(userId) {
-        mutableStateOf(sharedViewModel.allUsers.value.find { it.id == userId })
+    fun edit(change: (User) -> User) {
+        if (isNew) draft = change(draft) else settingsViewModel.editUser(userId, change)
     }
 
-    var selectedIcon by remember { mutableStateOf(user?.icon ?: UserIcon.IC_DEFAULT) }
-    var name by remember { mutableStateOf(user?.name.orEmpty()) }
-    var birthDate by remember {
-        mutableStateOf(
-            user?.let { LocaleUtils.fromStoredDate(it.birthDate) } ?: LocalDate.now().minusYears(18)
-        )
-    }
-    var gender by remember { mutableStateOf(user?.gender ?: GenderType.MALE) }
-    var genderExpanded by remember { mutableStateOf(false) }
-    var heightInputUnit by remember { mutableStateOf(UnitType.CM) }
-    var heightValueString by remember { mutableStateOf("") }
-    val heightUnitsOptions = listOf(UnitType.CM, UnitType.INCH)
-
-    var activityLevel by remember { mutableStateOf(user?.activityLevel ?: ActivityLevel.SEDENTARY) }
-    var useAssistedWeighing by remember(user) { mutableStateOf(user?.useAssistedWeighing ?: false) }
-    var amputations by remember(user) { mutableStateOf(user?.amputations ?: emptyMap()) }
-    var showAmputationDialog by remember { mutableStateOf(false) }
-
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val dateFormatter = remember {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
-    }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = LocaleUtils.toStoredDate(birthDate))
-    var showDatePicker by remember { mutableStateOf(false) }
-    var activityLevelExpanded by remember { mutableStateOf(false) }
-
-    val allMeasurementTypes by sharedViewModel.measurementTypes.collectAsState()
-    val goalDialogContextData by sharedViewModel.userGoalDialogContext.collectAsState()
-    val userGoals by if (user?.id != 0) {
-        sharedViewModel.getAllGoalsForUser(user?.id ?: -1).collectAsState(initial = emptyList())
-    } else {
-        remember { mutableStateOf(emptyList<UserGoals>()) }
-    }
-
-    var pendingUserGoals by remember { mutableStateOf(emptyList<UserGoals>()) }
-
-    LaunchedEffect(userGoals, isEdit) {
-        if (pendingUserGoals != userGoals) {
-            pendingUserGoals = userGoals
-        }
-    }
-
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        birthDate = LocaleUtils.fromStoredDate(it)
-                    }
-                    showDatePicker = false
-                }) {
-                    Text(stringResource(id = R.string.dialog_ok))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(id = R.string.cancel_button))
-                }
+    AppPage(
+        title = if (isNew) stringResource(R.string.user_detail_add_user_title) else user.name,
+        onBack = onBack,
+        closeInsteadOfBack = isNew,
+        actions = {
+            if (!isNew && users.size > 1) {
+                HeaderAction(Icons.Outlined.Delete, stringResource(R.string.user_settings_content_description_delete)) { isDeleteDialogOpen = true }
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
-    }
-
-    if (showAmputationDialog) {
-        AmputationInputDialog(
-            currentAmputations = amputations,
-            onDismiss = { showAmputationDialog = false },
-            onSave = { newAmputations ->
-                amputations = newAmputations
-                showAmputationDialog = false
-            }
-        )
-    }
-
-    LaunchedEffect(user, heightInputUnit) {
-        user?.heightCm?.let { cmValue ->
-            if (cmValue > 0f) {
-                heightValueString = if (heightInputUnit == UnitType.CM) {
-                    String.format(Locale.US, "%.1f", cmValue)
-                } else { // heightInputUnit == UnitType.INCH
-                    val inchesValue = ConverterUtils.convertFloatValueUnit(cmValue, UnitType.CM, UnitType.INCH)
-                    String.format(Locale.US, "%.1f", inchesValue)
-                }
-            } else {
-                heightValueString = ""
-            }
-        } ?: run {
-            heightValueString = ""
-        }
-    }
-
-
-    /**
-     * Adds a new user and their pending goals to the database.
-     */
-    fun addUser() {
-        val numericHeight = heightValueString.replace(',', '.').toFloatOrNull()
-        val finalHeightCm = if (numericHeight != null && numericHeight > 0f) {
-            if (heightInputUnit == UnitType.CM) numericHeight
-            else ConverterUtils.convertFloatValueUnit(numericHeight, UnitType.INCH, UnitType.CM)
-        } else null
-
-        if (name.isBlank() || finalHeightCm == null || finalHeightCm <= 0f) {
-            Toast.makeText(context, R.string.user_detail_error_invalid_data, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val newUserToSave = User(
-            id = 0, name = name, icon = selectedIcon, birthDate = LocaleUtils.toStoredDate(birthDate),
-            gender = gender, heightCm = finalHeightCm, activityLevel = activityLevel,
-            useAssistedWeighing = useAssistedWeighing, amputations = amputations
-        )
-        // The ViewModel owns the coroutine (create user + goals + select) and reports via snackbar.
-        settingsViewModel.createUserWithGoals(newUserToSave, pendingUserGoals)
-        navController.popBackStack()
-    }
-
-    /**
-     * Updates an existing user's profile and synchronizes their goals with the database.
-     */
-    fun updateUser() {
-        val currentLoadedUser = user ?: return // Should not happen in edit mode
-
-        val numericHeight = heightValueString.replace(',', '.').toFloatOrNull()
-        val finalHeightCm = if (numericHeight != null && numericHeight > 0f) {
-            if (heightInputUnit == UnitType.CM) numericHeight
-            else ConverterUtils.convertFloatValueUnit(numericHeight, UnitType.INCH, UnitType.CM)
-        } else null
-
-        if (name.isBlank() || finalHeightCm == null || finalHeightCm <= 0f) {
-            Toast.makeText(context, R.string.user_detail_error_invalid_data, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val updatedUser = currentLoadedUser.copy(
-            name = name, icon = selectedIcon, birthDate = LocaleUtils.toStoredDate(birthDate), gender = gender,
-            heightCm = finalHeightCm, activityLevel = activityLevel, useAssistedWeighing = useAssistedWeighing,
-            amputations = amputations
-        )
-        // The ViewModel owns the coroutine (update user + reconcile goals) and reports via snackbar.
-        settingsViewModel.updateUserWithGoals(updatedUser, pendingUserGoals, userGoals)
-        navController.popBackStack()
-    }
-
-
-    // --- TopBar Save Action ---
-    LaunchedEffect(key1 = userId) {
-        sharedViewModel.setTopBarTitle(
-            if (isEdit) resources.getString(R.string.user_detail_edit_user_title)
-            else resources.getString(R.string.user_detail_add_user_title)
-        )
-        sharedViewModel.setTopBarAction(
-            TopBarAction(icon = Icons.Default.Save, onClick = {
-                if (!isEdit) {
-                    addUser()
-                } else {
-                    updateUser()
-                }
-            })
-        )
-    }
-
-    val scrollState = rememberScrollState()
-
-    // Scrolls across the full width, but the form itself keeps a readable width on tablets.
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .wrapContentWidth()
-            .widthIn(max = 640.dp)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        },
     ) {
-        UserIconPicker(
-            selectedIcon = selectedIcon.resource,
-            onIconSelected = { selectedResource ->
-                selectedIcon = UserIcon.entries.first { it.resource == selectedResource }
-            }
-        )
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text(stringResource(id = R.string.user_detail_label_name)) }, // "Name"
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = heightValueString,
-            onValueChange = { newValue ->
-                // Accept both '.' and ',' as the decimal separator (comma-locale keyboards such as
-                // Spanish emit a comma) and normalize to a dot immediately, so heightValueString is
-                // always dot-form for the toFloatOrNull() parses on save and unit conversion.
-                val filteredValue = newValue.filter { it.isDigit() || it == '.' || it == ',' }
-                    .replace(',', '.')
-                if (filteredValue.count { it == '.' } <= 1) {
-                    heightValueString = filteredValue
-                }
-            },
-            label = { Text(stringResource(R.string.user_detail_label_height)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            trailingIcon = {
-                IconButton(onClick = {
-                    val currentIndex = heightUnitsOptions.indexOf(heightInputUnit)
-                    val nextIndex = (currentIndex + 1) % heightUnitsOptions.size
-                    val newUnit = heightUnitsOptions[nextIndex]
-
-                    val currentNumericValue = heightValueString.toFloatOrNull()
-                    if (currentNumericValue != null && currentNumericValue > 0f) {
-                        val convertedValue = ConverterUtils.convertFloatValueUnit(currentNumericValue, heightInputUnit, newUnit)
-                        heightValueString = String.format(Locale.US, "%.1f", convertedValue)
-                    } else {
-                        heightValueString = ""
-                    }
-                    heightInputUnit = newUnit
-                }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = heightInputUnit.displayName.uppercase(),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                        )
-
-                        Icon(
-                            imageVector = Icons.Filled.UnfoldMore,
-                            contentDescription = stringResource(R.string.user_detail_content_description_change_unit),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        )
-
-        ExposedDropdownMenuBox(
-            expanded = genderExpanded,
-            onExpandedChange = { genderExpanded = !genderExpanded },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            OutlinedTextField(
-                value = gender.getDisplayName(LocalContext.current),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(id = R.string.user_detail_label_gender)) },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = genderExpanded)
+        PageColumn(Modifier.weight(1f)) {
+            val nameLabel = stringResource(R.string.user_detail_label_name)
+            PillTextField(
+                text = name,
+                onTextChange = { text ->
+                    name = text
+                    if (isNew || text.isNotBlank()) edit { it.copy(name = text.trim()) }
                 },
-                modifier = Modifier
-                    .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth()
+                label = nameLabel,
+                placeholder = nameLabel,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
             )
-
-            ExposedDropdownMenu(
-                expanded = genderExpanded,
-                onDismissRequest = { genderExpanded = false }
-            ) {
-                GenderType.entries.forEach { selectionOption ->
-                    DropdownMenuItem(
-                        text = { Text(selectionOption.getDisplayName(LocalContext.current)) },
-                        onClick = {
-                            gender = selectionOption
-                            genderExpanded = false
-                        },
-                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                    )
-                }
-            }
-        }
-
-        ExposedDropdownMenuBox(
-            expanded = activityLevelExpanded,
-            onExpandedChange = { activityLevelExpanded = !activityLevelExpanded },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            OutlinedTextField(
-                value = activityLevel.name.lowercase().replaceFirstChar { it.uppercaseChar().toString() },
-                onValueChange = {}, // Input is read-only, selection via dropdown
-                readOnly = true,
-                label = { Text(stringResource(id = R.string.user_detail_label_activity_level)) },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = activityLevelExpanded)
+            AvatarRow(user) { icon -> edit { it.copy(icon = icon) } }
+            SegmentedChoice(
+                options = GenderType.entries,
+                selected = user.gender.takeIf { hasGender },
+                onSelect = { gender ->
+                    hasGender = true
+                    if (gender != null) edit { it.copy(gender = gender) }
                 },
-                modifier = Modifier
-                    .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable) // Anchors the dropdown menu to this text field
-                    .fillMaxWidth()
+                label = { it?.getDisplayName(LocalContext.current).orEmpty() },
             )
-
-            ExposedDropdownMenu(
-                expanded = activityLevelExpanded,
-                onDismissRequest = { activityLevelExpanded = false }
-            ) {
-                ActivityLevel.entries.forEach { selectionOption ->
-                    DropdownMenuItem(
-                        text = { Text(selectionOption.name.lowercase().replaceFirstChar { it.uppercaseChar().toString() }) },
-                        onClick = {
-                            activityLevel = selectionOption
-                            activityLevelExpanded = false
-                        },
-                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                    )
+            RowGroup {
+                BirthDateRow(user, hasBirthDate) { date ->
+                    hasBirthDate = true
+                    edit { it.copy(birthDate = date) }
                 }
-            }
-        }
-
-        Box {
-            OutlinedTextField(
-                value = AmputationPart.toSummaryString(amputations),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.amputation_correction_label)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.amputation_correction_label)
-                    )
-                }
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clickable { showAmputationDialog = true }
-            )
-        }
-
-        Box {
-            OutlinedTextField(
-                value = stringResource(if (useAssistedWeighing) R.string.switch_on else R.string.switch_off),
-                onValueChange = {},
-                label = { Text(stringResource(R.string.user_detail_label_assisted_weighting)) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = true,
-                readOnly = true,
-                trailingIcon = {
-                    Switch(
-                        checked = useAssistedWeighing,
-                        onCheckedChange = null,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                }
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clickable { useAssistedWeighing = !useAssistedWeighing }
-            )
-        }
-
-        Box {
-            OutlinedTextField(
-                value = dateFormatter.format(birthDate),
-                onValueChange = {},
-                label = { Text(stringResource(R.string.user_detail_label_birth_date)) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = true,
-                readOnly = true,
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.user_detail_label_birth_date)
-                    )
-                }
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clickable { showDatePicker = true }
-            )
-        }
-
-        // My Goals
-        Column {
-            OutlinedTextField(
-                value = if (pendingUserGoals.isNotEmpty()) {
-                    stringResource(R.string.user_detail_goals,pendingUserGoals.size)
-                } else {
-                    stringResource(R.string.user_detail_no_goals)
-                },
-                onValueChange = {},
-                readOnly = true,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.my_goals_label)) },
-                trailingIcon = {
-                    IconButton(onClick = {
-                        val firstTargetableType = allMeasurementTypes.firstOrNull {
-                            (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT) && !it.isDerived &&
-                                    pendingUserGoals.none { ug -> ug.measurementTypeId == it.id }
-                        }
-                        if (firstTargetableType != null) {
-                            sharedViewModel.showUserGoalDialogWithContext(
-                                type = firstTargetableType,
-                                existingGoal = null,
-                            )
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.AddCircleOutline,
-                            contentDescription = stringResource(R.string.action_add_measurement_desc),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-            )
-
-            if (pendingUserGoals.isNotEmpty()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraSmall.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    LazyRow(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(pendingUserGoals, key = { it.userId.toString() + "_" + it.measurementTypeId.toString() }) { goal ->
-                            val measurementType = allMeasurementTypes.find { it.id == goal.measurementTypeId }
-                            if (measurementType != null) {
-                                LegacyGoalChip(
-                                    userGoal = goal,
-                                    measurementType = measurementType,
-                                    onClick = {
-                                        sharedViewModel.showUserGoalDialogWithContext(
-                                            type = measurementType,
-                                            existingGoal = goal
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-    }
-
-    if (goalDialogContextData.showDialog) {
-
-        UserGoalDialog(
-            navController = navController,
-            existingUserGoal = goalDialogContextData.existingGoalForDialog,
-            allMeasurementTypes = allMeasurementTypes,
-            allGoalsOfCurrentUser = pendingUserGoals,
-            onDismiss = { sharedViewModel.dismissUserGoalDialogWithContext() },
-            // Parsing and validation live in the dialog — it hands back ready values.
-            onConfirm = { measurementTypeId, goalValue, goalTargetDate, startDate ->
-                val targetUserIdForPendingGoal = if (!isEdit) -1 else user!!.id
-
-                val newOrUpdatedPendingGoal = UserGoals(
-                    userId = targetUserIdForPendingGoal,
-                    measurementTypeId = measurementTypeId,
-                    goalValue = goalValue,
-                    goalTargetDate = goalTargetDate,
-                    startDate = startDate
+                HeightRow(user, sharedViewModel, onValid = { isHeightValid = it }) { height -> edit { it.copy(heightCm = height) } }
+                ActivityRow(user) { level -> edit { it.copy(activityLevel = level) } }
+                SwitchRow(
+                    title = stringResource(R.string.user_detail_label_assisted_weighting),
+                    supporting = stringResource(R.string.user_assisted_weighing_hint),
+                    checked = user.useAssistedWeighing,
+                    onCheckedChange = { isOn -> edit { it.copy(useAssistedWeighing = isOn) } },
                 )
-
-                val existingIndex = pendingUserGoals.indexOfFirst { it.measurementTypeId == newOrUpdatedPendingGoal.measurementTypeId && it.userId == newOrUpdatedPendingGoal.userId }
-                if (existingIndex != -1) {
-                    pendingUserGoals = pendingUserGoals.toMutableList().apply { set(existingIndex, newOrUpdatedPendingGoal) }
-                } else {
-                    pendingUserGoals = pendingUserGoals + newOrUpdatedPendingGoal
-                }
-                sharedViewModel.dismissUserGoalDialogWithContext()
-            },
-            onDelete = { userIdFromDialog, measurementTypeIdFromDialog ->
-                pendingUserGoals = pendingUserGoals.filterNot { it.measurementTypeId == measurementTypeIdFromDialog && it.userId == userIdFromDialog }
-                sharedViewModel.dismissUserGoalDialogWithContext()
+                AmputationRow(user) { amputations -> edit { it.copy(amputations = amputations) } }
             }
-        )
+            if (!isNew) Goals(user, sharedViewModel)
+        }
+        if (isNew) {
+            PrimaryButton(
+                text = stringResource(R.string.user_create),
+                enabled = user.name.isNotBlank() && hasGender && hasBirthDate && isHeightValid,
+                onClick = {
+                    settingsViewModel.createUser(user)
+                    onBack()
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = PageMaxWidth)
+                    .padding(horizontal = PagePadding, vertical = 12.dp),
+            )
+        }
     }
 
+    if (isDeleteDialogOpen) {
+        DeleteConfirmationDialog(
+            onDismissRequest = { isDeleteDialogOpen = false },
+            onConfirm = {
+                settingsViewModel.deleteUser(user)
+                onBack()
+            },
+            title = stringResource(R.string.dialog_title_delete_user, user.name),
+            text = stringResource(R.string.dialog_text_delete_user),
+        )
+    }
 }
 
-@Composable
-fun UserIconPicker(
-    selectedIcon: IconResource,
-    iconBackgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    onIconSelected: (IconResource) -> Unit
-) {
-    var showIconPicker by remember { mutableStateOf(false) }
+private val NewUser
+    get() = User(
+        name = "",
+        birthDate = LocaleUtils.toStoredDate(LocalDate.now().minusYears(30)),
+        gender = GenderType.MALE,
+        heightCm = 170f,
+        activityLevel = ActivityLevel.MILD,
+        useAssistedWeighing = false,
+    )
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        RoundMeasurementIcon(
-            icon = selectedIcon,
-            size = 48.dp,
-            backgroundTint = iconBackgroundColor,
-            iconTint = LocalContentColor.current,
-            modifier = Modifier
-                .clickable { showIconPicker = true }
+private val DraftSaver = listSaver<User, Any>(
+    save = { user ->
+        listOf(
+            user.name, user.icon.name, user.birthDate, user.gender.name, user.heightCm, user.activityLevel.name, user.useAssistedWeighing,
+            ArrayList(user.amputations.flatMap { (limb, part) -> listOf(limb.name, part.name) }),
         )
+    },
+    restore = { saved ->
+        User(
+            name = saved[0] as String,
+            icon = UserIcon.valueOf(saved[1] as String),
+            birthDate = saved[2] as Long,
+            gender = GenderType.valueOf(saved[3] as String),
+            heightCm = saved[4] as Float,
+            activityLevel = ActivityLevel.valueOf(saved[5] as String),
+            useAssistedWeighing = saved[6] as Boolean,
+            amputations = (saved[7] as List<*>).chunked(2).associate { (limb, part) ->
+                Limb.valueOf(limb as String) to AmputationPart.valueOf(part as String)
+            },
+        )
+    },
+)
 
-        if (showIconPicker) {
-            IconPickerDialog(
-                iconTintColor = LocalContentColor.current,
-                iconBackgroundColor = iconBackgroundColor,
-                availableIcons = UserIcon.entries.map { it.resource },
-                onIconSelected = {
-                    onIconSelected(it)
-                    showIconPicker = false
-                },
-                onDismiss = { showIconPicker = false }
+@Composable
+private fun AvatarRow(user: User, onSelect: (UserIcon) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
+        UserIcon.entries.forEach { icon ->
+            val isSelected = icon == user.icon
+            UserAvatar(
+                name = user.name,
+                icon = icon,
+                size = 44.dp,
+                containerColor = animateColorAsState(if (isSelected) colors.primary else colors.surfaceContainer).value,
+                contentColor = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                modifier = Modifier.clip(CircleShape).selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(icon) }),
             )
         }
     }
 }
 
 @Composable
-private fun LegacyGoalChip(
-    userGoal: com.health.openscale.core.data.UserGoals,
-    measurementType: com.health.openscale.core.data.MeasurementType,
-    onClick: () -> Unit,
-) = com.health.openscale.ui.screen.components.ValueRow(
-    title = measurementType.getDisplayName(androidx.compose.ui.platform.LocalContext.current),
-    value = com.health.openscale.core.utils.LocaleUtils.formatMeasurement(userGoal.goalValue, measurementType.unit),
-    onClick = onClick,
-)
+private fun BirthDateRow(user: User, isKnown: Boolean, onChange: (Long) -> Unit) {
+    val title = stringResource(R.string.user_detail_label_birth_date)
+    val date = LocaleUtils.fromStoredDate(user.birthDate)
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    ValueRow(
+        title = title,
+        supporting = if (isKnown) LocaleUtils.formatAge(CalculationUtils.ageOn(System.currentTimeMillis(), user.birthDate)) else null,
+        value = if (isKnown) date.format(LocaleUtils.dateFormatter("dMMMy")) else "–",
+        onClick = { isOpen = true },
+    )
+    if (isOpen) {
+        DateInputDialog(
+            title = title,
+            initialTimestamp = LocaleUtils.startOfDay(date),
+            measurementIcon = MeasurementTypeIcon.IC_DATE,
+            iconBackgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+            onDismiss = { isOpen = false },
+            onConfirm = { onChange(LocaleUtils.toStoredDate(LocaleUtils.toLocalDate(it))) },
+            isSelectable = { it <= LocalDate.now() },
+        )
+    }
+}
+
+/** Always stored in cm; the unit only says how it is entered. */
+@Composable
+private fun HeightRow(user: User, sharedViewModel: SharedViewModel, onValid: (Boolean) -> Unit, onChange: (Float) -> Unit) {
+    val title = stringResource(R.string.user_detail_label_height)
+    // Whoever measures their waist in inches does so with their height as well.
+    val waistUnit = sharedViewModel.measurementTypes.collectAsStateWithLifecycle().value.find { it.key == MeasurementType.WAIST }?.unit
+    var chosenUnit by rememberSaveable { mutableStateOf<UnitType?>(null) }
+    val unit = chosenUnit ?: waistUnit ?: UnitType.CM
+    val otherUnit = if (unit == UnitType.CM) UnitType.INCH else UnitType.CM
+
+    fun textOf(cm: Float) = LocaleUtils.formatNumber(
+        ConverterUtils.convertFloatValueUnit(cm, UnitType.CM, unit).toDouble(), maxFraction = 1, locale = Locale.getDefault(),
+    )
+    var text by rememberSaveable(unit) { mutableStateOf(textOf(user.heightCm)) }
+    val isValid = LocaleUtils.parseNumber(text)?.let { ConverterUtils.convertFloatValueUnit(it, unit, UnitType.CM) in HeightRangeCm } == true
+
+    fun set(newText: String) {
+        text = newText
+        val height = LocaleUtils.parseNumber(newText)?.let { ConverterUtils.convertFloatValueUnit(it, unit, UnitType.CM) }
+        onValid(height != null && height in HeightRangeCm)
+        if (height != null && height in HeightRangeCm) onChange(height)
+    }
+
+    GroupRow(contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)) {
+        RowLabel(title)
+        NumberStepper(
+            text = text,
+            unit = unit.displayName,
+            label = title,
+            onTextChange = ::set,
+            onStep = { up ->
+                val step = if (unit == UnitType.CM) 1f else 0.5f
+                val number = (LocaleUtils.parseNumber(text) ?: 0f) + if (up) step else -step
+                set(LocaleUtils.formatNumber(number.coerceAtLeast(0f).toDouble(), maxFraction = 1, locale = Locale.getDefault()))
+            },
+            isError = !isValid,
+            onUnitClick = { chosenUnit = otherUnit },
+            unitClickLabel = stringResource(R.string.user_height_unit_change, unit.displayName, otherUnit.displayName),
+        )
+    }
+}
+
+@Composable
+private fun ActivityRow(user: User, onSelect: (ActivityLevel) -> Unit) {
+    val title = stringResource(R.string.user_detail_label_activity_level)
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    ValueRow(title, value = stringResource(user.activityLevel.displayNameResId), onClick = { isOpen = true })
+    if (isOpen) {
+        OptionSheet(
+            title = title,
+            options = ActivityLevel.entries,
+            selected = user.activityLevel,
+            onSelect = onSelect,
+            onDismiss = { isOpen = false },
+            label = { stringResource(it.displayNameResId) },
+        )
+    }
+}
+
+@Composable
+private fun AmputationRow(user: User, onChange: (Map<Limb, AmputationPart>) -> Unit) {
+    val title = stringResource(R.string.amputation_correction_label)
+    val amputations = user.amputations
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    ValueRow(
+        title = title,
+        value = if (amputations.size > 1) stringResource(R.string.items_selected_count, amputations.size) else AmputationPart.toSummaryString(amputations),
+        onClick = { isOpen = true },
+    )
+    if (isOpen) {
+        AppSheet(title = title, onDismiss = { isOpen = false }) {
+            Limb.entries.forEach { limb ->
+                SectionTitle(stringResource(limb.displayNameResId))
+                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf(null) + limb.parts).forEach { part ->
+                        FilterChip(
+                            selected = amputations[limb] == part,
+                            onClick = { onChange(if (part == null) amputations - limb else amputations + (limb to part)) },
+                            label = { Text(stringResource(part?.displayNameResId ?: R.string.amputation_none)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Goals(user: User, sharedViewModel: SharedViewModel) {
+    val types by sharedViewModel.measurementTypes.collectAsStateWithLifecycle()
+    val goals by remember(user.id) { sharedViewModel.getAllGoalsForUser(user.id) }.collectAsStateWithLifecycle(emptyList())
+    val progress by remember(user.id) { sharedViewModel.goalProgressOf(user.id) }.collectAsStateWithLifecycle(emptyList())
+    val freeTypes = types.filter { type ->
+        type.isNumeric && type.isEnabled && !type.isDerived && goals.none { it.measurementTypeId == type.id }
+    }
+    var isTypeSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var openedTypeId by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (goals.isNotEmpty()) {
+            SectionTitle(stringResource(R.string.overview_goals))
+            RowGroup {
+                types.forEach { type ->
+                    val goal = goals.find { it.measurementTypeId == type.id } ?: return@forEach
+                    GoalRow(type, goal, progress.find { it.type.id == type.id }) { openedTypeId = type.id }
+                }
+            }
+        }
+        if (freeTypes.isNotEmpty()) {
+            TonalButton(stringResource(R.string.goal_add), icon = Icons.Default.Add, onClick = { isTypeSheetOpen = true })
+        }
+    }
+    if (isTypeSheetOpen) {
+        OptionSheet(
+            title = stringResource(R.string.goal_add),
+            options = freeTypes,
+            selected = null,
+            onSelect = { openedTypeId = it.id },
+            onDismiss = { isTypeSheetOpen = false },
+            label = { it.getDisplayName(LocalContext.current) },
+            leading = { TypeIcon(it) },
+        )
+    }
+    types.find { it.id == openedTypeId }?.let { type ->
+        UserGoalSheet(user.id, type, goals.find { it.measurementTypeId == type.id }, sharedViewModel, onDismiss = { openedTypeId = null })
+    }
+}
+
+/** @param progress null as long as there is no reading to compare with. */
+@Composable
+private fun GoalRow(type: MeasurementType, goal: UserGoals, progress: GoalProgress?, onClick: () -> Unit) {
+    GroupRow(onClick = onClick, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+        TypeIcon(type)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val small = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(type.getDisplayName(LocalContext.current), Modifier.weight(1f))
+                if (progress != null) Text(progress.dateText(), style = small)
+            }
+            if (progress != null) {
+                val fraction = if (progress.isReached) 1f else progress.goalFraction ?: 0f
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    color = MaterialTheme.colorScheme.lineColor(type.color),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                )
+            }
+            Text(progress?.statusText() ?: LocaleUtils.formatMeasurement(goal.goalValue, type.unit), style = small)
+        }
+    }
+}

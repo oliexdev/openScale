@@ -23,16 +23,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,9 +70,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
+import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
+import com.health.openscale.ui.screen.dialog.NumberInputDialog
 import kotlinx.coroutines.delay
 
 /** Room for the number and its unit between the buttons of a [NumberStepper]. */
@@ -77,6 +88,7 @@ private val UnitWidth = 36.dp
  *
  * @param label what the number is, for screen readers.
  * @param muted for a number that nobody entered yet.
+ * @param isLarge for a sheet that is about this number only.
  * @param onUnitClick for a unit that can be switched.
  * @param onTextClick opens another editor instead of the keyboard (stones and pounds).
  */
@@ -91,24 +103,30 @@ fun NumberStepper(
     isInteger: Boolean = false,
     isError: Boolean = false,
     muted: Boolean = false,
+    isLarge: Boolean = false,
     onUnitClick: (() -> Unit)? = null,
+    unitClickLabel: String? = null,
     onTextClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+    val textStyle = (if (isLarge) MaterialTheme.typography.displaySmall else MaterialTheme.typography.bodyLarge).copy(
         color = if (muted) colors.onSurfaceVariant else colors.onSurface,
-        fontWeight = FontWeight.Medium,
+        fontWeight = if (isLarge) null else FontWeight.Medium,
     )
     Row(
-        modifier = modifier
+        modifier = if (isLarge) modifier.fillMaxWidth() else modifier
             .clip(CircleShape)
             .background(colors.surface)
             .border(2.dp, if (isError) colors.error else Color.Transparent, CircleShape)
             .height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(Icons.Default.Remove, stringResource(R.string.content_desc_decrease_value, label)) { onStep(false) }
-        Row(Modifier.width(StepperValueWidth), verticalAlignment = Alignment.CenterVertically) {
+        StepButton(Icons.Default.Remove, stringResource(R.string.content_desc_decrease_value, label), isLarge) { onStep(false) }
+        Row(
+            modifier = if (isLarge) Modifier.weight(1f) else Modifier.width(StepperValueWidth),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (onTextClick != null) {
                 Text(
                     text = text,
@@ -117,20 +135,66 @@ fun NumberStepper(
                     modifier = Modifier.weight(1f).clickable(onClick = onTextClick).padding(vertical = 12.dp),
                 )
             } else {
-                NumberInput(text, label, textStyle.copy(textAlign = TextAlign.End), isInteger, onTextChange, Modifier.weight(1f))
+                NumberInput(
+                    text, label, textStyle.copy(textAlign = if (isLarge) TextAlign.Start else TextAlign.End), isInteger, onTextChange,
+                    if (isLarge) Modifier.width(IntrinsicSize.Min).widthIn(min = 32.dp) else Modifier.weight(1f),
+                )
                 Text(
                     text = unit,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (isLarge) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium,
                     color = if (onUnitClick != null) colors.primary else colors.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier
-                        .then(if (onUnitClick != null) Modifier.clip(CircleShape).clickable(onClick = onUnitClick) else Modifier)
-                        .width(UnitWidth)
+                        .then(if (onUnitClick != null) Modifier.clip(CircleShape).clickable(onClickLabel = unitClickLabel, onClick = onUnitClick) else Modifier)
+                        .then(if (isLarge) Modifier else Modifier.width(UnitWidth))
                         .padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
                 )
             }
         }
-        StepButton(Icons.Default.Add, stringResource(R.string.content_desc_increase_value, label)) { onStep(true) }
+        StepButton(Icons.Default.Add, stringResource(R.string.content_desc_increase_value, label), isLarge) { onStep(true) }
+    }
+}
+
+/** [NumberStepper] for a value of [type]; [text] is as [LocaleUtils.numberInput] writes it. */
+@Composable
+fun NumberStepper(
+    type: MeasurementType,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onStep: (up: Boolean) -> Unit,
+    isError: Boolean = false,
+    muted: Boolean = false,
+    isLarge: Boolean = false,
+) {
+    val name = type.getDisplayName(LocalContext.current)
+    val isStones = type.unit == UnitType.ST
+    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
+    NumberStepper(
+        text = if (isStones) LocaleUtils.parseNumber(text)?.let { LocaleUtils.formatMeasurement(it, type.unit) } ?: "–" else text,
+        unit = type.unit.displayName,
+        label = name,
+        onTextChange = onTextChange,
+        onStep = onStep,
+        isInteger = type.inputType == InputFieldType.INT,
+        isError = isError,
+        muted = muted,
+        isLarge = isLarge,
+        onTextClick = if (isStones) ({ isDialogOpen = true }) else null,
+    )
+    if (isDialogOpen) {
+        NumberInputDialog(
+            title = stringResource(R.string.dialog_title_edit_value, name),
+            initialValue = LocaleUtils.parseNumber(text)?.toString().orEmpty(),
+            inputType = type.inputType,
+            unit = type.unit,
+            measurementIcon = type.icon,
+            iconBackgroundColor = Color(type.color),
+            onDismiss = { isDialogOpen = false },
+            onConfirm = {
+                onTextChange(it)
+                isDialogOpen = false
+            },
+        )
     }
 }
 
@@ -170,7 +234,7 @@ private fun NumberInput(
 }
 
 @Composable
-private fun StepButton(icon: ImageVector, description: String, onStep: () -> Unit) {
+private fun StepButton(icon: ImageVector, description: String, isLarge: Boolean, onStep: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val currentStep by rememberUpdatedState(onStep)
@@ -185,13 +249,18 @@ private fun StepButton(icon: ImageVector, description: String, onStep: () -> Uni
             delay(70)
         }
     }
-    IconButton(onClick = { if (!isRepeating) onStep() }, interactionSource = interactionSource) {
-        Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
+    val onClick = { if (!isRepeating) onStep() }
+    if (isLarge) {
+        FilledTonalIconButton(onClick, Modifier.size(56.dp), interactionSource = interactionSource) { Icon(icon, contentDescription = description) }
+    } else {
+        IconButton(onClick, interactionSource = interactionSource) {
+            Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
 /** The number in [text] one step up or down, as fine as people note the [unit]; never below zero. */
-fun steppedNumber(text: String, unit: UnitType, isInteger: Boolean, up: Boolean): String {
+fun steppedNumber(text: String, unit: UnitType, isInteger: Boolean, up: Boolean, decimalStep: Float = 0.1f): String {
     val current = LocaleUtils.parseNumber(text) ?: 0f
     val direction = if (up) 1 else -1
     if (isInteger) return (current.toInt() + direction).coerceAtLeast(0).toString()
@@ -202,7 +271,7 @@ fun steppedNumber(text: String, unit: UnitType, isInteger: Boolean, up: Boolean)
         }
         UnitType.CM -> current + direction * 0.5f
         UnitType.KCAL -> current + direction * 10f
-        else -> current + direction * 0.1f
+        else -> current + direction * decimalStep
     }
     return LocaleUtils.numberInput(next.coerceAtLeast(0f), unit)
 }

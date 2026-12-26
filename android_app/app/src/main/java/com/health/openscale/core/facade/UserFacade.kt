@@ -17,16 +17,16 @@
  */
 package com.health.openscale.core.facade
 
-import com.health.openscale.core.data.User
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.model.UserEvaluationContext
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.UserGoalsUseCases
 import com.health.openscale.core.usecase.UserUseCases
-import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Facade exposing user-related functionality to the UI layer.
@@ -68,9 +68,8 @@ class UserFacade @Inject constructor(
     suspend fun addUser(user: User): Result<Long> =
         userUseCases.addUser(user)
 
-    /** Update an existing user. */
-    suspend fun updateUser(user: User): Result<Unit> =
-        userUseCases.updateUser(user)
+    suspend fun editUser(userId: Int, change: (User) -> User): Result<Unit> =
+        userUseCases.editUser(userId, change)
 
     /** Delete all measurements for a user; returns number of deleted rows. */
     suspend fun deleteAllMeasurementsForUser(userId: Int): Result<Int> =
@@ -83,12 +82,8 @@ class UserFacade @Inject constructor(
     suspend fun deleteUser(user: User, reseatSelection: Boolean = true): Result<Int?> =
         userUseCases.deleteUser(user, reseatSelection)
 
-    suspend fun insertUserGoal(goal: UserGoals): Long {
-        return userGoalsUseCases.insertUserGoal(goal)
-    }
-
-    suspend fun updateUserGoal(goal: UserGoals) {
-        userGoalsUseCases.updateUserGoal(goal)
+    suspend fun saveUserGoal(goal: UserGoals) {
+        userGoalsUseCases.saveUserGoal(goal)
     }
 
     suspend fun deleteUserGoal(userId: Int, measurementTypeId: Int) {
@@ -103,4 +98,7 @@ class UserFacade @Inject constructor(
     fun observeProgress(userId: Int, types: List<MeasurementType>): Flow<List<GoalProgress>> {
         return userGoalsUseCases.observeProgress(userId, types)
     }
+
+    fun previewProgress(goal: UserGoals, type: MeasurementType): Flow<GoalProgress?> =
+        userGoalsUseCases.previewProgress(goal, type)
 }

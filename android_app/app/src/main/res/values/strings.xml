@@ -656,7 +656,7 @@
     <string name="settings_general_title">General Settings</string>
     <string name="settings_language_label">Language</string>
     <string name="settings_reminder_title">Reminder</string>
-    <string name="settings_reminder_enable_label">Reminder function</string>
+    <string name="settings_reminder_enable_label">Remind me</string>
     <string name="settings_reminder_text_label">Reminder text</string>
     <string name="settings_reminder_text_placeholder">Input reminder text here</string>
     <string name="settings_reminder_time_label">Time</string>
@@ -1256,4 +1256,27 @@
     <string name="evaluation_not_for_age">Not for this age</string>
     <string name="evaluation_every_age">Every age</string>
     <string name="evaluation_delete_band">Delete age group</string>
+    <string name="settings_types_active">%1$d active</string>
+    <string name="settings_backup_none">No backup</string>
+    <string name="settings_backup_paused">Backup paused</string>
+    <string name="settings_backup_on_day">Backed up %1$s</string>
+    <string name="settings_pure_black_hint">In the dark theme</string>
+    <string name="reminder_only_without_measurement">Only on days without a measurement</string>
+    <string name="reminder_allow_notifications">Allow notifications</string>
+    <string name="reminder_notifications_blocked">openScale is not allowed to remind you yet</string>
+    <string name="reminder_needs_a_day">At least one day is needed</string>
+    <string name="about_license">License</string>
+    <string name="file_logging_hint">Helps to find the cause of a problem</string>
+    <string name="activity_sedentary">Hardly any exercise</string>
+    <string name="activity_mild">Lightly active</string>
+    <string name="activity_moderate">Moderately active</string>
+    <string name="activity_heavy">Very active</string>
+    <string name="activity_extreme">Extremely active</string>
+    <string name="user_assisted_weighing_hint">For babies and pets</string>
+    <string name="user_height_unit_change">Height in %1$s, change to %2$s</string>
+    <string name="user_create">Create</string>
+    <string name="goal_add">Set goal</string>
+    <string name="goal_delete">Delete goal</string>
+    <string name="goal_forecast">At the current pace %1$s</string>
+    <string name="goal_end_before_start">The target date must be after the start date</string>
 </resources>

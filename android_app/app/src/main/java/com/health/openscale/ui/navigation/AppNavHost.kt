@@ -50,7 +50,6 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.health.openscale.R
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.rememberBackAction
@@ -61,19 +60,20 @@ import com.health.openscale.ui.screen.measurement.MeasurementFormScreen
 import com.health.openscale.ui.screen.measurement.MeasurementScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
+import com.health.openscale.ui.screen.settings.AppearanceScreen
 import com.health.openscale.ui.screen.settings.BluetoothDetailScreen
 import com.health.openscale.ui.screen.settings.BluetoothScreen
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
-import com.health.openscale.ui.screen.settings.GeneralSettingsScreen
+import com.health.openscale.ui.screen.settings.LanguageScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeEvaluationScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeFormulaScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeSettingsScreen
+import com.health.openscale.ui.screen.settings.ReminderScreen
 import com.health.openscale.ui.screen.settings.SettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsViewModel
 import com.health.openscale.ui.screen.settings.UserDetailScreen
-import com.health.openscale.ui.screen.settings.UserSettingsScreen
 import com.health.openscale.ui.screen.table.TableScreen
 import com.health.openscale.ui.shared.SharedViewModel
 
@@ -146,16 +146,10 @@ fun AppNavHost(
             composable(Routes.SETTINGS) {
                 ListDetailRoute(
                     navController = navController,
-                    defaultKey = Routes.GENERAL_SETTINGS,
+                    defaultKey = Routes.MEASUREMENT_TYPES,
                     detailRoute = { route -> route },
                     list = { openedRoute, openDetail ->
-                        AppPage(stringResource(R.string.route_title_settings)) { SettingsScreen(
-                            navController = navController,
-                            sharedViewModel = sharedViewModel,
-                            settingsViewModel = settingsViewModel,
-                            selectedRoute = openedRoute,
-                            onOpenItem = openDetail
-                        ) }
+                        SettingsScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel, openedRoute, openDetail)
                     },
                     detail = { route ->
                         SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack = null)
@@ -167,20 +161,9 @@ fun AppNavHost(
                     SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack)
                 }
             }
-            composable(
-                route = "${Routes.USER_DETAIL}?id={id}", // Argument in route pattern
-                arguments = listOf(navArgument("id") {
-                    type = NavType.IntType
-                    defaultValue = -1 // Indicates a new user if ID is -1 (or not passed)
-                })
-            ) { backStackEntry ->
-                val userId = backStackEntry.arguments?.getInt("id") ?: -1
-                LegacyPage(sharedViewModel, onBack) { UserDetailScreen(
-                    navController = navController,
-                    userId = userId,
-                    sharedViewModel = sharedViewModel,
-                    settingsViewModel = settingsViewModel
-                ) }
+            val idArguments = listOf(navArgument("id") { type = NavType.IntType })
+            composable(Routes.USER_DETAIL, idArguments) { entry ->
+                UserDetailScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
             }
             composable(
                 route = Routes.MEASUREMENT,
@@ -201,7 +184,6 @@ fun AppNavHost(
                     onDeleted = { if (!navController.popBackStack(Routes.MEASUREMENT, inclusive = true)) onBack() },
                 )
             }
-            val idArguments = listOf(navArgument("id") { type = NavType.IntType })
             composable(Routes.MEASUREMENT_TYPE_DETAIL, idArguments) { entry ->
                 MeasurementTypeDetailScreen(entry.idArgument, navController, sharedViewModel, settingsViewModel, onBack)
             }
@@ -249,8 +231,9 @@ private fun isSubPage(entry: NavBackStackEntry) = entry.destination.route !in Ro
 
 /** Settings categories listed on the settings screen. */
 private val settingsCategoryRoutes = listOf(
-    Routes.GENERAL_SETTINGS,
-    Routes.USER_SETTINGS,
+    Routes.REMINDER_SETTINGS,
+    Routes.APPEARANCE_SETTINGS,
+    Routes.LANGUAGE_SETTINGS,
     Routes.MEASUREMENT_TYPES,
     Routes.BLUETOOTH_SETTINGS,
     Routes.DATA_MANAGEMENT_SETTINGS,
@@ -268,10 +251,9 @@ private fun SettingsCategoryScreen(
     onBack: (() -> Unit)?,
 ) {
     when (route) {
-        Routes.GENERAL_SETTINGS -> LegacyPage(sharedViewModel, onBack) { GeneralSettingsScreen(sharedViewModel, settingsViewModel) }
-        Routes.USER_SETTINGS -> LegacyPage(sharedViewModel, onBack) {
-            UserSettingsScreen(sharedViewModel, settingsViewModel, onEditUser = { navController.navigate(Routes.userDetail(it)) })
-        }
+        Routes.REMINDER_SETTINGS -> ReminderScreen(sharedViewModel, settingsViewModel, onBack)
+        Routes.APPEARANCE_SETTINGS -> AppearanceScreen(sharedViewModel, onBack)
+        Routes.LANGUAGE_SETTINGS -> LanguageScreen(sharedViewModel, onBack)
         Routes.MEASUREMENT_TYPES -> MeasurementTypeSettingsScreen(
             sharedViewModel = sharedViewModel,
             settingsViewModel = settingsViewModel,
@@ -282,7 +264,7 @@ private fun SettingsCategoryScreen(
             BluetoothScreen(navController = navController, sharedViewModel = sharedViewModel, bluetoothViewModel = bluetoothViewModel)
         }
         Routes.DATA_MANAGEMENT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { DataManagementSettingsScreen(settingsViewModel = settingsViewModel) }
-        Routes.ABOUT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { AboutScreen(navController = navController, sharedViewModel = sharedViewModel) }
+        Routes.ABOUT_SETTINGS -> AboutScreen(sharedViewModel, onBack)
     }
 }
 

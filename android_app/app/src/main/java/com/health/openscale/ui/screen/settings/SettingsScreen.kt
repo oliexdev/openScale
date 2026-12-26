@@ -1,6 +1,6 @@
 /*
  * openScale
- * Copyright (C) 2025 olie.xdev <olie.xdeveloper@googlemail.com>
+ * Copyright (C) 2026 olie.xdev <olie.xdeveloper@googlemail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,161 +17,115 @@
  */
 package com.health.openscale.ui.screen.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
+import com.health.openscale.core.data.AutoBackupState
+import com.health.openscale.core.data.SupportedLanguage
+import com.health.openscale.core.data.ThemeMode
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.navigation.Routes
+import com.health.openscale.ui.screen.components.AppPage
+import com.health.openscale.ui.screen.components.MainActions
+import com.health.openscale.ui.screen.components.PageColumn
+import com.health.openscale.ui.screen.components.RowGroup
+import com.health.openscale.ui.screen.components.ValueRow
 import com.health.openscale.ui.shared.SharedViewModel
 
-/**
- * Represents an item in the main settings screen.
- *
- * @param label The text label displayed for the settings item.
- * @param icon The [ImageVector] to be displayed as an icon for the item.
- * @param route The navigation route associated with this settings item.
- * @param contentDescription Optional content description for the icon, for accessibility.
- */
-data class SettingsItem(
-    val label: String,
-    val icon: ImageVector,
-    val route: String,
-    val contentDescription: String? = null
-)
-
-/**
- * Composable function for the main settings screen.
- * It displays a list of settings categories that the user can navigate to.
- *
- * @param navController The [NavController] used for navigating to different settings screens.
- * @param sharedViewModel The [SharedViewModel] used to update shared UI elements like the top bar title.
- * @param settingsViewModel The [SettingsViewModel], passed for consistency but not directly used in this screen's primary logic.
- * @param selectedRoute Route of the category shown in the detail pane, highlighted in the list.
- * @param onOpenItem Opens a category in the detail pane; `null` navigates to its screen instead.
- */
+/** @param selectedRoute the page that stands beside the list, if there is room for two. */
 @Composable
 fun SettingsScreen(
     navController: NavController,
     sharedViewModel: SharedViewModel,
     settingsViewModel: SettingsViewModel,
-    selectedRoute: String? = null,
-    onOpenItem: ((String) -> Unit)? = null
+    bluetoothViewModel: BluetoothViewModel,
+    selectedRoute: String?,
+    onOpen: (route: String) -> Unit,
 ) {
-    // Define strings for titles and content descriptions in the Composable context
-    val generalSettingsLabel = stringResource(R.string.settings_item_general)
-    val userSettingsLabel = stringResource(R.string.settings_item_user)
-    val measurementTypesLabel = stringResource(R.string.settings_item_measurement_types)
-    val bluetoothLabel = stringResource(R.string.settings_item_bluetooth)
-    val dataManagementLabel = stringResource(R.string.settings_item_data_management)
-    val aboutLabel = stringResource(R.string.settings_item_about)
+    val types by sharedViewModel.measurementTypes.collectAsStateWithLifecycle()
+    val scale by bluetoothViewModel.savedDevice.collectAsStateWithLifecycle()
+    val themeMode by sharedViewModel.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
+    val languageCode by sharedViewModel.appLanguageCode.collectAsStateWithLifecycle(null)
 
-    val items = listOf(
-        SettingsItem(
-            label = generalSettingsLabel,
-            icon = Icons.Default.Tune,
-            route = Routes.GENERAL_SETTINGS,
-            contentDescription = generalSettingsLabel
-        ),
-        SettingsItem(
-            label = userSettingsLabel,
-            icon = Icons.Default.Person,
-            route = Routes.USER_SETTINGS,
-            contentDescription = userSettingsLabel
-        ),
-        SettingsItem(
-            label = measurementTypesLabel,
-            icon = Icons.Default.Edit,
-            route = Routes.MEASUREMENT_TYPES,
-            contentDescription = measurementTypesLabel
-        ),
-        SettingsItem(
-            label = bluetoothLabel,
-            icon = Icons.Filled.Bluetooth,
-            route = Routes.BLUETOOTH_SETTINGS,
-            contentDescription = bluetoothLabel
-        ),
-        SettingsItem(
-            label = dataManagementLabel,
-            icon = Icons.Filled.Storage,
-            route = Routes.DATA_MANAGEMENT_SETTINGS,
-            contentDescription = dataManagementLabel
-        ),
-        SettingsItem(
-            label = aboutLabel,
-            icon = Icons.Default.Info,
-            route = Routes.ABOUT_SETTINGS,
-            contentDescription = aboutLabel
-        )
-    )
-
-    val settingsScreenTitle = stringResource(R.string.route_title_settings)
-    // As the list beside a detail pane (a category is shown), that category owns the top bar.
-    if (selectedRoute == null) {
-        LaunchedEffect(Unit) {
-            sharedViewModel.setTopBarTitle(settingsScreenTitle)
-            sharedViewModel.setTopBarActions(emptyList())
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(all = 8.dp) // Add some overall padding to the column
-            .verticalScroll(rememberScrollState())
-        ) {
-        items.forEach { item ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth() // Make card take full width
-                    .padding(vertical = 8.dp) // Consistent vertical padding
-                    .clickable {
-                        if (onOpenItem != null) onOpenItem(item.route) else navController.navigate(item.route)
-                    }
-            ) {
-                ListItem(
-                    colors = if (item.route == selectedRoute) {
-                        ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                    } else {
-                        ListItemDefaults.colors()
-                    },
-                    headlineContent = {
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.contentDescription ?: item.label // Fallback CD
-                        )
-                    }
+    AppPage(
+        title = stringResource(R.string.route_title_settings),
+        actions = { MainActions(navController, sharedViewModel, bluetoothViewModel) },
+    ) {
+        PageColumn {
+            @Composable
+            fun Item(icon: ImageVector, @StringRes title: Int, route: String, value: String? = null) = ValueRow(
+                title = stringResource(title),
+                value = value,
+                selected = route == selectedRoute,
+                leading = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = { onOpen(route) },
+            )
+            RowGroup {
+                val active = types.count { it.visibility != TypeVisibility.HIDDEN && it.key !in typesWithoutSettings }
+                Item(
+                    Icons.Default.Tune, R.string.settings_item_measurement_types, Routes.MEASUREMENT_TYPES,
+                    stringResource(R.string.settings_types_active, active),
                 )
+                Item(
+                    Icons.Default.Bluetooth, R.string.measurement_source_scale, Routes.BLUETOOTH_SETTINGS,
+                    scale?.name ?: stringResource(R.string.evaluation_none),
+                )
+                Item(Icons.Outlined.Notifications, R.string.settings_reminder_title, Routes.REMINDER_SETTINGS, reminderSummary(sharedViewModel))
+            }
+            RowGroup {
+                Item(Icons.Outlined.Storage, R.string.settings_item_data_management, Routes.DATA_MANAGEMENT_SETTINGS, backupSummary(settingsViewModel))
+            }
+            RowGroup {
+                Item(Icons.Outlined.Palette, R.string.settings_appearance_title, Routes.APPEARANCE_SETTINGS, stringResource(themeMode.displayNameResId))
+                Item(
+                    Icons.Outlined.Language, R.string.settings_language_label, Routes.LANGUAGE_SETTINGS,
+                    SupportedLanguage.fromCode(languageCode)?.nativeDisplayName ?: stringResource(R.string.theme_system),
+                )
+                Item(Icons.Outlined.Info, R.string.about_screen_title, Routes.ABOUT_SETTINGS)
             }
         }
+    }
+}
+
+@Composable
+private fun reminderSummary(sharedViewModel: SharedViewModel): String {
+    val isEnabled by sharedViewModel.reminderEnabled.collectAsStateWithLifecycle(false)
+    val days by sharedViewModel.reminderDays.collectAsStateWithLifecycle(emptySet())
+    val hour by sharedViewModel.reminderHour.collectAsStateWithLifecycle(0)
+    val minute by sharedViewModel.reminderMinute.collectAsStateWithLifecycle(0)
+    if (!isEnabled) return stringResource(R.string.switch_off)
+
+    val on = weekDays().filter { it.name in days }
+    val dayText = when (on.size) {
+        7 -> stringResource(R.string.interval_daily)
+        in 0..3 -> on.map { stringResource(it.shortNameResId) }.joinToString()
+        else -> LocaleUtils.formatDays(on.size)
+    }
+    return "$dayText, ${LocaleUtils.formatTime(todayAt(hour, minute))}"
+}
+
+@Composable
+private fun backupSummary(settingsViewModel: SettingsViewModel): String {
+    val state by settingsViewModel.autoBackupState.collectAsStateWithLifecycle()
+    val lastBackup by settingsViewModel.autoBackupLastSuccessfulTimestamp.collectAsStateWithLifecycle()
+    return when {
+        state == AutoBackupState.OFF -> stringResource(R.string.settings_backup_none)
+        state == AutoBackupState.PAUSED || lastBackup == 0L -> stringResource(R.string.settings_backup_paused)
+        else -> stringResource(R.string.settings_backup_on_day, LocaleUtils.toLocalDate(lastBackup).format(LocaleUtils.dateFormatter("dMMM")))
     }
 }
