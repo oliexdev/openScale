@@ -52,12 +52,14 @@ object Routes {
     const val MEASUREMENT_TYPE_DETAIL = "settings/type?id={id}"
     const val MEASUREMENT_TYPE_FORMULA = "settings/type/{id}/formula"
     const val MEASUREMENT_TYPE_EVALUATION = "settings/type/{id}/evaluation"
-    const val BLUETOOTH_SETTINGS = "settings/bluetooth"
-    const val BLUETOOTH_DETAIL = "settings/bluetoothDetail"
+    const val SCALE_SETTINGS = "settings/scale"
     const val DATA_MANAGEMENT_SETTINGS = "settings/dataManagement"
     const val ABOUT_SETTINGS = "settings/about"
     const val TABLE_DRILLDOWN = "table_drilldown?start={start}&end={end}"
     const val REPORT = "report"
+    const val SCALE_SEARCH = "scale/search"
+    const val WEIGHING = "scale/weighing"
+    const val WEIGHED = "scale/weighed/{ids}"
     const val HISTORY = "history?type={type}&start={start}&end={end}"
 
     // Routes with parameters
@@ -74,6 +76,9 @@ object Routes {
     /** @param measurementId null for a new measurement. */
     fun measurementForm(measurementId: Int?, userId: Int) =
         "measurementForm?measurementId=${measurementId ?: -1}&userId=$userId"
+
+    /** The measurements a scale has just sent. */
+    fun weighed(measurementIds: List<Int>) = "scale/weighed/${measurementIds.joinToString(",")}"
 
     /** @param startMillis with [endMillis] (both inclusive) a fixed period instead of the saved time range. */
     fun history(typeId: Int, startMillis: Long = -1, endMillis: Long = -1) =

@@ -45,6 +45,7 @@ import com.health.openscale.ui.screen.components.MainActions
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.RowGroup
 import com.health.openscale.ui.screen.components.ValueRow
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 
 /** @param selectedRoute the page that stands beside the list, if there is room for two. */
@@ -81,9 +82,12 @@ fun SettingsScreen(
                     Icons.Default.Tune, R.string.settings_item_measurement_types, Routes.MEASUREMENT_TYPES,
                     stringResource(R.string.settings_types_active, active),
                 )
-                Item(
-                    Icons.Default.Bluetooth, R.string.measurement_source_scale, Routes.BLUETOOTH_SETTINGS,
-                    scale?.name ?: stringResource(R.string.evaluation_none),
+                ValueRow(
+                    title = stringResource(R.string.measurement_source_scale),
+                    value = scale?.label ?: stringResource(R.string.evaluation_none),
+                    selected = selectedRoute == Routes.SCALE_SETTINGS,
+                    leading = { Icon(Icons.Default.Bluetooth, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { if (scale == null) navController.navigate(Routes.SCALE_SEARCH) else onOpen(Routes.SCALE_SETTINGS) },
                 )
                 Item(Icons.Outlined.Notifications, R.string.settings_reminder_title, Routes.REMINDER_SETTINGS, reminderSummary(sharedViewModel))
             }

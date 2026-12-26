@@ -374,6 +374,27 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
+    fun moveToUser_carriesOverFromTheNewUsersHistory() = runBlocking<Unit> {
+        val other = repo.insertUser(repo.getUserById(userId).first()!!.copy(id = 0, name = "o")).toInt()
+        suspend fun save(user: Int, timestamp: Long, vararg values: MeasurementValue) =
+            crud.saveMeasurement(Measurement(userId = user, timestamp = timestamp), values.toList()).getOrThrow()
+        save(other, 1_000L, MeasurementValue(measurementId = 0, typeId = waistId, floatValue = 90f))
+        val id = save(
+            userId, 2_000L,
+            MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f),
+            MeasurementValue(measurementId = 0, typeId = waistId, floatValue = 70f, inherited = true),
+            MeasurementValue(measurementId = 0, typeId = neckId, floatValue = 35f, inherited = true),
+        )
+
+        crud.moveToUser(repo.getMeasurementWithValuesById(id).first()!!, other).getOrThrow()
+
+        assertThat(repo.getMeasurementsWithValuesForUser(other).first().map { it.measurement.id }).contains(id)
+        assertThat(valuesOf(id, weightId).single().floatValue).isEqualTo(81.4f)
+        assertThat(valuesOf(id, waistId).single().run { floatValue to inherited }).isEqualTo(90f to true)
+        assertThat(valuesOf(id, neckId)).isEmpty()
+    }
+
+    @Test
     fun restoreMeasurement_bringsBackTheStoredValues() = runBlocking<Unit> {
         val user = insertAmputee()
         val id = crud.saveMeasurement(

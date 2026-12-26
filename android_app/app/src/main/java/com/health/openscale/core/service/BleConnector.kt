@@ -30,6 +30,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SnackbarEvent
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -42,10 +43,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Manages Bluetooth connections to scale devices, handling the connection lifecycle,
@@ -88,8 +89,12 @@ class BleConnector(
     val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
 
     private val _connectionError = MutableStateFlow<String?>(null)
-    /** Emits an error message if a connection or operational error occurs, null otherwise. */
+    /** Emits what went wrong with the scale since the last connection attempt, null otherwise. */
     val connectionError: StateFlow<String?> = _connectionError.asStateFlow()
+
+    private val _deviceMessage = MutableStateFlow<String?>(null)
+    /** Emits the latest message of the scale's driver since the last connection attempt. */
+    val deviceMessage: StateFlow<String?> = _deviceMessage.asStateFlow()
 
     private val _userInteractionRequiredEvent =
         MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
@@ -99,33 +104,22 @@ class BleConnector(
     private var communicatorJob: Job? = null // Job for observing events from the activeCommunicator.
     private var disconnectTimeoutJob: Job? = null // Job for handling disconnect timeouts.
 
-    private val savedBurstSignal = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 64)
-    private val pendingSavedCount = AtomicInteger(0)
-    @Volatile private var lastSavedArgs: List<Any> = emptyList()
+    private val _incomingMeasurements = MutableStateFlow<List<Int?>>(emptyList())
+    /** Ids saved since the scale was last quiet; null stands for a measurement that was not worth saving. */
+    val incomingMeasurements: StateFlow<List<Int?>> = _incomingMeasurements.asStateFlow()
+
+    private val _savedMeasurements = MutableSharedFlow<List<Int>>(extraBufferCapacity = 1)
+    /** The ids of [incomingMeasurements] once the scale is quiet; empty if nothing was worth saving. */
+    val savedMeasurements: SharedFlow<List<Int>> = _savedMeasurements.asSharedFlow()
 
     init {
         scope.launch {
-            savedBurstSignal
+            _incomingMeasurements
                 .debounce(700.milliseconds)
-                .collect {
-                    val count = pendingSavedCount.getAndSet(0)
-                    if (count <= 0) return@collect
-
-                    if (count == 1) {
-                        _snackbarEvents.emit(
-                            SnackbarEvent(
-                                messageResId = R.string.bluetooth_connector_measurement_saved,
-                                messageFormatArgs = lastSavedArgs
-                            )
-                        )
-                    } else {
-                        _snackbarEvents.tryEmit(
-                            SnackbarEvent(
-                                messageResId = R.string.saved_measurements_message,
-                                messageFormatArgs = listOf(count)
-                            )
-                        )
-                    }
+                .filter { it.isNotEmpty() }
+                .collect { burst ->
+                    _incomingMeasurements.update { it.drop(burst.size) }
+                    _savedMeasurements.emit(burst.filterNotNull())
                 }
         }
     }
@@ -152,13 +146,13 @@ class BleConnector(
             _connectionStatus.value = ConnectionStatus.CONNECTING
             _connectedDeviceAddress.value = deviceInfo.address
             _connectedDeviceName.value = deviceInfo.name
-            _connectionError.value = null // Clear previous errors.
+            _connectionError.value = null
+            _deviceMessage.value = null
 
             activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
                 LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName (scale id '${deviceInfo.scaleId}'). Connection ABORTED.")
-                _connectionError.value = "Driver for $deviceDisplayName not found or internal error."
                 _snackbarEvents.tryEmit(
                     SnackbarEvent(
                         messageResId = R.string.bluetooth_connector_scale_not_recognized,
@@ -253,12 +247,6 @@ class BleConnector(
                 _connectionStatus.value = ConnectionStatus.BROADCAST_LISTENING
                 _connectedDeviceAddress.value = event.deviceAddress
                 _connectedDeviceName.value = deviceInfo.name
-                _snackbarEvents.tryEmit(
-                    SnackbarEvent(
-                        messageResId = R.string.bluetooth_connector_listening_for_device,
-                        messageFormatArgs = listOf(deviceDisplayName)
-                    )
-                )
             }
 
             is BluetoothEvent.BroadcastComplete -> {
@@ -270,12 +258,6 @@ class BleConnector(
                     _connectionStatus.value = ConnectionStatus.DISCONNECTED
                     _connectedDeviceAddress.value = null
                     _connectedDeviceName.value = null
-                    _snackbarEvents.tryEmit(
-                        SnackbarEvent(
-                            messageResId = R.string.bluetooth_connector_broadcast_complete,
-                            messageFormatArgs = listOf(deviceDisplayName)
-                        )
-                    )
                     releaseActiveCommunicator(logPrefix = "BroadcastComplete: ")
                 } else {
                     LogManager.w(TAG, "BroadcastComplete for unexpected address ${event.deviceAddress} (state=${_connectionStatus.value})")
@@ -289,12 +271,6 @@ class BleConnector(
                     _connectionStatus.value = ConnectionStatus.CONNECTED
                     _connectedDeviceAddress.value = event.deviceAddress
                     _connectedDeviceName.value = event.deviceName
-                    _snackbarEvents.tryEmit(
-                        SnackbarEvent(
-                            messageResId = R.string.bluetooth_connector_connected_to,
-                            messageFormatArgs = listOf(event.deviceName)
-                        )
-                    )
                     _connectionError.value = null
                 }
             }
@@ -318,14 +294,8 @@ class BleConnector(
                 disconnectTimeoutJob?.cancel()
                 if (_connectedDeviceAddress.value == event.deviceAddress ||
                     _connectionStatus.value == ConnectionStatus.CONNECTING) {
-                    _snackbarEvents.tryEmit(
-                        SnackbarEvent(
-                            messageResId = R.string.bluetooth_connector_connection_failed,
-                            messageFormatArgs = listOf(deviceDisplayName, event.error)
-                        )
-                    )
                     _connectionStatus.value = ConnectionStatus.FAILED
-                    _connectionError.value = "Connection to $deviceDisplayName failed: ${event.error}"
+                    _connectionError.value = event.error
                     _connectedDeviceAddress.value = null
                     _connectedDeviceName.value = null
                     releaseActiveCommunicator(logPrefix = "ConnectionFailed event: ")
@@ -341,25 +311,12 @@ class BleConnector(
 
             is BluetoothEvent.DeviceMessage -> {
                 LogManager.d(TAG, "Event: Message from $deviceDisplayName: ${event.message}")
-                _snackbarEvents.tryEmit(
-                    SnackbarEvent(
-                        messageResId = R.string.bluetooth_connector_device_message,
-                        messageFormatArgs = listOf(deviceDisplayName, event.message)
-                    )
-                )
+                _deviceMessage.value = event.message
             }
 
             is BluetoothEvent.Error -> {
                 LogManager.e(TAG, "Event: Error from $deviceDisplayName: ${event.error}")
-
-                _snackbarEvents.tryEmit(
-                    SnackbarEvent(
-                        messageResId = R.string.bluetooth_connector_device_error,
-                        messageFormatArgs = listOf(deviceDisplayName, event.error)
-                    )
-                )
-
-                _connectionError.value = "Error with $deviceDisplayName: ${event.error}"
+                _connectionError.value = event.error
                 if (_connectionStatus.value == ConnectionStatus.CONNECTING ||
                     _connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING
                 ) {
@@ -487,12 +444,9 @@ class BleConnector(
             }
 
             try {
-                if (measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)) {
-                    LogManager.i(TAG, "Measurement from $deviceName for User $currentAppUserId saved. Values: ${values.size}")
-                    pendingSavedCount.incrementAndGet()
-                    lastSavedArgs = listOf(measurementData[MeasurementType.WEIGHT]?.value ?: 0f, deviceName)
-                    savedBurstSignal.tryEmit(Unit)
-                }
+                val savedId = measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)
+                if (savedId != null) LogManager.i(TAG, "Measurement from $deviceName saved. Values: ${values.size}")
+                _incomingMeasurements.update { it + savedId }
             } catch (e: Exception) {
                 LogManager.e(TAG, "Error saving measurement from $deviceName.", e)
                 _snackbarEvents.tryEmit(

@@ -685,6 +685,10 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override val connectedDeviceAddress = MutableStateFlow<String?>(null)
     override val connectionStatus = MutableStateFlow(ConnectionStatus.NONE)
     override val connectionError = MutableStateFlow<String?>(null)
+    override val deviceMessage = MutableStateFlow<String?>(null)
+    override val incomingMeasurements = MutableStateFlow<List<Int?>>(emptyList())
+    override val savedMeasurements = MutableSharedFlow<List<Int>>()
+    override val isBluetoothOn = MutableStateFlow(true)
     override val pendingUserInteractionEvent = MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
     override val savedDevice = MutableStateFlow<ScannedDeviceInfo?>(scale)
     override val savedDeviceSupport = MutableStateFlow<DeviceSupport?>(scaleFactory.identify(scale))
@@ -704,7 +708,6 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override fun saveAsPreferred(device: ScannedDeviceInfo) {}
     override fun removeSavedDevice() {}
     override fun setSavedTuning(profile: TuningProfile) {}
-    override fun clearErrors() {}
     override fun clearPendingUserInteraction() {}
     override fun provideUserInteractionFeedback(type: BluetoothEvent.UserInteractionType, feedbackData: Any) {}
     override fun isBluetoothEnabled() = true

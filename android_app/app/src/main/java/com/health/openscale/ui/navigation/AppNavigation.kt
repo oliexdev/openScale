@@ -44,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,19 +56,23 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.core.layout.WindowSizeClass
-import com.health.openscale.ui.screen.dialog.AssistedWeighingDialog
-import com.health.openscale.ui.screen.dialog.BluetoothUserInteractionDialog
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.R
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.SettingsViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
 
 /**
  * The app shell: main navigation (bottom bar, or a rail on wide windows), snackbars and the dialogs
@@ -83,7 +86,6 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val bluetoothViewModel: BluetoothViewModel = hiltViewModel()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
-    val allUsers by sharedViewModel.allUsers.collectAsState()
 
     val windowSize = currentWindowAdaptiveInfoV2().windowSizeClass
     val isMediumWidth = windowSize.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -113,15 +115,7 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
 
     SnackbarEvents(snackbarHostState, sharedViewModel, settingsViewModel, bluetoothViewModel)
 
-    AssistedWeighingDialog(
-        sharedViewModel = sharedViewModel,
-        bluetoothViewModel = bluetoothViewModel,
-        allUsers = allUsers
-    )
-    BluetoothUserInteractionDialog(
-        bluetoothViewModel = bluetoothViewModel,
-        sharedViewModel = sharedViewModel
-    )
+    ScaleEvents(navController, sharedViewModel, bluetoothViewModel)
 
     Row {
         if (useRail) MainNavigationRail(activeMainRoute, navigateToMainRoute)
@@ -147,6 +141,34 @@ fun AppNavigation(sharedViewModel: SharedViewModel) {
                 bluetoothViewModel = bluetoothViewModel,
                 modifier = Modifier.padding(bottomBarPadding).consumeWindowInsets(bottomBarPadding),
             )
+        }
+    }
+}
+
+/** Opens the weighing page when the scale asks something, closes it when it is done, and stands in for it meanwhile. */
+@Composable
+private fun ScaleEvents(navController: NavHostController, sharedViewModel: SharedViewModel, bluetoothViewModel: BluetoothViewModel) {
+    LaunchedEffect(navController, sharedViewModel, bluetoothViewModel) {
+        fun isWeighing() = navController.currentDestination?.route == Routes.WEIGHING
+        launch {
+            bluetoothViewModel.savedMeasurements.filter { it.isNotEmpty() }.collect { ids ->
+                if (isWeighing()) navController.popBackStack()
+                sharedViewModel.showWeighed(ids) { navController.navigate(Routes.weighed(ids)) }
+            }
+        }
+        launch {
+            bluetoothViewModel.pendingUserInteractionEvent.filterNotNull().collect {
+                if (!isWeighing() && !navController.popBackStack(Routes.WEIGHING, inclusive = false)) navController.navigate(Routes.WEIGHING)
+            }
+        }
+        // Without the first value, which is an old message after a rotation.
+        merge(bluetoothViewModel.deviceMessage.drop(1), bluetoothViewModel.connectionError.drop(1)).filterNotNull().collect { message ->
+            if (!isWeighing()) {
+                sharedViewModel.showSnackbar(
+                    messageResId = R.string.bluetooth_connector_device_message,
+                    formatArgs = listOf(bluetoothViewModel.savedDevice.value?.label.orEmpty(), message),
+                )
+            }
         }
     }
 }

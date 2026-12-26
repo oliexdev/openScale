@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-package com.health.openscale.ui.screen.settings
+package com.health.openscale.ui.screen.scale
 
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.Composable
@@ -27,8 +27,10 @@ import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.facade.BluetoothFacade
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.service.ScannedDeviceInfo
+import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SnackbarEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -36,7 +38,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import javax.inject.Inject
 
 /**
  * ViewModel bridging the [com.health.openscale.core.facade.BluetoothFacade] and the UI.
@@ -65,6 +66,11 @@ class BluetoothViewModel @Inject constructor(
     val connectionStatus = bt.connectionStatus
     val connectionError = bt.connectionError
 
+    val deviceMessage = bt.deviceMessage
+    val incomingMeasurements = bt.incomingMeasurements
+    val savedMeasurements = bt.savedMeasurements
+    val isBluetoothOn = bt.isBluetoothOn
+
     val pendingUserInteractionEvent = bt.pendingUserInteractionEvent
     val savedDevice = bt.savedDevice
     val savedDeviceSupport = bt.savedDeviceSupport
@@ -91,8 +97,13 @@ class BluetoothViewModel @Inject constructor(
         settingsFacade.setAutoConnectOnStartup(enabled)
     }
 
+    /** The mode only records what the scale sends, so it needs the log file. */
     fun setDeveloperMode(enabled: Boolean) = viewModelScope.launch {
         settingsFacade.setDeveloperModeEnabled(enabled)
+        if (enabled && !settingsFacade.isFileLoggingEnabled.first()) {
+            settingsFacade.setFileLoggingEnabled(true)
+            LogManager.updateLoggingPreference(true)
+        }
     }
     // --- Snackbar events for UI ---
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(replay = 0, extraBufferCapacity = 1)
@@ -147,8 +158,6 @@ class BluetoothViewModel @Inject constructor(
     fun removeSavedDevice() { bt.removeSavedDevice() }
 
     fun setSavedTuning(profile: TuningProfile) = bt.setSavedTuning(profile)
-
-    fun clearAllErrors() = bt.clearErrors()
 
     fun provideUserInteractionFeedback(type: BluetoothEvent.UserInteractionType, feedbackData: Any) =
         bt.provideUserInteractionFeedback(type, feedbackData)

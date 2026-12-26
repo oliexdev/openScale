@@ -41,6 +41,10 @@ class FakeBluetoothFacade : BluetoothFacade {
     override val connectedDeviceAddress = MutableStateFlow<String?>(null)
     override val connectionStatus = MutableStateFlow(ConnectionStatus.NONE)
     override val connectionError = MutableStateFlow<String?>(null)
+    override val deviceMessage = MutableStateFlow<String?>(null)
+    override val incomingMeasurements = MutableStateFlow<List<Int?>>(emptyList())
+    override val savedMeasurements = MutableSharedFlow<List<Int>>()
+    override val isBluetoothOn = MutableStateFlow(true)
     override val pendingUserInteractionEvent = MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
     override val savedDevice = MutableStateFlow<ScannedDeviceInfo?>(null)
     override val savedDeviceSupport = MutableStateFlow<DeviceSupport?>(null)
@@ -55,7 +59,6 @@ class FakeBluetoothFacade : BluetoothFacade {
     var savedAsPreferred: ScannedDeviceInfo? = null
     var removeSavedDeviceCalled = false
     var lastSavedTuning: TuningProfile? = null
-    var clearErrorsCalled = false
     var clearPendingCalled = false
     var feedback: Pair<BluetoothEvent.UserInteractionType, Any>? = null
     var closeCalled = false
@@ -68,7 +71,6 @@ class FakeBluetoothFacade : BluetoothFacade {
     override fun saveAsPreferred(device: ScannedDeviceInfo) { savedAsPreferred = device }
     override fun removeSavedDevice() { removeSavedDeviceCalled = true }
     override fun setSavedTuning(profile: TuningProfile) { lastSavedTuning = profile }
-    override fun clearErrors() { clearErrorsCalled = true }
     override fun clearPendingUserInteraction() { clearPendingCalled = true }
     override fun provideUserInteractionFeedback(type: BluetoothEvent.UserInteractionType, feedbackData: Any) {
         feedback = type to feedbackData

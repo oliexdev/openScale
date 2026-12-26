@@ -103,7 +103,7 @@ import com.health.openscale.ui.screen.components.ValueRow
 import com.health.openscale.ui.screen.components.WindowLayout
 import com.health.openscale.ui.screen.components.rangeTitle
 import com.health.openscale.ui.screen.components.windowLayout
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import com.health.openscale.ui.shared.SharedViewModel.UiState

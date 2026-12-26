@@ -59,11 +59,13 @@ import com.health.openscale.ui.screen.insights.ReportScreen
 import com.health.openscale.ui.screen.measurement.MeasurementFormScreen
 import com.health.openscale.ui.screen.measurement.MeasurementScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
+import com.health.openscale.ui.screen.scale.ScaleSearchScreen
+import com.health.openscale.ui.screen.scale.ScaleSettingsScreen
+import com.health.openscale.ui.screen.scale.WeighedScreen
+import com.health.openscale.ui.screen.scale.WeighingScreen
 import com.health.openscale.ui.screen.settings.AboutScreen
 import com.health.openscale.ui.screen.settings.AppearanceScreen
-import com.health.openscale.ui.screen.settings.BluetoothDetailScreen
-import com.health.openscale.ui.screen.settings.BluetoothScreen
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
 import com.health.openscale.ui.screen.settings.LanguageScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
@@ -193,12 +195,24 @@ fun AppNavHost(
             composable(Routes.MEASUREMENT_TYPE_EVALUATION, idArguments) { entry ->
                 MeasurementTypeEvaluationScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
             }
-            composable(Routes.BLUETOOTH_DETAIL) {
-                LegacyPage(sharedViewModel, onBack) { BluetoothDetailScreen(
-                    navController = navController,
+            composable(Routes.SCALE_SEARCH) {
+                ScaleSearchScreen(bluetoothViewModel, onBack, onChosen = {
+                    // The settings of the new scale replace the search, also when it was started from those of the old one.
+                    navController.popBackStack(Routes.SCALE_SEARCH, inclusive = true)
+                    navController.navigate(Routes.SCALE_SETTINGS) { launchSingleTop = true }
+                })
+            }
+            composable(Routes.WEIGHING) {
+                WeighingScreen(
                     sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
-                ) }
+                    bluetoothViewModel = bluetoothViewModel,
+                    onClose = { navController.popBackStack(Routes.WEIGHING, inclusive = true) },
+                    onOpenSettings = { navController.navigate(Routes.SCALE_SETTINGS) },
+                )
+            }
+            composable(Routes.WEIGHED) { entry ->
+                val ids = entry.arguments?.getString("ids").orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+                WeighedScreen(ids, sharedViewModel, onBack)
             }
         }
 }
@@ -235,7 +249,7 @@ private val settingsCategoryRoutes = listOf(
     Routes.APPEARANCE_SETTINGS,
     Routes.LANGUAGE_SETTINGS,
     Routes.MEASUREMENT_TYPES,
-    Routes.BLUETOOTH_SETTINGS,
+    Routes.SCALE_SETTINGS,
     Routes.DATA_MANAGEMENT_SETTINGS,
     Routes.ABOUT_SETTINGS,
 )
@@ -260,9 +274,14 @@ private fun SettingsCategoryScreen(
             onBack = onBack,
             onOpenType = { navController.navigate(Routes.measurementTypeDetail(it)) },
         )
-        Routes.BLUETOOTH_SETTINGS -> LegacyPage(sharedViewModel, onBack) {
-            BluetoothScreen(navController = navController, sharedViewModel = sharedViewModel, bluetoothViewModel = bluetoothViewModel)
-        }
+        Routes.SCALE_SETTINGS -> ScaleSettingsScreen(
+            sharedViewModel = sharedViewModel,
+            bluetoothViewModel = bluetoothViewModel,
+            onBack = onBack,
+            onSearch = { navController.navigate(Routes.SCALE_SEARCH) },
+            onWeigh = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = false)) navController.navigate(Routes.WEIGHING) },
+            onRemoved = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = true)) onBack?.invoke() },
+        )
         Routes.DATA_MANAGEMENT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { DataManagementSettingsScreen(settingsViewModel = settingsViewModel) }
         Routes.ABOUT_SETTINGS -> AboutScreen(sharedViewModel, onBack)
     }

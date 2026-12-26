@@ -96,7 +96,7 @@ fun AboutScreen(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?) {
 }
 
 @Composable
-private fun LogFileRows(sharedViewModel: SharedViewModel) {
+internal fun LogFileRows(sharedViewModel: SharedViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isLogging by sharedViewModel.isFileLoggingEnabled.collectAsStateWithLifecycle(false)

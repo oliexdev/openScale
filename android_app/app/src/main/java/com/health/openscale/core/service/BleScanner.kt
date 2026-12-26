@@ -24,12 +24,15 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.SparseArray
+import androidx.core.util.isNotEmpty
 import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
 import com.welie.blessed.BluetoothPeripheral
 import com.welie.blessed.ScanFailure
+import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,9 +40,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
-import androidx.core.util.isNotEmpty
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Data class to hold information about a scanned Bluetooth LE device.
@@ -65,6 +65,9 @@ data class ScannedDeviceInfo(
 ) {
     /** Whether openScale has a handler for this device. */
     val isSupported: Boolean get() = scaleId != null
+
+    /** The name to show: the scale model if openScale knows it. */
+    val label: String get() = determinedHandlerDisplayName ?: name.ifEmpty { address }
 }
 
 /**
@@ -94,11 +97,7 @@ class BluetoothScannerManager(
     }
 
     private val _scannedDevices = MutableStateFlow<List<ScannedDeviceInfo>>(emptyList())
-    /**
-     * Emits the current list of discovered and processed [ScannedDeviceInfo] objects.
-     * The list is sorted by support status (supported first), then by RSSI (strongest signal first),
-     * and finally by device name.
-     */
+    /** The devices found so far that openScale knows or that at least have a name. */
     val scannedDevices: StateFlow<List<ScannedDeviceInfo>> = _scannedDevices.asStateFlow()
 
     private val _isScanning = MutableStateFlow(false)
@@ -192,9 +191,6 @@ class BluetoothScannerManager(
         }
         _isScanning.value = false
 
-        if (isTimeout && deviceMap.isEmpty()) {
-            _scanError.value = "No devices found."
-        }
         LogManager.d(TAG, "Scan stopped. Found devices: ${deviceMap.size}")
     }
 
@@ -313,14 +309,9 @@ class BluetoothScannerManager(
             }
 
             if (listShouldBeUpdated) {
-                // Filter ensures only devices that are supported or have a meaningful name (not generic "Unknown Device") are emitted.
-                // Sorting provides a consistent and user-friendly order.
+                // In the order they were found, so a row does not jump away from under the finger.
                 _scannedDevices.value = deviceMap.values
                     .filter { it.isSupported || (it.name.isNotEmpty() && it.name != "Unbekanntes Gerät" && it.name != "Unknown Device") }
-                    .sortedWith(compareByDescending<ScannedDeviceInfo> { it.isSupported }
-                        .thenByDescending { it.rssi }
-                        .thenBy { it.name.ifEmpty { "zzzz" }.lowercase() }) // "zzzz" ensures unnamed devices sort last.
-                    .toList()
             }
         }
 

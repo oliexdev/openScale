@@ -30,6 +30,7 @@ import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.widget.MeasurementWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -189,6 +190,22 @@ class MeasurementCrudUseCases @Inject constructor(
         MeasurementWidget.refreshAll(appContext)
 
         measurement.id
+    }
+
+    /**
+     * Gives [measurement] to another user. What was only carried over from the former user's
+     * history is replaced by what the new user's history has.
+     *
+     * @return see [updateMeasurement].
+     */
+    suspend fun moveToUser(measurement: MeasurementWithValues, userId: Int): Result<Int> {
+        val moved = measurement.measurement.copy(userId = userId)
+        val (inherited, own) = measurement.values.map { it.value }.partition { it.inherited }
+        return updateMeasurement(
+            measurement = moved,
+            changedValues = transformation.applyValueInheritance(moved, own) - own.toSet(),
+            clearedTypeIds = inherited.map { it.typeId }.toSet(),
+        )
     }
 
     /**

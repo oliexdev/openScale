@@ -162,13 +162,13 @@ class MeasurementFacade @Inject constructor(
      * It also runs before CRUD applies the body-composition formulas, which lets an inherited
      * waist/neck/hips feed e.g. the US-Navy body fat formula.
      *
-     * @return true if a new measurement was stored; false if one already exists at that time or
-     *   smart user assignment dropped the reading (both logged). A failed save is thrown.
+     * @return the id of the new measurement; null if one already exists at that time or smart user
+     *   assignment dropped the reading (both logged). A failed save is thrown.
      */
     suspend fun saveMeasurementFromBleDevice(
         measurement: Measurement,
         values: List<MeasurementValue>,
-    ): Boolean {
+    ): Int? {
         val ref = pendingReferenceUser
         val savedId = if (ref != null) {
             val finalValues = transformation.applyAssistedWeighing(measurement, values, ref)
@@ -180,7 +180,7 @@ class MeasurementFacade @Inject constructor(
             val finalMeasurement = transformation.applySmartUserAssignment(measurement, values)
                 ?: run {
                     LogManager.i(TAG, "Scale measurement matched no user within tolerance, not saved.")
-                    return false
+                    return null
                 }
             crud.saveMeasurement(
                 finalMeasurement,
@@ -189,9 +189,9 @@ class MeasurementFacade @Inject constructor(
         }.getOrThrow()
         if (savedId == -1) {
             LogManager.i(TAG, "Scale measurement at ${measurement.timestamp} is already stored, skipped.")
-            return false
+            return null
         }
-        return true
+        return savedId
     }
 
     fun setPendingReferenceUserForBle(referenceUser: User?) {
@@ -235,6 +235,8 @@ class MeasurementFacade @Inject constructor(
         changedValues: List<MeasurementValue> = emptyList(),
         clearedTypeIds: Set<Int> = emptySet(),
     ) = crud.updateMeasurement(measurement, changedValues, clearedTypeIds)
+
+    suspend fun moveToUser(measurement: MeasurementWithValues, userId: Int) = crud.moveToUser(measurement, userId)
 
     suspend fun restoreMeasurement(
         measurement: Measurement,

@@ -107,7 +107,7 @@ import com.health.openscale.ui.screen.components.displayText
 import com.health.openscale.ui.screen.components.statusText
 import com.health.openscale.ui.screen.components.windowLayout
 import com.health.openscale.ui.screen.history.HistoryScreen
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.screen.settings.SettingsViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.UiState
@@ -429,7 +429,9 @@ private fun WelcomePage(navController: NavController, bluetoothViewModel: Blueto
         text = stringResource(R.string.overview_ready),
     ) {
         if (savedScale == null) {
-            PrimaryButton(stringResource(R.string.overview_connect_scale), { navController.navigate(Routes.BLUETOOTH_SETTINGS) })
+            PrimaryButton(stringResource(R.string.overview_connect_scale), { navController.navigate(Routes.SCALE_SEARCH) })
+        } else {
+            PrimaryButton(stringResource(R.string.scale_weigh_now), { navController.navigate(Routes.WEIGHING) })
         }
         TonalButton(
             text = stringResource(R.string.overview_enter_manually),

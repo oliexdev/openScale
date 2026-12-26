@@ -118,7 +118,7 @@ import com.health.openscale.ui.screen.components.periodTitle
 import com.health.openscale.ui.screen.components.rangeTitle
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
 import com.health.openscale.ui.screen.dialog.highlightTags
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import com.health.openscale.ui.shared.SharedViewModel.PageFilter
 import com.health.openscale.ui.shared.SharedViewModel.UiState

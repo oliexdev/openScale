@@ -18,8 +18,12 @@
 package com.health.openscale.core.facade
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,25 +34,25 @@ import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.User
+import com.health.openscale.core.service.BleConnector
+import com.health.openscale.core.service.BluetoothScannerManager
+import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
+import com.health.openscale.ui.shared.SnackbarEvent
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
-
-import com.health.openscale.core.service.ScannedDeviceInfo
-import com.health.openscale.core.service.BluetoothScannerManager
-import com.health.openscale.core.service.BleConnector
-import com.health.openscale.ui.shared.SnackbarEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
 /**
- * Abstraction over Bluetooth orchestration consumed by [com.health.openscale.ui.screen.settings.BluetoothViewModel].
+ * Abstraction over Bluetooth orchestration consumed by [com.health.openscale.ui.screen.scale.BluetoothViewModel].
  *
  * Extracted as an interface so the ViewModel can be unit-tested against a fake without the real
  * BLE stack. The production implementation is [BluetoothFacadeImpl]; Hilt binds it via
@@ -65,7 +69,18 @@ interface BluetoothFacade {
     val connectionStatus: StateFlow<ConnectionStatus>
     val connectionError: StateFlow<String?>
 
+    /** The latest message of the scale's driver since the last connection attempt. */
+    val deviceMessage: StateFlow<String?>
+
+    /** Ids saved since the scale was last quiet; null stands for a measurement that was not worth saving. */
+    val incomingMeasurements: StateFlow<List<Int?>>
+
+    /** The ids of [incomingMeasurements] once the scale is quiet; empty if nothing was worth saving. */
+    val savedMeasurements: SharedFlow<List<Int>>
+
     val pendingUserInteractionEvent: StateFlow<BluetoothEvent.UserInteractionRequired?>
+
+    val isBluetoothOn: StateFlow<Boolean>
 
     val savedDevice: StateFlow<ScannedDeviceInfo?>
     val savedDeviceSupport: StateFlow<DeviceSupport?>
@@ -78,7 +93,6 @@ interface BluetoothFacade {
     fun saveAsPreferred(device: ScannedDeviceInfo)
     fun removeSavedDevice()
     fun setSavedTuning(profile: TuningProfile)
-    fun clearErrors()
     fun clearPendingUserInteraction()
     fun provideUserInteractionFeedback(type: BluetoothEvent.UserInteractionType, feedbackData: Any)
     fun isBluetoothEnabled(): Boolean
@@ -133,6 +147,20 @@ class BluetoothFacadeImpl @Inject constructor(
     override val connectedDeviceAddress: StateFlow<String?> = connection.connectedDeviceAddress
     override val connectionStatus: StateFlow<ConnectionStatus> = connection.connectionStatus
     override val connectionError: StateFlow<String?> = connection.connectionError
+    override val deviceMessage: StateFlow<String?> = connection.deviceMessage
+    override val incomingMeasurements: StateFlow<List<Int?>> = connection.incomingMeasurements
+    override val savedMeasurements: SharedFlow<List<Int>> = connection.savedMeasurements
+
+    override val isBluetoothOn: StateFlow<Boolean> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(isBluetoothEnabled())
+            }
+        }
+        application.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        trySend(isBluetoothEnabled())
+        awaitClose { application.unregisterReceiver(receiver) }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), isBluetoothEnabled())
 
     override val pendingUserInteractionEvent: StateFlow<BluetoothEvent.UserInteractionRequired?> =
         connection.userInteractionRequiredEvent
@@ -269,7 +297,7 @@ class BluetoothFacadeImpl @Inject constructor(
         }
     }
 
-    override fun clearErrors() {
+    private fun clearErrors() {
         scanner.clearScanError()
         connection.clearConnectionError()
     }

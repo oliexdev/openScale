@@ -19,6 +19,9 @@ package com.health.openscale.ui.screen.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
@@ -35,11 +38,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.health.openscale.R
+import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.ui.navigation.Routes
-import com.health.openscale.ui.screen.settings.BluetoothViewModel
+import com.health.openscale.ui.screen.scale.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
+import com.health.openscale.ui.theme.warning
 
 /** What the header of every main page offers: enter a measurement, weigh, switch the user. */
 @Composable
@@ -55,8 +61,7 @@ fun MainActions(
     HeaderAction(Icons.Default.Add, stringResource(R.string.action_add_measurement_desc)) {
         navController.navigate(Routes.measurementForm(measurementId = null, userId = selectedUser.id))
     }
-    val bluetooth = rememberBluetoothActionButton(bluetoothViewModel, sharedViewModel, navController)
-    HeaderAction(bluetooth.icon, bluetooth.contentDescription.orEmpty(), bluetooth.tint ?: LocalContentColor.current, bluetooth.onClick)
+    WeighAction(navController, bluetoothViewModel)
 
     val switchUser = stringResource(R.string.content_desc_switch_user, selectedUser.name)
     IconButton(onClick = { isUserSheetOpen = true }, modifier = Modifier.semantics { contentDescription = switchUser }) {
@@ -65,6 +70,36 @@ fun MainActions(
     if (isUserSheetOpen) {
         UserSheet(navController, sharedViewModel, selectedUser.id, onDismiss = { isUserSheetOpen = false })
     }
+}
+
+/** Starts a weigh-in, or the search as long as there is no scale. */
+@Composable
+private fun WeighAction(navController: NavController, bluetoothViewModel: BluetoothViewModel) {
+    val scale by bluetoothViewModel.savedDevice.collectAsStateWithLifecycle()
+    val status by bluetoothViewModel.connectionStatus.collectAsStateWithLifecycle()
+    val isOn by bluetoothViewModel.isBluetoothOn.collectAsStateWithLifecycle()
+    val isDeveloperMode by bluetoothViewModel.developerModeEnabled.collectAsStateWithLifecycle(false)
+    val isConnected = status == ConnectionStatus.CONNECTING || status == ConnectionStatus.CONNECTED || status == ConnectionStatus.BROADCAST_LISTENING
+
+    HeaderAction(
+        icon = when {
+            !isOn -> Icons.Default.BluetoothDisabled
+            isConnected -> Icons.Default.BluetoothConnected
+            else -> Icons.Default.Bluetooth
+        },
+        description = listOfNotNull(
+            scale?.let { stringResource(R.string.bluetooth_action_connect_to_desc, it.label) } ?: stringResource(R.string.overview_connect_scale),
+            if (isOn) null else stringResource(R.string.bluetooth_disabled_title),
+            if (isDeveloperMode) stringResource(R.string.developer_mode_active_icon_desc) else null,
+        ).joinToString(),
+        tint = when {
+            // Nothing is stored in this mode, so it has to be visible where people weigh themselves.
+            isDeveloperMode -> MaterialTheme.colorScheme.error
+            !isOn -> MaterialTheme.colorScheme.warning
+            isConnected -> MaterialTheme.colorScheme.primary
+            else -> LocalContentColor.current
+        },
+    ) { navController.navigate(if (scale == null) Routes.SCALE_SEARCH else Routes.WEIGHING) }
 }
 
 /** Switches the user; also the place where users are added and edited. */

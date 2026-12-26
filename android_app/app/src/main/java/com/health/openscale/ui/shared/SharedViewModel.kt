@@ -52,6 +52,7 @@ import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.MeasurementDemoUseCase
 import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import com.health.openscale.core.usecase.SyncUseCases
+import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.core.utils.LogManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -164,11 +165,24 @@ class SharedViewModel @Inject constructor(
     // Bluetooth / Assisted Weighing
     // -------------------------------------------------------------------------
 
-    private val _pendingAssistedWeighingUser = MutableStateFlow<User?>(null)
-    val pendingAssistedWeighingUser = _pendingAssistedWeighingUser.asStateFlow()
-
-    fun setPendingAssistedWeighingUser(user: User?) {
-        _pendingAssistedWeighingUser.value = user
+    /** Reports what a scale has sent; [onShow] leads to these measurements. */
+    fun showWeighed(ids: List<Int>, onShow: () -> Unit) {
+        viewModelScope.launch {
+            val single = ids.singleOrNull()?.let { getMeasurementById(it).first() }
+            val weight = single?.values?.find { it.type.key == MeasurementType.WEIGHT }
+            val otherUser = allUsers.value.find { it.id == single?.measurement?.userId }?.takeIf { it.id != selectedUserId.value }
+            val weightText = weight?.let { LocaleUtils.formatMeasurement(it.value.floatValue ?: 0f, it.type.unit) }
+            showSnackbar(
+                messageResId = when {
+                    weightText == null -> R.string.saved_measurements_message
+                    otherUser == null -> R.string.weighing_saved
+                    else -> R.string.weighing_saved_for
+                },
+                formatArgs = if (weightText == null) listOf(ids.size) else listOfNotNull(weightText, otherUser?.name),
+                actionLabelResId = R.string.weighing_view,
+                onAction = onShow,
+            )
+        }
     }
 
     fun setPendingReferenceUserForBle(referenceUser: User?) {
@@ -664,9 +678,7 @@ class SharedViewModel @Inject constructor(
             val failed = withContext(Dispatchers.IO) {
                 items.count {
                     // Failed = error (null) or a (userId, timestamp) clash (-1 sentinel) → not moved.
-                    val movedId = measurementFacade.updateMeasurement(
-                        it.measurement.copy(userId = newUserId),
-                    ).getOrNull()
+                    val movedId = measurementFacade.moveToUser(it, newUserId).getOrNull()
                     movedId == null || movedId <= 0
                 }
             }

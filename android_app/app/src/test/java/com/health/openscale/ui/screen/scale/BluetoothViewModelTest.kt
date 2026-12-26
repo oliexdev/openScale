@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.health.openscale.ui.screen.settings
+package com.health.openscale.ui.screen.scale
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -29,6 +29,7 @@ import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.testutil.FakeBluetoothFacade
 import com.health.openscale.testutil.MainDispatcherRule
 import com.health.openscale.ui.shared.SnackbarEvent
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,7 +44,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -99,7 +99,6 @@ class BluetoothViewModelTest {
         vm.connectToSavedDevice(); assertThat(fake.connectCalled).isTrue()
         vm.disconnectDevice(); assertThat(fake.disconnectCalled).isTrue()
         vm.removeSavedDevice(); assertThat(fake.removeSavedDeviceCalled).isTrue()
-        vm.clearAllErrors(); assertThat(fake.clearErrorsCalled).isTrue()
         vm.clearPendingUserInteraction(); assertThat(fake.clearPendingCalled).isTrue()
         vm.setSavedTuning(TuningProfile.Aggressive); assertThat(fake.lastSavedTuning).isEqualTo(TuningProfile.Aggressive)
 
