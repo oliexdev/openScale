@@ -6,8 +6,6 @@
     <string name="sync_app_open_action">Открыть</string>
     <string name="app_logo_content_description">Логотип приложения</string>
     <string name="text_none">Пусто</string>
-    <string name="not_available">Недоступно</string>
-    <string name="placeholder_empty_value">-</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <!-- Generic UI Elements & Actions -->
@@ -17,30 +15,20 @@
     <string name="confirm_button">Подтвердить</string>
     <string name="dialog_ok">ОК</string>
     <string name="saved">Сохранено</string>
-    <string name="switch_on">Включить</string>
     <string name="switch_off">Выключить</string>
-    <string name="open_link_content_description">Открыть ссылку</string>
-    <string name="content_desc_warning_icon">Символ предупреждения</string>
-    <string name="content_desc_restore_icon">Значок восстановления</string>
     <string name="content_desc_information">Информация</string>
-    <string name="content_desc_open_menu">Открыть меню</string>
     <string name="content_desc_back">Назад</string>
     <string name="content_desc_selected">Выбрано</string>
     <string name="derived_backfill_start">Расчёт полученных значений …</string>
     <string name="derived_backfill_done">Значения успешно рассчитаны.</string>
     <!-- Generic error messages -->
     <string name="error_generic">Произошла ошибка.</string>
-    <string name="error_loading_data">Не удалось загрузить данные.</string>
     <string name="error_try_again">Повторите попытку.</string>
     <!-- No data available messages -->
-    <string name="no_data_available">Нет данных.</string>
     <string name="no_measurements_found">Измерения не найдены.</string>
-    <string name="no_entries_found">Нет доступных записей.</string>
     <!-- Route & Screen Titles -->
     <string name="route_title_overview">Обзор</string>
-    <string name="route_title_graph">График</string>
     <string name="route_title_table">Таблица</string>
-    <string name="route_title_statistics">Статистика</string>
     <string name="route_title_insights">Аналитика</string>
     <string name="route_title_settings">Настройки</string>
     <string name="route_title_table_drilldown">Подробнее</string>
@@ -48,25 +36,16 @@
     <string name="title_new_measurement">Новое измерение</string>
     <string name="title_edit_measurement">Редактировать измерение</string>
     <string name="about_screen_title">О приложении</string>
-    <string name="measurement_type_detail_title_edit">Изменить тип</string>
     <string name="measurement_type_detail_title_add">Добавить тип</string>
     <string name="measurement_type_settings_title">Типы измерений</string>
     <string name="user_detail_edit_user_title">Редактировать пользователя</string>
     <string name="user_detail_add_user_title">Добавить пользователя</string>
-    <string name="user_settings_title">Пользователи</string>
     <!-- User Management & Details -->
-    <string name="manage_users">Управление пользователями</string>
     <string name="content_desc_switch_user">Изменить пользователя. Текущий: %1$s</string>
-    <string name="content_desc_selected_user_indicator">Выбранный пользователем показатель</string>
     <string name="action_add_user">Добавление пользователя</string>
     <string name="error_selecting_user">Не удалось выбрать пользователя.</string>
-    <string name="toast_no_user_selected">Пользователь не выбран.</string>
-    <string name="toast_select_user_first">Сначала выберите пользователя.</string>
-    <string name="no_user_selected_title">Нет активного пользователя</string>
-    <string name="no_user_selected_message">Пожалуйста, создайте нового пользователя или выберите существующего, чтобы видеть измерения и управлять ими.</string>
     <string name="user_deleted_successfully">Пользователь %1$s успешно удалён.</string>
     <string name="user_deleted_error">Не удалось удалить пользователя %1$s.</string>
-    <string name="user_updated_successfully">Данные пользователя %1$s успешно обновлены.</string>
     <string name="user_added_successfully">Пользователь %1$s успешно добавлен.</string>
     <string name="user_updated_error">Не удалось отредактировать пользователя %1$s.</string>
     <string name="user_detail_label_name">Имя</string>
@@ -82,24 +61,18 @@
     <string name="amputation_foot">Стопа</string>
     <string name="amputation_lower_leg">Голень</string>
     <string name="amputation_full_leg">Вся нога</string>
-    <string name="amputation_dialog_description">Выберите ампутированные конечности и укажите уровень для каждой из них.</string>
     <string name="amputation_left_arm">Левая рука</string>
     <string name="amputation_right_arm">Правая рука</string>
     <string name="amputation_left_leg">Левая нога</string>
     <string name="amputation_right_leg">Правая нога</string>
     <string name="user_detail_label_activity_level">Уровень активности</string>
     <string name="user_detail_label_assisted_weighting">Взвешивание с поддержкой</string>
-    <string name="dialog_title_select_reference_user_for">Выберите вспомогательного пользователя для %1$s</string>
     <string name="error_no_reference_users_available">Нет подходящих опорных пользователей. Создайте пользователя, который не использует взвешивание с поддержкой.</string>
     <string name="error_assisted_weighing_reference_user_missing">Для вспомогательного измерения необходимо выбрать содействующего пользователя.</string>
     <string name="user_detail_label_birth_date">Дата рождения</string>
-    <string name="user_detail_error_invalid_data">Пожалуйста укажите корректные данные</string>
     <string name="height_value_cm">%.1f см</string>
-    <string name="user_settings_item_details_conditional">Возраст: %1$d, Пол: %2$s</string>
     <string name="user_settings_content_description_edit">Редактировать</string>
     <string name="user_settings_content_description_delete">Удалить пользователя</string>
-    <string name="user_settings_content_description_add_user">Добавить</string>
-    <string name="user_detail_content_description_change_unit">Изменить единицу измерения</string>
     <!-- Measurement CRUD & Operations -->
     <string name="success_measurement_updated">Измерение успешно обновлено (%1$s)</string>
     <!-- %1$s is date/time -->
@@ -112,34 +85,20 @@
     <!-- %1$s is date/time -->
     <string name="error_deleting_measurement">Не удалось удалить измерение. Повторите попытку.</string>
     <string name="action_undo">Откатить</string>
-    <string name="cd_chart_handle_resize">Перетаскивайте, чтобы изменить размер диаграммы, или нажмите, чтобы свернуть ее</string>
-    <string name="cd_chart_handle_show">Нажмите, чтобы отобразить график</string>
     <string name="dialog_title_discard_changes">Отказаться от изменений?</string>
     <string name="dialog_message_discard_changes">Внесенные вами изменения не были сохранены и будут потеряны.</string>
     <string name="action_discard">Отказаться</string>
     <string name="action_keep_editing">Продолжить редактирование</string>
-    <string name="action_save_measurement">Сохранить измерение</string>
-    <string name="action_add_measurement">Добавить измерение</string>
     <string name="action_add_measurement_desc">Добавить новое измерение</string>
     <string name="action_edit_measurement_desc">Отредактировать измерение для %1$s</string>
     <!-- %1$s is date -->
     <string name="action_delete_measurement_desc">Удалить измерение для %1$s</string>
     <!-- %1$s is date -->
-    <string name="toast_duplicate_timestamp">В это время уже существует измерение. Пожалуйста, укажите другое.</string>
     <string name="no_measurements_title">Измерений пока нет</string>
-    <string name="no_measurements_message">Добавьте первое измерение для начала отслеживания прогресса.</string>
-    <string name="no_active_values_for_measurement">В этой записи нет измерений.</string>
     <!-- Measurement Input & Validation Toasts -->
-    <string name="toast_invalid_number_format">Некорректное значение для %1$s: \'%2$s\'</string>
-    <string name="toast_invalid_integer_format">Недопустимое значение для %1$s: \'%2$s\' (должно быть целым числом)</string>
     <string name="toast_invalid_number_format_short">Неверный номер для %1$s</string>
-    <string name="toast_invalid_integer_format_short">Недопустимое значение %1$s (должно быть целым числом)</string>
-    <string name="toast_enter_valid_data">Пожалуйста укажите корректные данные.</string>
     <!-- Dialogs (General & Measurement Edit) -->
     <string name="dialog_title_edit_value">Изменить %1$s</string>
-    <string name="dialog_title_change_value">Заменить %1$s</string>
-    <string name="dialog_title_select_color">Выбор цвета</string>
-    <string name="dialog_title_select_icon">Выбор значка</string>
     <string name="dialog_title_input_value">Ввод значения</string>
     <string name="dialog_title_input_text">Ввод текста</string>
     <string name="dialog_title_hour">Час</string>
@@ -149,14 +108,10 @@
     <!-- Content Descriptions for Editing & Trends -->
     <string name="content_desc_increase_value">Повышение %1$s</string>
     <string name="content_desc_decrease_value">Уменьшение %1$s</string>
-    <string name="content_desc_edit_value">Изменение %1$s</string>
     <string name="action_show_less_desc">Меньше данных</string>
     <string name="action_show_more_desc">Больше данных</string>
-    <string name="trend_increased_desc">Значение повышено</string>
-    <string name="trend_decreased_desc">Значение понижено</string>
     <string name="trend_stable_desc">Значение без изменений</string>
     <!-- Measurement Types -->
-    <string name="measurement_type_icon_desc">Значок для %1$s</string>
     <string name="measurement_type_icon_unknown_desc">Значок для неизвестного типа измерения: %1$s</string>
     <string name="content_desc_unknown_type">Неизвестный тип: %1$s</string>
     <string name="measurement_type_weight">Вес</string>
@@ -223,7 +178,6 @@
     <string name="measurement_type_user">Пользователь</string>
     <string name="measurement_type_custom_default_name">Пользовательский тип</string>
     <!-- Measurement Type Settings -->
-    <string name="measurement_type_label_enabled">Используется</string>
     <string name="measurement_type_label_name">Наименование</string>
     <string name="measurement_type_label_color">Цвет</string>
     <string name="measurement_type_label_icon">Значок</string>
@@ -231,26 +185,14 @@
     <string name="measurement_type_label_goal">Цель</string>
     <string name="goal_target_date_label">Дата достижения цели</string>
     <string name="goal_start_date_label">Дата начала</string>
-    <string name="label_optional">%1$s (необязательно)</string>
     <!-- %1$s is a field label -->
-    <string name="content_desc_select_date">Выбор даты</string>
-    <string name="my_goals_label">Мои цели</string>
-    <string name="user_detail_goals">Цели %d</string>
-    <string name="user_detail_no_goals">Нет целей</string>
     <string name="delete_button_label">Удалить</string>
-    <string name="dialog_title_edit_goal">Редактирование цели: %1$s</string>
-    <string name="dialog_title_add_goal">Поставленная цель: %1$s</string>
-    <string name="info_no_targetable_types">Нет типов для постановки цели.</string>
-    <string name="placeholder_select_type">Выбор типа</string>
     <string name="measurement_type_label_goal_value_for">Целевое значение для %1$s</string>
-    <string name="toast_select_measurement_type">Пожалуйста, сначала выберите тип измерения.</string>
     <string name="toast_goal_deleted">Цель удалена</string>
     <string name="measurement_type_label_input_type">Тип входного значения</string>
     <string name="measurement_type_label_pinned">Закреплено</string>
-    <string name="measurement_type_label_on_right_y_axis">Правая ось Y</string>
     <string name="content_desc_selected_icon_preview">Предварительный просмотр выбранного значка</string>
     <string name="content_desc_drag_handle_sort">Сортировка</string>
-    <string name="content_desc_edit_type">Редактирование</string>
     <string name="content_desc_delete_type">Удаление</string>
     <string name="measurement_type_added_successfully">Тип измерения \'%1$s\' успешно добавлен.</string>
     <string name="measurement_type_added_error">Не удалось добавить тип измерения \'%1$s\'.</string>
@@ -263,12 +205,6 @@
     <string name="measurement_type_updated_unit_changed_no_values_converted">Тип \'%1$s\' обновлен. Единица измерения изменена, существующие значения не требуют обновления.</string>
     <string name="measurement_type_dialog_confirm_unit_change_title">Подтвердите изменение единицы измерения</string>
     <string name="measurement_type_dialog_confirm_unit_change_message">Изменение единицы измерения для \'%1$s\' с %2$s на %3$s преобразует существующие данные. Это действие может занять некоторое время и не может быть легко изменено обратно. Желаете продолжить?</string>
-    <string name="formula_label_body_fat">Формула\nсодержания жира</string>
-    <string name="formula_label_body_water">Формула содержания воды</string>
-    <string name="formula_label_lbm">Формула мышечной массы тела</string>
-    <string name="formula_warning_title">Расчёт по формулам</string>
-    <string name="formula_warning_message">Эта метрика доступна только для чтения и рассчитывается автоматически. Она обновляется при изменении базовых значений. Применяется к новым или измененным метрикам; существующие остаются без изменений.</string>
-    <string name="formula_off">Не использовать</string>
     <string name="formula_bf_deurenberg_1991">Формула Деуренберга (1991)</string>
     <string name="formula_bf_deurenberg_1992">Формула Деуренберга (1992)</string>
     <string name="formula_bf_eddy_1976">Формула Eddy et al. (1976)</string>
@@ -283,97 +219,38 @@
     <string name="formula_lbm_weight_minus_body_fat">Разница между массами тела и жира</string>
     <string name="formula_bf_us_navy">Формула U.S. Navy</string>
     <string name="formula_desc_off_short">Нет автоматического расчёта</string>
-    <string name="formula_desc_off_long">Этот показатель автоматически не рассчитывается. Вы можете ввести значения вручную.</string>
     <string name="bf_deurenberg_1991_short">Возрастная регрессия</string>
-    <string name="bf_deurenberg_1991_long">Широко используемая популяционная формула с 1991 года. Подходит для взрослого населения в целом; может быть менее точной для очень худых или очень мускулистых людей.</string>
     <string name="bf_deurenberg_1992_short">Адаптировано для подростков и взрослых</string>
-    <string name="bf_deurenberg_1992_long">Вариант, адаптированный для более молодых пользователей. Оценка общего назначения; спортивное или нетипичное телосложение может отличаться.</string>
     <string name="bf_eddy_1976_short">Начальная модель, зависящая от пола</string>
-    <string name="bf_eddy_1976_long">Более ранняя регрессия с отдельными коэффициентами для мужчин и женщин. Простая и быстрая, но не адаптированная к конкретным группам населения.</string>
     <string name="bf_gallagher_2000_non_asian_short">Gallagher (Неазиатский)</string>
-    <string name="bf_gallagher_2000_non_asian_long">Эталонная модель 2000 года для неазиатского населения. Полезная основа; точность варьируется в зависимости от типа телосложения.</string>
     <string name="bf_gallagher_2000_asian_short">Gallagher (Азиатский)</string>
-    <string name="bf_gallagher_2000_asian_long">Сопутствующая модель, адаптированная для азиатского населения. Используйте, когда это лучше соответствует опыту пользователя.</string>
     <string name="bw_behnke_1963_short">Оценка содержания жидкости в теле по Behnke</string>
-    <string name="bw_behnke_1963_long">Классическая оценка общего содержания воды в организме. Простой подход, не индивидуализированный для спортсменов или людей с ограниченными возможностями.</string>
     <string name="bw_delwaide_crenier_1973_short">Delwaide и Crenier</string>
-    <string name="bw_delwaide_crenier_1973_long">Формула объема воды в теле, акцентирующаяся на массе тела. Разумная общая оценка; точность зависит от телосложения.</string>
     <string name="bw_hume_weyers_1971_short">Hume–Weyers формула общего количества воды в организме</string>
-    <string name="bw_hume_weyers_1971_long">Обычная модель массы воды в теле, использующая рост и вес с коэффициентами, зависящими от пола.</string>
     <string name="bw_lee_song_kim_2001_short">Формула Lee–Song–Kim</string>
-    <string name="bw_lee_song_kim_2001_long">Более поздняя оценка массы воды в теле, была откалибрована на корейских группах. Проверьте, подходит ли это соответствие целевой аудитории.</string>
     <string name="lbm_boer_1984_short">Boer LBM (клиническая)</string>
-    <string name="lbm_boer_1984_long">Оценка мышечной массы тела, популярная в клинических условиях. Регрессия роста и веса в зависимости от пола.</string>
     <string name="lbm_hume_1966_short">Hume LBM</string>
-    <string name="lbm_hume_1966_long">Ранняя модель сухой массы тела (общая масса тела за вычетом массы жировой ткани). Простая и широко используемая; не рассчитана на очень спортивное телосложение.</string>
     <string name="lbm_weight_minus_bf_short">Разница между общей массой и массой жира</string>
-    <string name="lbm_weight_minus_bf_long">Сухая масса тела рассчитывается как общий вес за вычетом массы жира, исходя из выбранной формулы соотношения жировых отложений. Точность зависит от оценки массы тела.</string>
     <string name="bf_us_navy_short">Метод ВМФ США</string>
-    <string name="bf_us_navy_long">Рассчитывает процентное содержание жира в организме на основе окружности талии, шеи и (для женщин) бедер в соответствии со стандартом ВМС США.</string>
-    <string name="batch_update_status_report">%1$d: %2$s</string>
-    <string name="dialog_title_confirm_generic">Подтвердить %1$s?</string>
-    <string name="dialog_text_confirm_generic_verb">Вы уверены, что хотите %2$s%1$d элементов?</string>
-    <string name="action_pin">закрепить</string>
-    <string name="action_unpin">открепить</string>
-    <string name="action_enable">включить</string>
-    <string name="action_disable">выключить</string>
-    <string name="action_move_to_left_axis">переместить к левой оси</string>
-    <string name="action_move_to_right_axis">переместить к правой оси</string>
-    <string name="status_pinned">Закреплено</string>
-    <string name="status_unpinned">Откреплено</string>
-    <string name="status_enabled">Используется</string>
-    <string name="status_disabled">Не используется</string>
-    <string name="status_axis_right">Перемещено к правой оси</string>
-    <string name="status_axis_left">Перемещено к левой оси</string>
     <!-- Bluetooth -->
     <string name="info_bluetooth_connection_error_scale_offline">Не удалось подключиться к весам, пожалуйста, убедитесь, что они включены.</string>
-    <string name="fallback_device_name_saved_scale">весы сохранены</string>
-    <string name="bluetooth_action_connecting_disconnecting_desc">Соединение через Bluetooth</string>
-    <string name="bluetooth_action_no_scale_saved_desc">Настройка Bluetooth-весов</string>
-    <string name="bluetooth_action_disconnect_desc">Отключено от %1$s</string>
     <string name="bluetooth_action_retry_connection_desc">Повторите попытку подключения %1$s</string>
     <string name="bluetooth_action_error_check_settings_desc">Ошибка Bluetooth, проверьте настройки</string>
     <string name="bluetooth_action_connect_to_desc">Подключение к %1$s</string>
     <string name="bluetooth_action_check_settings_desc">Проверьте настройки Bluetooth</string>
-    <string name="snackbar_bluetooth_connecting_to">Подключение к %1$s…</string>
-    <string name="snackbar_bluetooth_disconnecting_from">Отключение от %1$s…</string>
-    <string name="snackbar_bluetooth_processing_with">Обработка с %1$s…</string>
-    <string name="snackbar_bluetooth_no_scale_saved">Bluetooth-весы не добавлены. Пожалуйста, добавьте весы в настройках.</string>
     <string name="snackbar_bluetooth_retry_connection">Переподключение к %1$s…</string>
     <string name="snackbar_bluetooth_error_check_settings">Не удалось использовать Bluetooth, проверьте настройки.</string>
-    <string name="snackbar_bluetooth_attempting_connection">Попытка соединения с %1$s…</string>
     <string name="snackbar_bluetooth_check_settings">Пожалуйста проверьте настройки Bluetooth.</string>
     <string name="bluetooth_enable_for_scan">Включите Bluetooth для поиска.</string>
-    <string name="bluetooth_permissions_required_for_scan">Необходимо предоставить разрешение для использования Bluetooth-функций.</string>
-    <string name="bluetooth_enabled_permissions_missing">Bluetooth включен, но разрешение не было предоставлено.</string>
     <string name="bluetooth_must_be_enabled_for_scan">Для поиска весов функция Bluetooth должна быть включена.</string>
-    <string name="saved_scale_label">Сохранённые весы:</string>
-    <string name="unknown_device">Неизвестное устройство</string>
-    <string name="stop_scan_button">Остановить поиск</string>
     <string name="search_for_scales_button">Начать поиск весов</string>
-    <string name="search_for_scales_button_desc">Кнопка начать поиск весов</string>
-    <string name="found_devices_label">Найденные устройства:</string>
-    <string name="device_saved_as_preferred">Весы \'%1$s\' сохранены как предпочитаемые.</string>
-    <string name="device_not_supported">%1$s на данный момент не поддерживается.</string>
-    <string name="no_devices_found_start_scan">Устройств не найдено. Начните новый поиск.</string>
-    <string name="saved_scale_icon_desc">Значок сохранённых весов</string>
-    <string name="supported_icon_desc">Значок поддерживаемого устройства</string>
-    <string name="not_supported_icon_desc">Значок неподдерживаемого устройства</string>
-    <string name="supported_label">Поддерживается</string>
-    <string name="not_supported_label">Не поддерживается</string>
-    <string name="rssi_format">%1$d dBm</string>
-    <string name="menu_save_as_preferred">Сохранить как предпочтительное устройство</string>
-    <string name="menu_save_as_developer">Сохранить устройство для режима разработки</string>
     <string name="snackbar_saved_device_removed">Сохранённое устройство удалено.</string>
     <string name="snackbar_developer_enable_logs">Включен режим разработчика. Пожалуйста, включите файл журнала: Настройки → Общие → Активировать параметр \"Журналирование\".</string>
-    <string name="snackbar_developer_for_device_enable_logs">Для этого устройства включен режим разработчика. Пожалуйста, включите файл журнала: Настройки → Общие → Активировать параметр \"Журналирование\".</string>
     <string name="developer_banner_active">Активен режим разработчика — измерения не сохраняются.</string>
-    <string name="developer_banner_enable_logs_hint">Пожалуйста включите файл журнала: Настройки → Общие → Активировать параметр \"Журналирование\".</string>
     <string name="developer_mode_dialog_title">Включить режим разработчика?</string>
     <string name="developer_mode_dialog_message">openScale будет записывать только Bluetooth-трафик %1$s для диагностики. Пока режим разработчика включён, измерения не сохраняются. Его можно отключить на экране Bluetooth или в настройках устройства.</string>
     <string name="developer_mode_dialog_replaces">%1$s станет сохранёнными весами и заменит %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Включить</string>
-    <string name="developer_mode_disable_action">Отключить</string>
     <string name="developer_mode_active_icon_desc">Режим разработчика включён</string>
     <string name="capabilities_header">Возможности</string>
     <string name="cap_body_composition">Состав тела</string>
@@ -383,18 +260,11 @@
     <string name="cap_live_weight">Вес в реальном времени</string>
     <string name="cap_unit_config">Конфигурация единиц измерения</string>
     <string name="cap_battery">Заряд</string>
-    <string name="cap_state_implemented">Реализовано: %1$s</string>
-    <string name="cap_state_supported_only">Поддерживается (не реализовано): %1$s</string>
-    <string name="more_options_cd">Больше функций</string>
     <!-- Bluetooth Detail Screen -->
-    <string name="title_device_settings_for">Настройка %1$s</string>
-    <string name="bluetooth_tuning_title">Управление Bluetooth</string>
     <string name="tuning_profile_label">Настройки профиля</string>
-    <string name="bluetooth_measurement_title">Измерение через Bluetooth</string>
     <string name="smart_assignment_assignment">Интеллектуальное назначение пользователя</string>
     <string name="tolerance_label">Допуск</string>
     <string name="ignore_outside_tolerance_title">Игнорирование неопределённых значений</string>
-    <string name="ignore_outside_tolerance_desc">Если измерение выходит за пределы допустимых значений для всех пользователей, оно не будет сохранено.</string>
     <string name="device_actions_title">Действия над устройством</string>
     <string name="bluetooth_developer_mode">Режим разработчика</string>
     <string name="bluetooth_remove_saved_device">Удалить сохранённое устройство</string>
@@ -403,13 +273,8 @@
     <string name="tuning_balanced">Сбалансированный</string>
     <string name="tuning_conservative">Умеренный</string>
     <string name="tuning_aggressive">Высокая производительность</string>
-    <string name="tolerance_desc">Макс. отклонение веса для автоматического назначения пользователю.</string>
-    <string name="developer_section_title">Разработчик</string>
-    <string name="danger_zone_title">Опасная зона</string>
     <string name="auto_connect_on_startup_title">Автоматическое соединение при запуске</string>
     <!-- Scale Configuration (generic, shown when a handler declares config fields) -->
-    <string name="scale_configuration_title">Конфигурация весов</string>
-    <string name="no_special_configuration_available">Для данного устройства не предусмотрено никакой дополнительной специальной конфигурации.</string>
     <!-- Mi Scale body-composition algorithm -->
     <string name="mi_body_comp_algorithm_label">Алгоритм состава тела</string>
     <string name="mi_algorithm_xiaomi">Xiaomi (оригинальное приложение)</string>
@@ -427,94 +292,39 @@
     <string name="huawei_hagrid_secret_invalid">Ожидается 32 шестнадцатеричных символа</string>
     <string name="huawei_hagrid_secret_saved">Сохранено</string>
     <!-- Bluetooth Connector -->
-    <string name="bluetooth_connector_connected_to">Подключено к %1$s</string>
-    <string name="bluetooth_connector_connection_failed">Не удалось подключиться к %1$s: %2$s</string>
-    <string name="bluetooth_connector_device_error">Ошибка %1$s: %2$s</string>
     <string name="bluetooth_connector_device_not_supported">Устройство %1$s не поддерживается.</string>
     <string name="bluetooth_connector_driver_not_found">Не найден драйвер для %1$s или возникла внутренняя ошибка.</string>
     <string name="bluetooth_connector_measurement_user_missing">Измерение с %1$s не может быть назначено пользователю.</string>
     <string name="bluetooth_connector_measurement_types_not_loaded">Не удалось загрузить типы измерений.</string>
     <string name="bluetooth_connector_measurement_no_values">Не удалось получить допустимые значения измерений с устройства %1$s.</string>
-    <string name="bluetooth_connector_measurement_saved">Измерение (%1$.1f кг) сохранено с %2$s.</string>
     <string name="bluetooth_connector_measurement_save_error">Не удалось сохранить измерения с %1$s.</string>
     <string name="bluetooth_connector_device_message">%1$s: %2$s</string>
-    <string name="bluetooth_connector_listening_for_device">Ожидание данных от %1$s…</string>
-    <string name="bluetooth_connector_broadcast_complete">Измерения получены от %1$s.</string>
     <!-- Bluetooth Permissions & Enable Cards -->
-    <string name="permissions_required_icon_desc">Значок запроса разрешений</string>
     <string name="permissions_required_title">Необходимы разрешения</string>
     <string name="permissions_required_message_bluetooth">Для поиска весов приложению необходим доступ к Bluetooth.</string>
     <string name="grant_permissions_button">Предоставить разрешения</string>
-    <string name="bluetooth_disabled_icon_desc">Значок выключенного Bluetooth</string>
     <string name="bluetooth_disabled_title">Bluetooth отключён</string>
-    <string name="bluetooth_disabled_message_enable_for_scan">Для поиска весов включите Bluetooth.</string>
     <string name="enable_bluetooth_button">Включить Bluetooth</string>
-    <string name="error_icon_desc">Значок ошибки</string>
-    <string name="compatibility_dialog_title">Важное замечание</string>
     <string name="bluetooth_compatibility_disclaimer">openScale это проект с открытым исходным кодом, разработчик не является владельцем всех весов в мире. Пожалуйста, обратите внимание, что совместимость не может быть гарантирована во всех случаях, поскольку протоколы Bluetooth могут изменяться или быть недокументированными.\n\nПоскольку это проект с открытым исходным кодом, приветствуются запросы на доработку и любой вклад в расширение списка поддерживаемых устройств!</string>
-    <string name="compatibility_dialog_confirm_button">Принимаю, сохранить</string>
-    <string name="go_to_project_website_button">Перейти на сайт проекта</string>
     <!-- LegacyScaleAdapter (Bluetooth Driver) -->
 
     <!-- Charts (LineChart) -->
-    <string name="content_description_time_range_icon">Значок временного диапазона</string>
-    <string name="content_description_filter_chart_data">Данные фильтра графика</string>
-    <string name="content_description_time_range_selected">%s выбрано</string>
     <!-- Example: "Last 7 days selected" -->
-    <string name="content_description_measurement_filter_visible">Фильтр измерения виден</string>
-    <string name="content_description_measurement_filter_hidden">Фильтр измерения спрятан</string>
-    <string name="line_chart_filter_title_template">%1$s (%2$d записей)</string>
     <!-- Example: "Last 30 days (15 entries)" -->
-    <string name="time_range_all_days">Все дни</string>
-    <string name="time_range_last_7_days">Последние 7 дней</string>
-    <string name="time_range_last_30_days">Последние 30 дней</string>
-    <string name="time_range_last_365_days">Последние 365 дней</string>
-    <string name="time_range_custom">Указать дни</string>
-    <string name="time_range_custom_from_to">С %1$s по %2$s</string>
     <string name="time_range_custom_since">С %1$s</string>
-    <string name="time_range_custom_dialog_title">Выберите диапазон дат</string>
-    <string name="time_range_custom_hint_open_end">Без даты окончания — всегда по сегодняшний день.</string>
-    <string name="time_range_custom_hint_fixed_end">Очистите дату окончания, чтобы всегда включать сегодняшний день.</string>
-    <string name="time_range_custom_clear_end">Очистить дату окончания</string>
     <string name="filter_section_time_range">Временной диапазон</string>
-    <string name="filter_section_aggregation">Объединение</string>
-    <string name="content_description_time_range_linked">Диапазон дат применяется ко всем экранам</string>
-    <string name="content_description_time_range_unlinked">Диапазон дат применяется только к этому экрану</string>
-    <string name="content_description_aggregation_linked">Агрегация применяется ко всем экранам</string>
-    <string name="content_description_aggregation_unlinked">Агрегация применяется только к этому экрану</string>
-    <string name="content_description_aggregation_selected">%1$s выбрано</string>
-    <string name="aggregation_level_none">Не объединять</string>
     <string name="aggregation_level_day">Дни</string>
     <string name="aggregation_level_week">Недели</string>
-    <string name="aggregation_level_month">Месяцы</string>
     <string name="aggregation_level_year">Годы</string>
-    <string name="line_chart_no_plottable_types">Нет доступных типов графика для построения.</string>
-    <string name="line_chart_no_data_to_display">Нет данных для отображения.</string>
-    <string name="line_chart_no_data_for_type_in_range">Нет данных для %1$s в выбранном диапазоне.</string>
-    <string name="line_chart_this_type_placeholder">этот тип</string>
-    <string name="line_chart_please_select_types">Пожалуйста, выберите типы измерений для графика.</string>
-    <string name="line_chart_no_data_or_types_to_select">Нет данных для отображения или типов для выбора.</string>
-    <string name="line_chart_no_data_for_selected_types">Данные по выбранным типам отсутствуют.</string>
-    <string name="menu_item_measurement_filter">Показать/Скрыть фильтр измерений</string>
     <!-- Table Screen -->
-    <string name="table_header_date">Дата</string>
-    <string name="table_message_no_columns_or_measurements">Нет выбранных столбцов или нет доступных измерений.</string>
-    <string name="table_message_no_columns_selected">Не выбраны столбцы для отображения.</string>
-    <string name="table_message_no_data_for_selection">Для выбранного столбца нет доступных данных.</string>
     <string name="table_trend_up">Тенденция к росту</string>
     <string name="table_trend_down">Тенденция к спаду</string>
-    <string name="desc_enter_selection_mode">Выбранные элементы</string>
     <string name="items_selected_count">%1$d выбрано</string>
-    <string name="desc_cancel_selection_mode">Отменить выбор</string>
     <string name="desc_change_user">Изменить пользователя для выбранных элементов</string>
     <string name="desc_export_selected">Экспорт выбранных элементов</string>
     <string name="desc_delete_selected">Удалить выбранные элементы</string>
     <string name="dialog_title_delete_user">Удалить пользователя %1$s?</string>
     <string name="dialog_text_delete_user">Все данные этого пользователя будут безвозвратно удалены. Это действие необратимо.</string>
-    <string name="dialog_title_delete_goal">Удалить достижение для %1$s?</string>
-    <string name="dialog_text_delete_goal">Удаляет цель. Не влияет на историю измерений.</string>
-    <string name="dialog_title_delete_item">Удалить измерение?</string>
-    <string name="dialog_message_delete_item">Вы уверены, что хотите удалить измерения с %1$s (%2$s)? Это действие необратимо.</string>
     <string name="dialog_title_delete_selected_items">Удалить элементы?</string>
     <string name="dialog_message_delete_selected_item">Вы уверены, что хотите удалить выбранные элементы? Это действие необратимо.</string>
     <string name="dialog_message_delete_selected_items">Вы уверены, что хотите удалить %1$d выбранных элементов? Это действие необратимо.</string>
@@ -523,21 +333,9 @@
     <string name="snackbar_items_deleted_successfully">%1$d элементов успешно удалены</string>
     <string name="snackbar_items_delete_partial_failure">Не удалось удалить %1$d из %2$d измерений.</string>
     <string name="dialog_title_select_user_for_assignment">Для присвоения выберите пользователя</string>
-    <string name="snackbar_no_other_users_to_change_to">Нет пользователей, на которых можно было бы перейти.</string>
     <string name="snackbar_items_user_changed_successfully">%1$d измерений перемещены</string>
     <string name="snackbar_items_move_partial_failure">Не удалось переместить измерения %1$d из %2$d (уже существующие для этого пользователя).</string>
     <!-- Insights Screen -->
-    <string name="insights_confidence_low">Ограниченные данные</string>
-    <string name="insights_section_measurement_analysis">Анализ ваших измерений: %1$s</string>
-    <string name="insights_label_recomposition">Рекомпозиция</string>
-    <string name="insights_label_bulking">Набор массы</string>
-    <string name="insights_label_mixed_loss">Смешанная потеря</string>
-    <string name="insights_label_fat_gain">Набор жира</string>
-    <string name="insights_placeholder_measurement_analysis">Для анализа изменений тела со временем нужно как минимум %1$d измерений.</string>
-    <string name="insights_placeholder_weekday">Для выявления закономерностей по дням недели нужно как минимум %1$d измерений на каждый день недели.</string>
-    <string name="insights_placeholder_seasonal">Для выявления сезонных закономерностей нужно как минимум %1$d года данных.</string>
-    <string name="insights_placeholder_anomalies">Для выявления необычных значений нужно как минимум %1$d измерений.</string>
-    <string name="insights_best_period_label">Лучший месяц</string>
     <string name="insights_trend_up">Рост</string>
     <string name="insights_trend_down">Снижение</string>
     <string name="insights_trend_stable">Стабильно</string>
@@ -548,77 +346,23 @@
     <string name="insights_volatility_high">Высокая</string>
     <string name="insights_plateau_label">Стабильный период</string>
     <string name="insights_plateau_days">%1$d дней</string>
-    <string name="insights_section_weekday">Ваши привычки по дням недели</string>
-    <string name="insights_weekday_summary_high">Обычно самые высокие значения бывают %1$s, а самые низкие — %2$s</string>
-    <string name="insights_weekday_summary_low">Предварительная закономерность — измеряйтесь регулярнее для надёжных результатов</string>
-    <string name="insights_section_seasonal">Ваш год в обзоре</string>
-    <string name="insights_seasonal_summary_high">Ваши значения обычно достигают максимума в %1$s и минимума в %2$s</string>
-    <string name="insights_seasonal_summary_low">Есть данные только за один год — продолжайте измерения, чтобы выявить сезонные закономерности</string>
-    <string name="insights_section_anomalies">Необычные измерения</string>
-    <string name="insights_anomalies_none">Необычных измерений не обнаружено.</string>
-    <string name="insights_anomaly_deviation">%1$s от ожидаемого значения %2$s</string>
-    <string name="insights_anomaly_comment">«%1$s»</string>
-    <string name="insights_summary_plateau">Значимых изменений нет уже %1$d дней — возможно, организм адаптируется.</string>
-    <string name="insights_summary_trend_change_down">Недавняя тенденция к снижению — положительная динамика по сравнению с долгосрочным направлением.</string>
-    <string name="insights_summary_trend_change_up">Недавняя тенденция к росту — следите за долгосрочным направлением.</string>
-    <string name="insights_summary_volatility_high">Обнаружены сильные колебания — это распространённое явление и может отражать естественные изменения, например задержку воды.</string>
-    <string name="insights_summary_volatility_stable">Ваши значения очень стабильны — данные надёжны для анализа.</string>
-    <string name="insights_section_body_pattern">Состав вашего тела</string>
-    <string name="insights_placeholder_body_pattern">Для анализа нужно как минимум %1$d измерений за последние %2$d дней, каждое из которых содержит четыре показателя: вес, жир, мышцы и воду.</string>
-    <string name="insights_pattern_summary_fat_loss">Вес и жир снижаются, а мышечная масса сохраняется или даже немного растёт — в основном вы теряете жировую массу.</string>
-    <string name="insights_pattern_summary_recomposition">Состав тела эффективно меняется: вы одновременно теряете жир и заметно наращиваете мышечную массу.</string>
-    <string name="insights_pattern_summary_muscle_gain">Вы набираете мышечную массу, а доля жира остаётся стабильной или снижается — это положительная динамика состава тела.</string>
-    <string name="insights_pattern_summary_weight_loss_mixed">Внимание: вес снижается, но одновременно уменьшается и мышечная масса.</string>
-    <string name="insights_pattern_summary_fat_gain">Жировая масса увеличивается. Если это не запланированный набор массы, стоит пересмотреть уровень активности.</string>
-    <string name="insights_pattern_summary_fat_gain_with_muscle">Увеличиваются и жир, и мышцы — это похоже на фазу набора массы. Если ваша цель — рост мышц, оцените, соответствует ли увеличение жира целевому диапазону.</string>
-    <string name="insights_pattern_summary_stable">Все показатели стабильны — вы находитесь в фазе поддержания.</string>
-    <string name="insights_pattern_summary_undefined">Чёткой закономерности пока нет — нужно больше измерений веса, жира, мышц и воды.</string>
-    <string name="insights_pattern_summary_undefined_with_data">Смешанная картина в %1$s — тенденции веса, жира и мышц пока не складываются в чёткую закономерность.</string>
-    <string name="insights_zone_tooltip_recomposition">Жир снижается, а мышцы растут — наилучший возможный результат.</string>
-    <string name="insights_zone_tooltip_bulking">Увеличиваются и жир, и мышцы.</string>
-    <string name="insights_zone_tooltip_mixed_loss">Снижаются и жир, и мышцы. Вес уменьшается, но теряется и мышечная масса.</string>
-    <string name="insights_zone_tooltip_fat_gain">Жир растёт, а мышцы уменьшаются или остаются стабильными — наименее благоприятный результат.</string>
-    <string name="insights_stat_start">Начало</string>
-    <string name="insights_stat_now">Сейчас</string>
-    <string name="insights_stat_rate_month">Темп в месяц</string>
-    <string name="insights_stat_on_average">в среднем</string>
-    <string name="insights_chip_volatility_stable">стабильно</string>
-    <string name="insights_chip_volatility_moderate">умеренно</string>
-    <string name="insights_chip_volatility_high">изменчиво</string>
-    <string name="insights_chip_plateau_days">плато %1$d дней</string>
-    <string name="insights_short_term_trend">краткосрочная</string>
-    <string name="insights_long_term_trend">долгосрочная</string>
     <!-- Statistics Screen -->
-    <string name="statistics_no_relevant_types">Соответствующие типы измерений для статистики недоступны или не настроены.</string>
     <string name="statistics_label_min">Мин</string>
     <string name="statistics_label_max">Макс</string>
     <string name="statistics_label_average">Среднее</string>
-    <string name="statistics_content_desc_increase">Увеличить</string>
-    <string name="statistics_content_desc_decrease">Уменьшить</string>
-    <string name="statistics_content_desc_no_change">Без изменений</string>
     <!-- Settings Screen & Sub-screens -->
-    <string name="settings_item_general">Общие</string>
-    <string name="settings_item_user">Пользователи</string>
     <string name="settings_item_measurement_types">Типы измерений</string>
-    <string name="settings_item_bluetooth">Bluetooth</string>
-    <string name="settings_item_chart">Графики</string>
     <string name="settings_item_data_management">Управление данными</string>
-    <string name="settings_item_about">О приложении</string>
     <!-- General Settings Screen -->
     <string name="settings_general_title">Общие настройки</string>
     <string name="settings_language_label">Язык</string>
     <string name="settings_reminder_title">Напоминание</string>
     <string name="settings_reminder_enable_label">Функция напоминания</string>
     <string name="settings_reminder_text_label">Текст напоминания</string>
-    <string name="settings_reminder_text_placeholder">Введите текст напоминания</string>
     <string name="settings_reminder_time_label">Время</string>
-    <string name="reminder_enabled_snackbar">Напоминание включено</string>
-    <string name="reminder_disabled_snackbar">Напоминание выключено</string>
     <string name="reminder_default_text">Самое время встать на весы</string>
     <string name="reminder_channel_name">Напоминания</string>
     <string name="reminder_notification_title">openScale</string>
-    <string name="settings_reminder_days_label">Дни</string>
-    <string name="permission_denied">Нет разрешения на отправку уведомлений</string>
     <string name="settings_appearance_title">Оформление</string>
     <string name="settings_dynamic_color_label">Динамический цвет</string>
     <string name="settings_high_contrast_label">Высокая контрастность</string>
@@ -630,51 +374,20 @@
     <string name="friday_short">Пт</string>
     <string name="saturday_short">Сб</string>
     <string name="sunday_short">Вс</string>
-    <string name="all">Все</string>
-    <string name="settings_feedback_title">Реакция устройства</string>
     <string name="settings_haptics_label">Вибрация при новом измерении</string>
-    <string name="settings_haptics_enabled_snackbar">Вибрация при измерениях включена</string>
-    <string name="settings_haptics_disabled_snackbar">Вибрация при измерениях отключена</string>
     <!-- Chart Settings Screen -->
-    <string name="setting_show_chart_points">Показывать точки данных</string>
-    <string name="setting_show_chart_goal_lines">Отображать линию достижения</string>
-    <string name="setting_smoothing_algorithm">Алгоритм сглаживания</string>
-    <string name="setting_smoothing_alpha">Альфа</string>
-    <string name="setting_smoothing_window_size">Размер окна</string>
-    <string name="setting_smoothing_max_gap_days">Максимальный интервал для сглаживания (дни)</string>
-    <string name="smoothing_algorithm_none">Отключить сглаживание</string>
-    <string name="smoothing_algorithm_sma">Скользящая средняя</string>
-    <string name="smoothing_algorithm_ses">Экспоненциальное сглаживание</string>
-    <string name="setting_show_chart_projection">Показать прогноз</string>
-    <string name="setting_projection_days_in_the_past">Основа для прогнозирования (дни)</string>
-    <string name="setting_projection_days_to_project">Прогноз рассчитан на (дней)</string>
-    <string name="setting_projection_polynomial_degree">Модель прогнозирования</string>
-    <string name="poly_degree_linear">Линейная</string>
-    <string name="poly_degree_quadratic">Квадратичная</string>
-    <string name="poly_degree_cubic">Кубическая</string>
     <!-- About Screen & Diagnostics -->
     <string name="version_info">Версия: %1$s (%2$s)</string>
-    <string name="project_information_title">Информация о проекте</string>
     <string name="maintainer_label">Разработчик</string>
-    <string name="maintainer_icon_content_description">Иконка разработчика</string>
     <string name="project_homepage_display">Проект на GitHub</string>
-    <string name="official_project_page_label">Официальная страница проекта</string>
-    <string name="homepage_icon_content_description">Значок домашней страницы</string>
-    <string name="software_license_details_label">Сведения о лицензии</string>
-    <string name="license_icon_content_description">Значок лицензии</string>
-    <string name="diagnostics_title">Диагностика</string>
-    <string name="file_logging_icon_content_description">Значок журналирования</string>
     <string name="file_logging_label">Журналирование</string>
     <string name="enable_file_logging_dialog_title">Включить файл журналирования?</string>
     <string name="enable_file_logging_dialog_message">Если включено, приложение будет сохранять подробные журналы локально на вашем устройстве. Это полезно для устранения неполадок. Файлы могут содержать конфиденциальную информацию. Делитесь ими только с доверенными лицами.</string>
     <string name="enable_file_logging_dialog_message_warning">Активация журналирования немедленно запустит процесс. Будет создан новый файл журнала, а старый будет удалён.</string>
-    <string name="file_logging_enabled_snackbar">Журналирование включено</string>
-    <string name="file_logging_disabled_snackbar">Журналирование отключено</string>
     <string name="log_export_success">Журнал успешно экспортирован.</string>
     <string name="log_export_error">Не удалось экспортировать файл журнала.</string>
     <string name="log_export_no_file">Не найден файл журнала для экспорта.</string>
     <string name="log_export_no_file_to_export">Файл журнала недоступен для экспорта.</string>
-    <string name="log_export_cancelled">Экспорт отменён.</string>
     <string name="log_export_no_app_error">Не найдено подходящего приложения для экспорта файла.</string>
     <string name="export_log_file_button">Экспорт файла журнала</string>
     <!-- Developer Tools (Debug only, not translatable) -->
@@ -707,51 +420,25 @@
     <string name="dev_tools_scenario_sparse_metrics" translatable="false">Мало показателей (только вес)</string>
     <string name="dev_tools_scenario_with_gaps" translatable="false">С пропусками (перерывы 30+ дней)</string>
     <!-- Data Management (Export, Import, Backup, Restore, Delete) -->
-    <string name="settings_export_measurements_csv">Экспорт измерений (CSV)</string>
-    <string name="settings_import_measurements_csv">Импорт измерений (CSV)</string>
     <string name="settings_backup_database">Резервная копия базы данных</string>
     <string name="settings_restore_database">Восстановление из резервной копии</string>
     <string name="settings_delete_all_measurement_data">Удалить все данные измерений</string>
     <string name="settings_delete_entire_database">Удалить базу данных целиком</string>
-    <string name="settings_danger_zone">Опасная зона</string>
     <string name="settings_unknown_error">Неизвестная ошибка</string>
-    <string name="settings_auto_backup_title">Автоматическое резервное копирование</string>
     <string name="settings_enable_auto_backups">Включить автоматическое резервное копирование</string>
-    <string name="content_desc_auto_backups_toggle">Переключатель автоматического резервного копирования</string>
-    <string name="settings_last_backup_status_label">Статус резервного копирования</string>
-    <string name="content_desc_backup_status_icon">Информация о состоянии резервной копии</string>
     <string name="settings_backup_location_label">Расположение резервной копии</string>
-    <string name="content_desc_backup_location_icon">Настройка расположения резервной копии</string>
-    <string name="content_desc_open_backup_location_icon">Открыть расположение резервных копий</string>
-    <string name="content_desc_change_backup_location_icon">Изменить расположение резервных копий</string>
     <string name="settings_backup_interval_label">Интервал резервного копирования</string>
-    <string name="content_desc_backup_interval_icon">Настройка интервала резервного копирования</string>
     <string name="content_desc_change_interval_icon">Изменить интервал резервного копирования</string>
     <string name="settings_backup_behavior_label">Поведение при резервном копировании</string>
-    <string name="content_desc_backup_behavior_icon">Настройка поведения при резервном копировании</string>
     <string name="settings_last_backup_status_placeholder">Последняя резервная копия: %1$s</string>
-    <string name="settings_auto_backups_disabled">Автоматическое резервное копирование отключено</string>
     <string name="settings_backup_behavior_new_file">Всегда создавать новый файл резервной копии</string>
     <string name="settings_backup_behavior_overwrite">Перезаписывать существующий файл резервной копии</string>
     <string name="settings_backup_location_default">По умолчанию: Каталог приложения</string>
     <string name="settings_backup_location_simulated_user_choice">Условный: Пользователь выбирает каталог</string>
-    <string name="dialog_title_select_backup_interval">Установка интервала резервного копирования</string>
-    <string name="settings_backup_location_not_configured">Расположение резервной копии не настроено</string>
-    <string name="settings_backup_location_not_configured_for_auto">Расположение не настроено. Автоматическое резервное копирование приостановлено.</string>
-    <string name="settings_backup_location_error_accessing">Не удалось получить доступ к расположению резервной копии</string>
-    <string name="content_desc_delete_icon">Значок удаления</string>
     <string name="dialog_title_select_backup_directory">Выбор каталога для резервного копирования</string>
     <string name="settings_backup_location_select_action">Выбор расположения для резервной копии</string>
-    <string name="settings_backup_location_selected_folder">Выбранный каталог</string>
-    <string name="settings_backup_location_open_error_no_app">Не найдено приложение для открытия каталога.</string>
-    <string name="settings_backup_location_open_error">Не удалось открыть каталог резервного копирования.</string>
-    <string name="settings_backup_location_selected_toast">Расположение резервных копий установлено: %1$s</string>
-    <string name="settings_backup_location_selection_cancelled">Отмена выбора каталога. Автоматическое резервное копирование не включено.</string>
     <string name="settings_last_backup_status_successful">Последняя резервная копия: %1$s</string>
-    <string name="settings_last_backup_status_never">Последняя резервная копия: Не создавалось</string>
-    <string name="settings_last_backup_status_failed">Последняя резервная копия не создана %1$s: %2$s</string>
     <string name="settings_next_backup_scheduled">Следующая резервная копия: %1$s</string>
-    <string name="settings_next_backup_not_scheduled">Следующая резервная копия: не запланирована</string>
     <string name="settings_backup_error_location_inaccessible">Папка для резервных копий больше недоступна. Выберите её снова.</string>
     <string name="settings_backup_error_file_creation_failed">Не удалось создать файл резервной копии в выбранной папке.</string>
     <string name="settings_backup_error_write_failed">Не удалось записать базу данных в файл резервной копии.</string>
@@ -759,9 +446,6 @@
     <string name="interval_weekly">Еженедельно</string>
     <string name="interval_monthly">Ежемесячно</string>
     <!-- Data Management Dialog Titles -->
-    <string name="dialog_title_export_select_user">Экспорт: Выбор пользователя</string>
-    <string name="dialog_title_import_select_user">Импорт: Выбор пользователя</string>
-    <string name="dialog_title_delete_select_user">Удаление: Выбор пользователя</string>
     <string name="dialog_title_delete_user_data_confirmation">Удалить навсегда?</string>
     <string name="dialog_title_delete_entire_database_confirmation">ВНИМАНИЕ! Удалить всю базу данных?</string>
     <string name="dialog_title_restore_database_confirmation">Восстановить базу данных?</string>
@@ -770,9 +454,7 @@
 
     <!-- Data Management Dialog Messages & Buttons -->
     <string name="dialog_message_delete_user_data_confirmation">Вы уверены, что хотите безвозвратно удалить ВСЕ данные измерений для пользователя \"%1$s\"? Это действие необратимо.</string>
-    <string name="button_yes_delete_all">ДА, УДАЛИТЬ ВСЁ</string>
     <string name="dialog_message_delete_entire_database_confirmation">Это приведет к необратимому удалению всех данных для этого приложения, включая всех пользователей, настройки и данные измерений. Это действие НЕВОЗМОЖНО отменить. Вы абсолютно уверены?\n\nПосле этого действия потребуется перезапустить приложение.</string>
-    <string name="dialog_message_restore_database_confirmation">Вы уверены, что хотите перезаписать текущую базу данных с помощью резервной копии? Все текущие несохраненные данные будут потеряны. Возможно, после восстановления потребуется перезапустить приложение.</string>
     <string name="button_yes_restore">ДА, ВОССТАНОВИТЬ</string>
     <string name="delete_db_confirmation_message">Вы уверены, что хотите удалить всю базу данных? Это приведет к удалению ВСЕХ пользователей и ВСЕХ данных, это действие необратимо.</string>
     <!-- Similar to above -->
@@ -784,29 +466,19 @@
     <string name="export_error_no_exportable_values">Для этого пользователя не найдено экспортируемых значений измерений.</string>
     <string name="export_error_cannot_create_file">Не удалось создать файл для экспорта.</string>
     <string name="export_error_generic">Ошибка в процессе экспорта: %1$s</string>
-    <string name="export_no_users_available">Нет пользователей, доступных для экспорта.</string>
     <!-- Data Import Messages -->
     <string name="import_successful_records">%1$d записей измерений успешно импортированы.</string>
-    <string name="import_successful_records_with_details">%1$d записей успешно импортированы %2$s.</string>
     <!-- %2$s for detailed summary -->
     <string name="import_summary_details_base">%1$d записей об измерении успешно импортированы.</string>
     <!-- Base for constructing summary -->
-    <string name="import_summary_ignored_duplicated_timestamp">%1$d строк проигнорировано (дублирование временной метки).</string>
-    <string name="import_summary_skipped_missing_dates">%1$d строк пропущено из-за отсутствия дат.</string>
-    <string name="import_summary_skipped_date_parse_errors">%1$d строк пропущено из-за ошибки в преобразовании данных.</string>
-    <string name="import_summary_values_skipped_parse_errors">%1$d отдельных значений не удалось проанализировать.</string>
-    <string name="import_summary_skipped_unknown_columns">%1$d столбцов не соответствовали ни одному показателю и были пропущены.</string>
     <string name="import_error_no_valid_data">В CSV-файле не найдено корректных данных или все строки содержат ошибки.</string>
     <string name="import_error_missing_date_column">Ошибка импорта: в заголовке CSV отсутствует обязательная дата в столбце.</string>
     <string name="import_error_cannot_read_file">Ошибка импорта: не удалось прочитать файл.</string>
     <string name="import_error_generic">Ошибка в процессе импорта: %1$s</string>
-    <string name="import_no_users_available">Нет пользователей, доступных для импорта.</string>
     <!-- Data Deletion Messages (User Specific) -->
-    <string name="delete_data_no_users_available">Нет доступных данных пользователя для удаления.</string>
     <string name="delete_data_user_successful">Все данные измерений для %1$s были удалены.</string>
     <string name="delete_data_user_no_data_found">Для %1$s не найдено данных измерений.</string>
     <string name="delete_data_user_error">Не удалось удалить данные для %1$s.</string>
-    <string name="delete_data_error_no_user_selected">Не удалось начать процесс удаления: Не выбран пользователь.</string>
     <!-- Database Backup Messages -->
     <string name="backup_error_db_name_not_retrieved">Ошибка: Не удалось получить имя базы данных.</string>
     <string name="backup_error_main_db_not_found">Ошибка: Основной файл базы данных \'%1$s\' не найден.</string>
@@ -838,17 +510,10 @@
     <string name="bluetooth_scale_error_max_users_reached">Достигнуто максимальное количество одновременных пользователей весов</string>
     <string name="permission_read_write_data_description">чтение/запись данных OpenScale, включая информацию о пользователе и все сохраненные измерения</string>
     <string name="permission_read_write_data_label">Чтение и запись данных OpenScale</string>
-    <string name="dialog_bt_interaction_title_choose_user">Выберите пользователя на весах</string>
-    <string name="dialog_bt_interaction_desc_choose_user_default">Выберите своего пользователя из списка или создайте нового.</string>
-    <string name="dialog_bt_icon_desc_choose_user">Выбор пользователя</string>
     <string name="dialog_bt_interaction_title_enter_consent">Введите код подтверждения</string>
     <string name="dialog_bt_interaction_desc_enter_consent_default">Пожалуйста, введите код, который отображается на ваших весах.</string>
-    <string name="dialog_bt_icon_desc_enter_consent">Ввод кода</string>
     <string name="dialog_bt_label_consent_code">Код подтверждения</string>
     <string name="dialog_bt_error_loading_user_list_empty">Список пользователей пуст или поврежден.</string>
-    <string name="dialog_bt_error_loading_user_list_format">Ошибка: не удалось правильно загрузить пользовательские данные.</string>
-    <string name="dialog_bt_select_user_prompt">Пожалуйста, выберите пользователя.</string>
-    <string name="dialog_bt_enter_valid_code_prompt">Пожалуйста введите корректный код.</string>
     <string name="saved_measurements_message">%1$d измерений сохранено</string>
     <!-- General info -->
     <string name="bt_info_step_on_scale">Пожалуйста, встаньте босиком на весы</string>
@@ -921,39 +586,21 @@
     <string name="bt_sbf72_choice_slot_occupied_unmapped">%1$d: Занято (не связано)</string>
     <string name="bt_sbf72_choice_slot_create_new">%1$d: Создан \'%2$s\' здесь</string>
     <!-- Progress since the start point recorded on a goal -->
-    <string name="content_description_goal_progress">Прогресс цели: %1$d процентов</string>
-    <string name="progress_goal_reached">Цель достигнута</string>
-    <string name="progress_held_for">в течение %1$s</string>
     <!-- how long the goal has been held; follows "2.13 kg below goal"; %1$s is a duration -->
-    <string name="progress_remaining_to_go">Осталось %1$s</string>
     <!-- distance still missing to the goal -->
-    <string name="progress_time_left">От %1$s до %2$s</string>
     <!-- %1$s is a day count, %2$s the target date without the year -->
-    <string name="progress_since_date">С %1$s</string>
     <!-- the goal's start date -->
-    <string name="progress_until_date">До %1$s</string>
     <!-- the goal's target date -->
-    <string name="progress_elapsed_in">Через %1$s</string>
     <!-- time the change took, counted from the start point; %1$s is a duration -->
-    <string name="progress_below_goal">%1$s ниже цели</string>
     <!-- overshot a goal downwards -->
-    <string name="progress_above_goal">%1$s выше цели</string>
     <!-- overshot a goal upwards -->
 
     <!-- Measurement comparison -->
-    <string name="route_title_measurement_comparison">Сравнение измерений</string>
     <string name="desc_compare_selected">Сравнить два выбранных измерения</string>
     <string name="comparison_select_two">Выберите ровно два измерения для сравнения.</string>
-    <string name="comparison_days_apart">Разница: %1$d дней</string>
-    <string name="comparison_same_day">В один день</string>
-    <string name="comparison_no_common_metrics">В этих двух измерениях нет общих показателей.</string>
-    <string name="comparison_only_in_one">Есть только в одном из двух измерений</string>
     <string name="comparison_mode_absolute">Абсолютное</string>
     <string name="comparison_mode_percent">Процентное</string>
     <string name="comparison_mode_per_week">В неделю</string>
-    <string name="comparison_column_delta">Δ</string>
-    <string name="comparison_column_delta_percent">Δ %</string>
-    <string name="comparison_column_delta_per_week">Δ / нед.</string>
     <!-- Measurement photos -->
     <string name="image_take_photo">Сделать фото</string>
     <string name="image_choose_from_gallery">Выбрать из галереи</string>
@@ -964,10 +611,6 @@
     <string name="success_photo_exported">Фото экспортировано.</string>
     <string name="error_saving_image">Не удалось сохранить фото.</string>
     <string name="error_exporting_image">Не удалось экспортировать фото.</string>
-    <string name="dialog_title_export_photos">Этот экспорт CSV содержит фотографии</string>
-    <string name="dialog_message_export_photos">Экспортировать только CSV или ZIP-файл с CSV и всеми фотографиями? ZIP можно импортировать обратно вместе с фотографиями.</string>
-    <string name="action_export_csv_only">Только CSV</string>
-    <string name="action_export_zip_with_photos">ZIP с фотографиями</string>
     <string name="measurement_type_hydration_shift">Изменение распределения воды</string>
     <string name="bt_error_mi_scale_service_missing">На устройстве отсутствует поддерживаемый сервис Mi Scale.</string>
     <string name="bt_warn_mi_scale_variant_downgraded">Весы определяются как модель v2, но передают только вес. Измерение состава тела на этом устройстве недоступно.</string>
