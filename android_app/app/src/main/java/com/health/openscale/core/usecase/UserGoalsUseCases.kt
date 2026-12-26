@@ -22,6 +22,8 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.model.MeasurementWithValues
+import com.health.openscale.core.service.TrendPoint
+import com.health.openscale.core.service.recentTrend
 import com.health.openscale.core.utils.LocaleUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +38,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToLong
 
 /** Derived from the sign of `goalValue` minus the value at the start — never stored. */
 private enum class ProgressDirection { DOWN, UP, HOLD }
@@ -63,7 +66,11 @@ data class GoalProgress(
     val inGoalSince: LocalDate?,
     /** Signed remainder to the target. */
     val remainingToGoal: Float,
-)
+    /** When the target is reached if the current trend goes on; null when it leads elsewhere. */
+    val expectedDate: LocalDate?,
+) {
+    val isReached: Boolean get() = if (goalFraction == null) remainingToGoal == 0f else goalFraction >= 1f
+}
 
 @Singleton
 class UserGoalsUseCases @Inject constructor(
@@ -111,6 +118,9 @@ class UserGoalsUseCases @Inject constructor(
 
         private const val MIN_RELATIVE_DENOMINATOR = 1e-6f
 
+        /** A forecast further away says more about noise than about the goal. */
+        private const val MAX_FORECAST_DAYS = 1095
+
         /**
          * Computes how far the user has come since the start point of each of their goals.
          *
@@ -149,17 +159,17 @@ class UserGoalsUseCases @Inject constructor(
             val anchorMillis = goal.startDate
 
             val series = sortedMeasurements.mapNotNull { mwv ->
-                numericValueFor(mwv, type)?.let { mwv.measurement.timestamp to it }
+                mwv.valueOf(type.id)?.number?.let { TrendPoint(mwv.measurement.timestamp, it) }
             }
 
             // The anchor the user picked snaps to the nearest measurement carrying this type, so
             // the reported start is always a reading that exists.
-            val (startMillis, startValue) = series.minByOrNull { abs(it.first - anchorMillis) }
+            val (startMillis, startValue) = series.minByOrNull { abs(it.time - anchorMillis) }
                 ?: return null
             val startDate = toLocalDate(startMillis, zone)
 
             // An older reading than the start would report progress that has not happened yet.
-            val currentValue = series.lastOrNull { it.first >= startMillis }?.second ?: return null
+            val currentValue = series.lastOrNull { it.time >= startMillis }?.value ?: return null
 
             val targetDate = goal.goalTargetDate?.let { LocaleUtils.fromStoredDate(it, zone) }
             val daysToTarget = targetDate?.let { ChronoUnit.DAYS.between(today, it).toInt() }
@@ -176,9 +186,9 @@ class UserGoalsUseCases @Inject constructor(
                         if (direction == ProgressDirection.DOWN) v <= goalValue else v >= goalValue
                     }
                     series.asReversed()
-                        .takeWhile { meetsGoal(it.second) }
+                        .takeWhile { meetsGoal(it.value) }
                         .lastOrNull()
-                        ?.let { toLocalDate(it.first, zone) }
+                        ?.let { toLocalDate(it.time, zone) }
                 }
                 else -> null
             }
@@ -201,7 +211,21 @@ class UserGoalsUseCases @Inject constructor(
                 daysToTarget    = daysToTarget,
                 inGoalSince     = inGoalSince,
                 remainingToGoal = goalValue - currentValue,
+                expectedDate    = expectedDate(series, goalValue - currentValue, zone, today),
             )
+        }
+
+        private fun expectedDate(
+            series: List<TrendPoint>,
+            remaining: Float,
+            zone: ZoneId,
+            today: LocalDate,
+        ): LocalDate? {
+            val last = series.last()
+            val perDay = series.recentTrend(until = last.time)?.perDay ?: return null
+            val days = remaining / perDay
+            if (days.isNaN() || days <= 0 || days > MAX_FORECAST_DAYS) return null
+            return toLocalDate(last.time, zone).plusDays(days.roundToLong()).takeIf { it > today }
         }
 
         /** Relative threshold, so 0.2 kg on 85 kg holds while 0.2 % on 24 % body fat moves. */
@@ -213,15 +237,6 @@ class UserGoalsUseCases @Inject constructor(
                 else                -> ProgressDirection.HOLD
             }
         }
-
-        private fun numericValueFor(mwv: MeasurementWithValues, type: MeasurementType): Float? =
-            mwv.values.firstOrNull { it.type.id == type.id }?.let { vt ->
-                when (type.inputType) {
-                    InputFieldType.FLOAT -> vt.value.floatValue
-                    InputFieldType.INT   -> vt.value.intValue?.toFloat()
-                    else                 -> null
-                }
-            }
 
         private fun toLocalDate(timestampMillis: Long, zone: ZoneId): LocalDate =
             Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()

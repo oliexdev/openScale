@@ -38,7 +38,8 @@ import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.BodyWaterFormulaOption
 import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.LbmFormulaOption
-import com.health.openscale.core.data.SmoothingAlgorithm
+import com.health.openscale.core.data.SmoothingLevel
+import com.health.openscale.core.data.ThemeMode
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
 import dagger.Binds
@@ -73,13 +74,13 @@ object SettingsPreferenceKeys {
     val CURRENT_USER_ID = intPreferencesKey("current_user_id")
     val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
     val HAPTIC_ON_MEASUREMENT = booleanPreferencesKey("haptic_on_measurement")
+    val THEME_MODE = stringPreferencesKey("theme_mode")
     val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
     val USE_HIGH_CONTRAST = booleanPreferencesKey("use_high_contrast")
     val USE_PURE_BLACK = booleanPreferencesKey("use_pure_black")
 
     // Settings for specific UI components
     val SELECTED_TYPES_TABLE = stringSetPreferencesKey("selected_types_table") // IDs of measurement types selected for the data table
-    val MY_GOALS_EXPANDED_OVERVIEW = booleanPreferencesKey("my_goals_expanded")
 
     // Saved Bluetooth Scale
     val SAVED_BLUETOOTH_DEVICE_ADDRESS        = stringPreferencesKey("saved_bluetooth_device_address")
@@ -99,14 +100,10 @@ object SettingsPreferenceKeys {
     // Settings for chart
     val CHART_SHOW_DATA_POINTS = booleanPreferencesKey("chart_show_data_points")
     val CHART_SMOOTHING_ALGORITHM = stringPreferencesKey("chart_smoothing_algorithm")
-    val CHART_SMOOTHING_ALPHA = floatPreferencesKey("chart_smoothing_alpha")
-    val CHART_SMOOTHING_WINDOW_SIZE = intPreferencesKey("chart_smoothing_window_size")
-    val CHART_SMOOTHING_MAX_GAP_DAYS = intPreferencesKey("chart_smoothing_max_gap_days")
     val CHART_SHOW_GOAL_LINES = booleanPreferencesKey("chart_show_goal_lines")
     val CHART_PROJECTION_ENABLED = booleanPreferencesKey("chart_projection_enabled")
-    val CHART_PROJECTION_DAYS_IN_THE_PAST = intPreferencesKey("chart_projection_days_in_the_past")
+    val CHART_SHOW_NORMAL_RANGE = booleanPreferencesKey("chart_show_normal_range")
     val CHART_PROJECTION_DAYS_TO_PROJECT = intPreferencesKey("chart_projection_days_to_project")
-    val CHART_PROJECTION_POLYNOMIAL_DEGREE = intPreferencesKey("chart_projection_polynomial_degree")
 
     // --- Settings for Automatic Backups ---
     val AUTO_BACKUP_ENABLED_GLOBALLY = booleanPreferencesKey("auto_backup_enabled_globally")
@@ -130,13 +127,9 @@ object SettingsPreferenceKeys {
     val BMR_FORMULA_OPTION        = stringPreferencesKey("bmr_formula_option")
 
     // Context strings for screen-specific settings (can be used as prefixes for dynamic keys)
-    const val OVERVIEW_SCREEN_CONTEXT = "overview_screen"
-    const val GRAPH_SCREEN_CONTEXT = "graph_screen"
+    const val HISTORY_SCREEN_CONTEXT = "graph_screen"
     const val TABLE_SCREEN_CONTEXT = "table_screen"
-    const val STATISTICS_SCREEN_CONTEXT = "statistics_screen"
     const val INSIGHTS_SCREEN_CONTEXT = "insights_screen"
-    const val SHARED_FILTER_CONTEXT = "shared_screen"
-    const val LINK_ACROSS_SCREENS_PREFIX = "link_across_screens"
 }
 
 @Module
@@ -178,6 +171,9 @@ interface SettingsFacade {
     val hapticOnMeasurement: Flow<Boolean>
     suspend fun setHapticOnMeasurement(value: Boolean)
 
+    val themeMode: Flow<ThemeMode>
+    suspend fun setThemeMode(mode: ThemeMode)
+
     val useDynamicColor: Flow<Boolean>
     suspend fun setUseDynamicColor(enabled: Boolean)
 
@@ -193,12 +189,6 @@ interface SettingsFacade {
     // Table settings
     val selectedTableTypeIds: Flow<Set<String>>
     suspend fun saveSelectedTableTypeIds(typeIds: Set<String>)
-
-    val myGoalsExpandedOverview: Flow<Boolean>
-    suspend fun setMyGoalsExpandedOverview(isExpanded: Boolean)
-
-    fun observeSplitterWeight(keyPrefix: String, defaultValue: Float): Flow<Float>
-    suspend fun setSplitterWeight(keyPrefix : String, weight: Float)
 
     // Bluetooth scale settings
     fun observeSavedDevice(): Flow<ScannedDeviceInfo?>
@@ -221,35 +211,18 @@ interface SettingsFacade {
     val showChartDataPoints: Flow<Boolean>
     suspend fun setShowChartDataPoints(show: Boolean)
 
-    val chartSmoothingAlgorithm: Flow<SmoothingAlgorithm>
-    suspend fun setChartSmoothingAlgorithm(algorithm: SmoothingAlgorithm)
-
-    val chartSmoothingAlpha: Flow<Float>
-    suspend fun setChartSmoothingAlpha(alpha: Float)
-
-    val chartSmoothingWindowSize: Flow<Int>
-    suspend fun setChartSmoothingWindowSize(windowSize: Int)
-
-    val chartSmoothingMaxGapDays: Flow<Int>
-    suspend fun setChartSmoothingMaxGapDays(days: Int)
-
-    fun linkedAcrossScreens(settingSuffix: String): Flow<Boolean>
-    suspend fun setLinkedAcrossScreens(settingSuffix: String, linked: Boolean)
+    val chartSmoothing: Flow<SmoothingLevel>
+    suspend fun setChartSmoothing(level: SmoothingLevel)
 
     val showChartGoalLines: Flow<Boolean>
     suspend fun setShowChartGoalLines(show: Boolean)
 
-    val chartProjectionEnabled: Flow<Boolean>
-    suspend fun setChartProjectionEnabled(enabled: Boolean)
+    val showChartNormalRange: Flow<Boolean>
+    suspend fun setShowChartNormalRange(show: Boolean)
 
-    val chartProjectionDaysInThePast: Flow<Int>
-    suspend fun setChartProjectionDaysInThePast(days: Int)
-
-    val chartProjectionDaysToProject: Flow<Int>
-    suspend fun setChartProjectionDaysToProject(days: Int)
-
-    val chartProjectionPolynomialDegree: Flow<Int>
-    suspend fun setChartProjectionPolynomialDegree(degree: Int)
+    /** Days the history chart looks ahead; 0 = no projection. */
+    val chartProjectionDays: Flow<Int>
+    suspend fun setChartProjectionDays(days: Int)
 
     // --- Automatic Backup Settings ---
     val autoBackupEnabledGlobally: Flow<Boolean>
@@ -401,6 +374,18 @@ class SettingsFacadeImpl @Inject constructor(
         saveSetting(SettingsPreferenceKeys.HAPTIC_ON_MEASUREMENT.name, value)
     }
 
+    // Pure black used to force the dark theme, so whoever has it on and never chose a mode stays dark.
+    override val themeMode: Flow<ThemeMode> = combine(
+        observeSetting(SettingsPreferenceKeys.THEME_MODE.name, ""),
+        observeSetting(SettingsPreferenceKeys.USE_PURE_BLACK.name, false),
+    ) { name, pureBlack ->
+        ThemeMode.entries.find { it.name == name } ?: if (pureBlack) ThemeMode.DARK else ThemeMode.SYSTEM
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        saveSetting(SettingsPreferenceKeys.THEME_MODE.name, mode.name)
+    }
+
     override val useDynamicColor: Flow<Boolean> = observeSetting(
         SettingsPreferenceKeys.USE_DYNAMIC_COLOR.name,
         false
@@ -465,38 +450,6 @@ class SettingsFacadeImpl @Inject constructor(
         // LogManager.d(TAG, "Saving selected table type IDs: $typeIds")
         saveSetting(SettingsPreferenceKeys.SELECTED_TYPES_TABLE.name, typeIds)
     }
-
-    override val myGoalsExpandedOverview: Flow<Boolean> = observeSetting(
-        SettingsPreferenceKeys.MY_GOALS_EXPANDED_OVERVIEW.name,
-        true
-    ).catch { exception ->
-        emit(true)
-    }
-
-    override suspend fun setMyGoalsExpandedOverview(isExpanded: Boolean) {
-        saveSetting(SettingsPreferenceKeys.MY_GOALS_EXPANDED_OVERVIEW.name, isExpanded)
-    }
-
-
-    override fun observeSplitterWeight(keyPrefix: String, defaultValue: Float): Flow<Float> {
-        val dynamicKey = floatPreferencesKey("${keyPrefix}_splitter_weight")
-        return dataStore.data
-            .catch { exception ->
-                LogManager.e(TAG, "Error observing splitter weight for key $dynamicKey", exception)
-                emit(emptyPreferences())
-            }
-            .map { preferences ->
-                preferences[dynamicKey] ?: defaultValue
-            }
-    }
-
-    override suspend fun setSplitterWeight(keyPrefix: String, weight: Float) {
-        val dynamicKey = floatPreferencesKey("${keyPrefix}_splitter_weight")
-        dataStore.edit { preferences ->
-            preferences[dynamicKey] = weight
-        }
-    }
-
 
     override fun observeSavedDevice(): Flow<ScannedDeviceInfo?> {
         val addrF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS.name,  null as String?)
@@ -695,10 +648,10 @@ class SettingsFacadeImpl @Inject constructor(
 
     override val showChartDataPoints: Flow<Boolean> = observeSetting(
         SettingsPreferenceKeys.CHART_SHOW_DATA_POINTS.name,
-        true
+        false
     ).catch { exception ->
         LogManager.e(TAG, "Error observing showChartDataPoints", exception)
-        emit(true)
+        emit(false)
     }
 
     override suspend fun setShowChartDataPoints(show: Boolean) {
@@ -706,85 +659,14 @@ class SettingsFacadeImpl @Inject constructor(
         saveSetting(SettingsPreferenceKeys.CHART_SHOW_DATA_POINTS.name, show)
     }
 
-    override val chartSmoothingAlgorithm: Flow<SmoothingAlgorithm> = dataStore.data
-        .catch { exception ->
-            LogManager.e(TAG, "Error reading chartSmoothingAlgorithm from DataStore.", exception)
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map { preferences ->
-            val algorithmName = preferences[SettingsPreferenceKeys.CHART_SMOOTHING_ALGORITHM]
-            try {
-                algorithmName?.let { SmoothingAlgorithm.valueOf(it) } ?: SmoothingAlgorithm.NONE
-            } catch (e: IllegalArgumentException) {
-                LogManager.w(TAG, "Invalid smoothing algorithm name '$algorithmName' in DataStore. Defaulting to NONE.", e)
-                SmoothingAlgorithm.NONE
-            }
-        }
-        .distinctUntilChanged()
+    // Older versions stored the name of an algorithm here, which reads as light smoothing.
+    override val chartSmoothing: Flow<SmoothingLevel> = observeSetting(
+        SettingsPreferenceKeys.CHART_SMOOTHING_ALGORITHM.name,
+        SmoothingLevel.NONE.name
+    ).map { name -> SmoothingLevel.entries.find { it.name == name } ?: SmoothingLevel.LIGHT }
 
-    override suspend fun setChartSmoothingAlgorithm(algorithm: SmoothingAlgorithm) {
-        LogManager.d(TAG, "Setting chart smoothing algorithm to: ${algorithm.name}")
-        saveSetting(SettingsPreferenceKeys.CHART_SMOOTHING_ALGORITHM.name, algorithm.name)
-    }
-
-    override val chartSmoothingAlpha: Flow<Float> = observeSetting(
-        SettingsPreferenceKeys.CHART_SMOOTHING_ALPHA.name,
-        0.5f
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartSmoothingAlpha", exception)
-        emit(0.5f)
-    }
-
-    override suspend fun setChartSmoothingAlpha(alpha: Float) {
-        val validAlpha = alpha.coerceIn(0.01f, 0.99f)
-        LogManager.d(TAG, "Setting chart smoothing alpha to: $validAlpha (raw input: $alpha)")
-        saveSetting(SettingsPreferenceKeys.CHART_SMOOTHING_ALPHA.name, validAlpha)
-    }
-
-    override val chartSmoothingWindowSize: Flow<Int> = observeSetting(
-        SettingsPreferenceKeys.CHART_SMOOTHING_WINDOW_SIZE.name,
-        5
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartSmoothingWindowSize", exception)
-        emit(5)
-    }
-
-    override suspend fun setChartSmoothingWindowSize(windowSize: Int) {
-        val validWindowSize = windowSize.coerceIn(2, 50)
-        LogManager.d(TAG, "Setting chart smoothing window size to: $validWindowSize (raw input: $windowSize)")
-        saveSetting(SettingsPreferenceKeys.CHART_SMOOTHING_WINDOW_SIZE.name, validWindowSize)
-    }
-
-    override val chartSmoothingMaxGapDays: Flow<Int> = observeSetting(
-        SettingsPreferenceKeys.CHART_SMOOTHING_MAX_GAP_DAYS.name,
-        7 // Default to 7 days
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartSmoothingMaxGapDays", exception)
-        emit(7) // Fallback to default on error
-    }
-
-    override suspend fun setChartSmoothingMaxGapDays(days: Int) {
-        LogManager.d(TAG, "Setting chart smoothing max gap to: $days days")
-        saveSetting(SettingsPreferenceKeys.CHART_SMOOTHING_MAX_GAP_DAYS.name, days)
-    }
-
-    override fun linkedAcrossScreens(settingSuffix: String): Flow<Boolean> = observeSetting(
-        "${SettingsPreferenceKeys.LINK_ACROSS_SCREENS_PREFIX}$settingSuffix",
-        // Off by default: every screen keeps its own settings until the user links them from
-        // the filter menu, so neither an update nor a fresh install changes anything unasked.
-        false
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing linkedAcrossScreens for $settingSuffix", exception)
-        emit(false)
-    }
-
-    override suspend fun setLinkedAcrossScreens(settingSuffix: String, linked: Boolean) {
-        LogManager.d(TAG, "Setting $settingSuffix linked across screens to: $linked")
-        saveSetting("${SettingsPreferenceKeys.LINK_ACROSS_SCREENS_PREFIX}$settingSuffix", linked)
+    override suspend fun setChartSmoothing(level: SmoothingLevel) {
+        saveSetting(SettingsPreferenceKeys.CHART_SMOOTHING_ALGORITHM.name, level.name)
     }
 
     override val showChartGoalLines: Flow<Boolean> = observeSetting(
@@ -799,52 +681,23 @@ class SettingsFacadeImpl @Inject constructor(
         saveSetting(SettingsPreferenceKeys.CHART_SHOW_GOAL_LINES.name, show)
     }
 
-    override val chartProjectionEnabled: Flow<Boolean> = observeSetting(
-        SettingsPreferenceKeys.CHART_PROJECTION_ENABLED.name,
+    override val showChartNormalRange: Flow<Boolean> = observeSetting(
+        SettingsPreferenceKeys.CHART_SHOW_NORMAL_RANGE.name,
         false
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartProjectionEnabled", exception)
-        emit(false)
+    )
+
+    override suspend fun setShowChartNormalRange(show: Boolean) {
+        saveSetting(SettingsPreferenceKeys.CHART_SHOW_NORMAL_RANGE.name, show)
     }
 
-    override suspend fun setChartProjectionEnabled(enabled: Boolean) {
-        saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_ENABLED.name, enabled)
-    }
+    override val chartProjectionDays: Flow<Int> = combine(
+        observeSetting(SettingsPreferenceKeys.CHART_PROJECTION_ENABLED.name, false),
+        observeSetting(SettingsPreferenceKeys.CHART_PROJECTION_DAYS_TO_PROJECT.name, 30),
+    ) { enabled, days -> if (enabled) days else 0 }
 
-    override val chartProjectionDaysInThePast: Flow<Int> = observeSetting(
-        SettingsPreferenceKeys.CHART_PROJECTION_DAYS_IN_THE_PAST.name,
-        30 // Default value
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartProjectionDaysInThePast", exception)
-        emit(30)
-    }
-
-    override suspend fun setChartProjectionDaysInThePast(days: Int) {
-        saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_DAYS_IN_THE_PAST.name, days)
-    }
-
-    override val chartProjectionDaysToProject: Flow<Int> = observeSetting(
-        SettingsPreferenceKeys.CHART_PROJECTION_DAYS_TO_PROJECT.name,
-        14 // Default value
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartProjectionDaysToProject", exception)
-        emit(14)
-    }
-
-    override suspend fun setChartProjectionDaysToProject(days: Int) {
-        saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_DAYS_TO_PROJECT.name, days)
-    }
-
-    override val chartProjectionPolynomialDegree: Flow<Int> = observeSetting(
-        SettingsPreferenceKeys.CHART_PROJECTION_POLYNOMIAL_DEGREE.name,
-        1 // Default to linear
-    ).catch { exception ->
-        LogManager.e(TAG, "Error observing chartProjectionPolynomialDegree", exception)
-        emit(1)
-    }
-
-    override suspend fun setChartProjectionPolynomialDegree(degree: Int) {
-        saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_POLYNOMIAL_DEGREE.name, degree)
+    override suspend fun setChartProjectionDays(days: Int) {
+        saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_ENABLED.name, days > 0)
+        if (days > 0) saveSetting(SettingsPreferenceKeys.CHART_PROJECTION_DAYS_TO_PROJECT.name, days)
     }
 
     override val autoBackupEnabledGlobally: Flow<Boolean> = observeSetting(

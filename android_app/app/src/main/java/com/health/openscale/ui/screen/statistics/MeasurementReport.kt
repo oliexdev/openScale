@@ -149,7 +149,7 @@ fun MeasurementReportDialog(
     var busy by remember { mutableStateOf(false) }
 
     val measurements by produceState<List<MeasurementWithValues>?>(null) {
-        value = sharedViewModel.reportMeasurements(SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT, AggregationLevel.NONE)
+        value = sharedViewModel.reportMeasurements(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT, AggregationLevel.NONE)
             .map { it.enriched.measurementWithValues }
     }
     val reportTypes = remember(measurements, types) {
@@ -165,7 +165,7 @@ fun MeasurementReportDialog(
         scope.launch {
             val file = runCatching {
                 val rows = table.level
-                    ?.let { sharedViewModel.reportMeasurements(SettingsPreferenceKeys.STATISTICS_SCREEN_CONTEXT, it) }
+                    ?.let { sharedViewModel.reportMeasurements(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT, it) }
                     .orEmpty()
                 val evaluations = evaluationContext?.let { evalCtx ->
                     buildMap {

@@ -35,4 +35,7 @@ data class MeasurementValueWithType(
         entityColumn = "id"
     )
     val type: MeasurementType
-)
+) {
+    /** The value as a number; null for text, dates and photos. */
+    val number: Float? get() = value.floatValue ?: value.intValue?.toFloat()
+}

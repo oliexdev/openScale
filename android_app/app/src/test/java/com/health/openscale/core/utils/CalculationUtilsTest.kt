@@ -85,45 +85,6 @@ class CalculationUtilsTest {
         assertThat(CalculationUtils.roundTo(-5.567f)).isWithin(EPS).of(-5.56f)
     }
 
-    // ---- exponential smoothing ------------------------------------------------------------------
-
-    @Test
-    fun exponentialSmoothing_emptyAndSingle() {
-        assertThat(CalculationUtils.applyExponentialSmoothing(emptyList(), 0.5f)).isEmpty()
-        assertThat(CalculationUtils.applyExponentialSmoothing(listOf(5f), 0.5f)).containsExactly(5f)
-    }
-
-    @Test
-    fun exponentialSmoothing_alphaOne_returnsRawSeries() {
-        val out = CalculationUtils.applyExponentialSmoothing(listOf(10f, 20f, 30f), 1.0f)
-        assertThat(out).containsExactly(10f, 20f, 30f).inOrder()
-    }
-
-    @Test
-    fun exponentialSmoothing_alphaZeroIsClampedNotFrozen() {
-        // alpha=0 is clamped to 0.01, so the second value barely moves toward 20.
-        val out = CalculationUtils.applyExponentialSmoothing(listOf(10f, 20f), 0f)
-        assertThat(out[0]).isWithin(EPS).of(10f)
-        assertThat(out[1]).isWithin(EPS).of(10.1f) // 0.01*20 + 0.99*10
-    }
-
-    // ---- simple moving average ------------------------------------------------------------------
-
-    @Test
-    fun sma_windowTwo_overFourPoints() {
-        val out = CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f, 3f, 4f), 2)
-        assertThat(out).containsExactly(1.5f, 2.5f, 3.5f).inOrder()
-    }
-
-    @Test
-    fun sma_edgeCases() {
-        assertThat(CalculationUtils.applySimpleMovingAverage(emptyList(), 3)).isEmpty()
-        assertThat(CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f), 0)).isEmpty()
-        assertThat(CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f), 5)).isEmpty()
-        assertThat(CalculationUtils.applySimpleMovingAverage(listOf(1f, 2f, 3f), 1))
-            .containsExactly(1f, 2f, 3f).inOrder()
-    }
-
     // --- date picker conversion (LocaleUtils) ---
 
     private val pickerZones = listOf("America/Buenos_Aires", "UTC", "Europe/Berlin", "Pacific/Auckland").map(ZoneId::of)

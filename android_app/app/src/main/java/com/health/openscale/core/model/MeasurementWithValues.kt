@@ -37,4 +37,6 @@ data class MeasurementWithValues(
         entity = MeasurementValue::class
     )
     val values: List<MeasurementValueWithType>
-)
+) {
+    fun valueOf(typeId: Int): MeasurementValueWithType? = values.find { it.type.id == typeId }
+}

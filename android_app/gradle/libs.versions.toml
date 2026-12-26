@@ -17,7 +17,6 @@ hilt = "2.60.1"
 ksp = "2.3.13"
 hiltNavCompose = "1.4.0"
 androidxHilt = "1.4.0"
-composeCharts = "3.3.1"
 composeReorderable = "3.1.0"
 compose-material = "1.7.8"
 constraintlayout-compose = "1.1.2"
@@ -64,8 +63,6 @@ hilt-android-testing = { group = "com.google.dagger", name = "hilt-android-testi
 hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "androidxHilt" }
 hilt-androidx-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "androidxHilt" }
 androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavCompose" }
-compose-charts = { group = "com.patrykandpatrick.vico", name = "compose", version.ref = "composeCharts" }
-compose-charts-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "composeCharts" }
 compose-reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "composeReorderable" }
 compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "compose-material" }
 androidx-glance = { group = "androidx.glance", name = "glance", version.ref = "glance" }

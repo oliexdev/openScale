@@ -491,11 +491,12 @@ enum class Trend {
 }
 
 enum class TimeRangeFilter(@param:StringRes val displayNameResId: Int) {
-    ALL_DAYS(R.string.time_range_all_days),
-    LAST_7_DAYS(R.string.time_range_last_7_days),
-    LAST_30_DAYS(R.string.time_range_last_30_days),
-    LAST_365_DAYS(R.string.time_range_last_365_days),
-    CUSTOM(R.string.time_range_custom);
+    LAST_7_DAYS(R.string.time_range_week),
+    LAST_30_DAYS(R.string.time_range_month),
+    LAST_90_DAYS(R.string.time_range_3_months),
+    LAST_365_DAYS(R.string.time_range_year),
+    ALL_DAYS(R.string.time_range_all),
+    CUSTOM(R.string.time_range_custom_title);
 
     fun getDisplayName(context: Context): String {
         return context.getString(displayNameResId)
@@ -526,6 +527,7 @@ enum class TimeRangeFilter(@param:StringRes val displayNameResId: Int) {
         ALL_DAYS      -> null to null
         LAST_7_DAYS   -> today.minusDays(7).startOfDayMillis(zone) to null
         LAST_30_DAYS  -> today.minusDays(30).startOfDayMillis(zone) to null
+        LAST_90_DAYS  -> today.minusDays(90).startOfDayMillis(zone) to null
         LAST_365_DAYS -> today.minusDays(365).startOfDayMillis(zone) to null
         CUSTOM        -> {
             val start = customStartMillis.takeIf { it > 0L }
@@ -544,10 +546,10 @@ private fun LocalDate.startOfDayMillis(zone: ZoneId): Long =
     atStartOfDay(zone).toInstant().toEpochMilli()
 
 enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
-    NONE(R.string.aggregation_level_none),
+    NONE(R.string.aggregation_single),
     DAY(R.string.aggregation_level_day),
     WEEK(R.string.aggregation_level_week),
-    MONTH(R.string.aggregation_level_month),
+    MONTH(R.string.time_range_month),
     YEAR(R.string.aggregation_level_year);
 
     fun getDisplayName(context: Context): String {
@@ -620,8 +622,8 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
      *
      * @param calendarWeekAbbrev Localised abbreviation for "calendar week" (e.g. "CW" / "KW").
      *                           Only used for [WEEK].
-     * @param short              Renders [MONTH] as "Apr 2025" instead of "April 2025", for
-     *                           narrow layouts such as the table's period column.
+     * @param short              For narrow layouts: "Apr 2025" instead of "April 2025", and no
+     *                           year for a [WEEK] of the current one.
      */
     fun periodLabel(
         timestamp: Long,
@@ -637,9 +639,15 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
             DAY   -> date.format(
                 DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
             )
-            WEEK  ->
-                "${date.get(weekFields.weekBasedYear())} – " +
-                    "$calendarWeekAbbrev ${date.get(weekFields.weekOfWeekBasedYear())}"
+            WEEK  -> {
+                val year = date.get(weekFields.weekBasedYear())
+                val week = "$calendarWeekAbbrev ${date.get(weekFields.weekOfWeekBasedYear())}"
+                when {
+                    !short -> "$year – $week"
+                    year == LocalDate.now(zone).year -> week
+                    else -> "$week, $year"
+                }
+            }
             MONTH -> date.format(
                 DateTimeFormatter.ofPattern(if (short) "MMM yyyy" else "MMMM yyyy", locale)
             )
@@ -649,30 +657,18 @@ enum class AggregationLevel(@param:StringRes val displayNameResId: Int) {
 
 }
 
-enum class SmoothingAlgorithm(@param:StringRes val displayNameResId: Int) {
-    NONE(R.string.smoothing_algorithm_none),
-    SIMPLE_MOVING_AVERAGE(R.string.smoothing_algorithm_sma),
-    EXPONENTIAL_SMOOTHING(R.string.smoothing_algorithm_ses);
-
-    fun getDisplayName(context: Context): String {
-        return context.getString(displayNameResId)
-    }
+/** Persisted by name. */
+enum class ThemeMode(@param:StringRes val displayNameResId: Int) {
+    SYSTEM(R.string.theme_system),
+    LIGHT(R.string.theme_light),
+    DARK(R.string.theme_dark),
 }
 
-enum class PolynomialDegree(val degree: Int, @param:StringRes val displayNameRes: Int) {
-    LINEAR(1, R.string.poly_degree_linear),
-    QUADRATIC(2, R.string.poly_degree_quadratic),
-    CUBIC(3, R.string.poly_degree_cubic);
-
-    fun getDisplayName(context: Context): String {
-        return context.getString(displayNameRes)
-    }
-
-    companion object {
-        fun fromDegree(degree: Int): PolynomialDegree {
-            return entries.find { it.degree == degree } ?: LINEAR
-        }
-    }
+/** How far the history line averages over its neighbouring points. Persisted by name. */
+enum class SmoothingLevel(@param:StringRes val displayNameResId: Int, val reach: Int) {
+    NONE(R.string.smoothing_none, 0),
+    LIGHT(R.string.smoothing_light, 1),
+    STRONG(R.string.smoothing_strong, 4),
 }
 
 enum class BackupInterval {

@@ -26,8 +26,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import com.health.openscale.core.data.EvaluationState
 
 private val lightScheme = lightColorScheme(
     primary = primaryLight,
@@ -259,7 +261,39 @@ private val highContrastDarkScheme = darkColorScheme(
  * surface itself, so it also holds under dynamic colour and the pure black theme.
  */
 val ColorScheme.success: Color
-    get() = if (surface.luminance() < 0.5f) successDark else successLight
+    get() = if (isDark) successDark else successLight
+
+val ColorScheme.warning: Color
+    get() = if (isDark) warningDark else warningLight
+
+private val ColorScheme.isDark: Boolean
+    get() = surface.luminance() < 0.5f
+
+/** Colour of the mark next to an evaluated value, or null when there is nothing to judge. */
+fun ColorScheme.evaluation(state: EvaluationState): Color? = when (state) {
+    EvaluationState.LOW, EvaluationState.HIGH -> warning
+    EvaluationState.NORMAL -> if (isDark) normalDark else normalLight
+    EvaluationState.UNDEFINED -> null
+}
+
+/**
+ * This type colour as a line on the page background: darkened or lightened until it keeps the
+ * 3:1 contrast graphics need, because users may pick any colour, including white and black.
+ */
+fun ColorScheme.lineColor(typeColor: Int): Color {
+    val target = if (isDark) Color.White else Color.Black
+    var color = Color(typeColor).copy(alpha = 1f)
+    repeat(20) {
+        if (contrast(color, surface) >= 3.1f) return color
+        color = lerp(color, target, 0.1f)
+    }
+    return color
+}
+
+private fun contrast(a: Color, b: Color): Float {
+    val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
+    return (light + 0.05f) / (dark + 0.05f)
+}
 
 // ── Pure Black (OLED) ─────────────────────────────────────────────────────────
 
@@ -292,23 +326,19 @@ fun OpenScaleTheme(
 ) {
     val context = LocalContext.current
 
-    // Pure black is a dark theme in its own right: switching it on forces the dark variant even
-    // when the system runs in light mode.
-    val useDarkScheme = darkTheme || pureBlack
-
     val baseScheme: ColorScheme = when {
         useDynamicColor ->
-            if (useDarkScheme) dynamicDarkColorScheme(context)
+            if (darkTheme) dynamicDarkColorScheme(context)
             else dynamicLightColorScheme(context)
 
-        useDarkScheme && highContrast  -> highContrastDarkScheme
-        useDarkScheme                  -> darkScheme
-        !useDarkScheme && highContrast -> highContrastLightScheme
-        else                           -> lightScheme
+        darkTheme && highContrast -> highContrastDarkScheme
+        darkTheme                 -> darkScheme
+        highContrast              -> highContrastLightScheme
+        else                      -> lightScheme
     }
 
     // Applies on top of every dark variant: static, high contrast and dynamic.
-    val colorScheme = if (pureBlack) baseScheme.toPureBlack() else baseScheme
+    val colorScheme = if (darkTheme && pureBlack) baseScheme.toPureBlack() else baseScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

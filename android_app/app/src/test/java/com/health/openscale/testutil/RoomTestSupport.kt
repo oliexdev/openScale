@@ -65,7 +65,6 @@ import com.health.openscale.core.bluetooth.ScaleRegistry
 import com.health.openscale.core.usecase.MeasurementFilterUseCases
 import com.health.openscale.core.usecase.MeasurementInsightsUseCase
 import com.health.openscale.core.usecase.MeasurementQueryUseCases
-import com.health.openscale.core.usecase.MeasurementSmoothingUseCases
 import com.health.openscale.core.usecase.MeasurementTransformationUseCase
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.usecase.ReminderUseCase
@@ -374,11 +373,10 @@ object RoomTestSupport {
         val measurementFacade = MeasurementFacade(
             query = query,
             filter = MeasurementFilterUseCases(),
-            smooth = MeasurementSmoothingUseCases(),
             transformation = transformation,
             crud = crud,
             typeCrud = typeCrud,
-            enricher = MeasurementEnricher(settings, TrendCalculator()),
+            enricher = MeasurementEnricher(TrendCalculator()),
             evaluationUseCases = evaluation,
             aggregation = MeasurementAggregationUseCase(),
             insights = MeasurementInsightsUseCase(),

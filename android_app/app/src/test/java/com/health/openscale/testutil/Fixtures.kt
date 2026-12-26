@@ -81,7 +81,6 @@ object Fixtures {
     /** Wraps a [MeasurementWithValues] as an [EnrichedMeasurement], deriving valuesWithTrend from its values. */
     fun enriched(mwv: MeasurementWithValues): EnrichedMeasurement = EnrichedMeasurement(
         measurementWithValues = mwv,
-        measurementWithValuesProjected = emptyList(),
         valuesWithTrend = mwv.values.map { ValueWithDifference(currentValue = it) },
     )
 }

@@ -18,15 +18,13 @@
 package com.health.openscale.core.model
 
 /**
- * A measurement enriched for UI consumption. It holds the original data,
- * value-level trend/delta information, and optionally, future projection points.
+ * A measurement enriched for UI consumption: the original data plus value-level trend/delta
+ * information.
  *
  * @property measurementWithValues The raw measurement and its values.
  * @property valuesWithTrend Per-value enrichment including difference and trend.
- * @property measurementWithValuesProjected A list of "virtual" future MeasurementWithValues points.
  */
 data class EnrichedMeasurement(
     val measurementWithValues: MeasurementWithValues,
-    val measurementWithValuesProjected: List<MeasurementWithValues>,
     val valuesWithTrend: List<ValueWithDifference>,
 )

@@ -19,27 +19,28 @@ package com.health.openscale.ui.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.health.openscale.core.data.UnitType
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
-import com.health.openscale.ui.navigation.Routes.NO_TITLE_RESOURCE_ID
+import com.health.openscale.core.data.UnitType
 
 object Routes {
     // Main screens
     const val OVERVIEW = "overview"
-    const val GRAPH = "graph"
     const val TABLE = "table"
-    const val STATISTICS = "statistics"
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
+
+    /** Destinations of the bottom bar and the rail, in that order. */
+    val mainRoutes = listOf(OVERVIEW, TABLE, INSIGHTS, SETTINGS)
 
     const val MEASUREMENT_DETAIL = "measurementDetail" // Not a main navigation item, but a route
 
@@ -52,15 +53,10 @@ object Routes {
     const val MEASUREMENT_TYPE_EVALUATION = "settings/typeEvaluation"
     const val BLUETOOTH_SETTINGS = "settings/bluetooth"
     const val BLUETOOTH_DETAIL = "settings/bluetoothDetail"
-    const val CHART_SETTINGS = "settings/chart"
     const val DATA_MANAGEMENT_SETTINGS = "settings/dataManagement"
     const val ABOUT_SETTINGS = "settings/about"
     const val TABLE_DRILLDOWN = "table_drilldown?start={start}&end={end}"
-    const val MEASUREMENT_COMPARISON = "measurement_comparison?start={start}&end={end}&level={level}"
-    const val OVERVIEW_DRILLDOWN = "overview_drilldown?start={start}&end={end}"
-
-    // Special constant for no title
-    const val NO_TITLE_RESOURCE_ID = 0
+    const val HISTORY = "history?type={type}&start={start}&end={end}"
 
     // Routes with parameters
     fun userDetail(userId: Int?) = "$USER_DETAIL?id=${userId ?: -1}"
@@ -70,8 +66,9 @@ object Routes {
     fun measurementDetail(measurementId: Int?, userId: Int?): String =
         "$MEASUREMENT_DETAIL?measurementId=${measurementId ?: -1}&userId=$userId"
 
-    fun overviewDrillDown(startMillis: Long, endMillis: Long) =
-        "overview_drilldown?start=$startMillis&end=$endMillis"
+    /** @param startMillis with [endMillis] (both inclusive) a fixed period instead of the saved time range. */
+    fun history(typeId: Int, startMillis: Long = -1, endMillis: Long = -1) =
+        "history?type=$typeId&start=$startMillis&end=$endMillis"
 
     /**
      * Returns the navigation route for the table drill-down screen,
@@ -83,45 +80,20 @@ object Routes {
     fun tableDrillDown(startMillis: Long, endMillis: Long) =
         "table_drilldown?start=$startMillis&end=$endMillis"
 
-    /**
-     * Returns the navigation route comparing the two entries bounding the given window.
-     *
-     * @param startMillis Start of the older entry (inclusive) — its timestamp, or its period start.
-     * @param endMillis End of the newer entry (inclusive) — its timestamp, or its period end.
-     * @param level Aggregation the entries were picked in; decides whether the two sides are
-     *   single weigh-ins or the period averages the table showed.
-     */
-    fun measurementComparison(startMillis: Long, endMillis: Long, level: AggregationLevel) =
-        "measurement_comparison?start=$startMillis&end=$endMillis&level=${level.name}"
-
-    /**
-     * Gets the string resource ID for the title of a given route.
-     * Intended for main navigation items displayed in the TopAppBar or NavigationDrawer.
-     *
-     * @param route The route string.
-     * @return The string resource ID for the title, or [NO_TITLE_RESOURCE_ID] if no title is defined.
-     */
     @StringRes
-    fun getTitleResourceId(route: String?): Int = when {
-        route == null -> NO_TITLE_RESOURCE_ID
-        route.startsWith(OVERVIEW) -> R.string.route_title_overview
-        route.startsWith(GRAPH) -> R.string.route_title_graph
-        route.startsWith(TABLE) -> R.string.route_title_table
-        route.startsWith(STATISTICS) -> R.string.route_title_statistics
-        route.startsWith(INSIGHTS) -> R.string.route_title_insights
-        route.startsWith(SETTINGS) -> R.string.route_title_settings
-        else -> NO_TITLE_RESOURCE_ID // No specific title for other routes via this function
+    fun mainTitle(route: String): Int = when (route) {
+        OVERVIEW -> R.string.route_title_overview
+        TABLE -> R.string.route_title_table
+        INSIGHTS -> R.string.route_title_insights
+        SETTINGS -> R.string.route_title_settings
+        else -> error("Not a main destination: $route")
     }
 
-    fun getIconForRoute(route: String): ImageVector {
-        return when (route) {
-            OVERVIEW -> Icons.Filled.Home
-            GRAPH -> Icons.AutoMirrored.Filled.ShowChart
-            TABLE -> Icons.Filled.TableRows
-            STATISTICS -> Icons.Filled.Analytics
-            INSIGHTS -> Icons.Filled.Lightbulb
-            SETTINGS -> Icons.Filled.Settings
-            else -> Icons.Filled.QuestionMark // Default icon for routes not explicitly handled
-        }
+    fun mainIcon(route: String, selected: Boolean): ImageVector = when (route) {
+        OVERVIEW -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+        TABLE -> if (selected) Icons.Filled.TableChart else Icons.Outlined.TableChart
+        INSIGHTS -> if (selected) Icons.Filled.Lightbulb else Icons.Outlined.Lightbulb
+        SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
+        else -> error("Not a main destination: $route")
     }
 }

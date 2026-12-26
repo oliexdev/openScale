@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.health.openscale.core.data.ThemeMode
 import com.health.openscale.core.facade.SettingsFacade
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.navigation.AppNavigation
@@ -60,16 +61,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The main UI of the app.
             val sharedViewModel: SharedViewModel = hiltViewModel()
-            val darkTheme = isSystemInDarkTheme()
             val useDynamicColor by settingsFacade.useDynamicColor.collectAsStateWithLifecycle(initialValue = false)
             val useHighContrast by settingsFacade.useHighContrast.collectAsStateWithLifecycle(initialValue = false)
             val usePureBlack by settingsFacade.usePureBlack.collectAsStateWithLifecycle(initialValue = false)
+            val themeMode by settingsFacade.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
 
-            // Pure black forces the dark theme regardless of the system setting, so the system bars
-            // have to be told about it — otherwise they keep dark icons on our black background.
-            LaunchedEffect(darkTheme, usePureBlack) {
-                val useDarkScheme = darkTheme || usePureBlack
-                val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { useDarkScheme }
+            // The system bars follow the app's theme, not the system's: otherwise a forced dark
+            // theme keeps dark icons on a dark background.
+            LaunchedEffect(darkTheme) {
+                val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme }
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
 

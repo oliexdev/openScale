@@ -17,6 +17,10 @@
  */
 package com.health.openscale.ui.screen.insights
 
+import androidx.compose.runtime.collectAsState
+import com.health.openscale.ui.screen.components.MainActions
+import com.health.openscale.ui.screen.components.DisplayOptionsAction
+import com.health.openscale.ui.screen.components.AppPage
 import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -124,11 +128,6 @@ import com.health.openscale.core.usecase.MeasurementInsightsUseCase
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.MeasurementTypeFilterRow
-import com.health.openscale.ui.screen.components.SELECTED_TYPES_SUFFIX
-import com.health.openscale.ui.screen.components.provideFilterTopBarAction
-import com.health.openscale.ui.screen.components.rememberAddMeasurementActionButton
-import com.health.openscale.ui.screen.components.rememberBluetoothActionButton
-import com.health.openscale.ui.screen.components.rememberContextualSelectedTypeIds
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
 import com.health.openscale.ui.shared.SharedViewModel
 import kotlinx.coroutines.launch
@@ -149,6 +148,7 @@ import kotlin.math.max
 
 private const val ANOMALIES_INITIAL_COUNT = 5
 private const val ANIM_DURATION_MS = 600
+private const val SELECTED_TYPES_SUFFIX = "_selected_types"
 
 // ---------------------------------------------------------------------------
 // InsightsScreen
@@ -168,11 +168,9 @@ fun InsightsScreen(
     val context = LocalContext.current
     val scope   = rememberCoroutineScope()
 
-    val selectedTypeIdsStrings by rememberContextualSelectedTypeIds(
-        screenContextName      = INSIGHTS_SCREEN_CONTEXT,
-        observeStringSet       = { key, default -> sharedViewModel.observeSetting(key, default) },
-        defaultSelectedTypeIds = emptySet(),
-    )
+    val selectedTypeIdsStrings by sharedViewModel
+        .observeSetting("${INSIGHTS_SCREEN_CONTEXT}${SELECTED_TYPES_SUFFIX}", emptySet<String>())
+        .collectAsState(emptySet())
     val primaryTypeId: Int? = remember(selectedTypeIdsStrings) {
         selectedTypeIdsStrings.firstOrNull()?.toIntOrNull()
     }
@@ -180,21 +178,13 @@ fun InsightsScreen(
     val insightsState by sharedViewModel.insightsFlow(primaryTypeId).collectAsStateWithLifecycle()
     val allTypes      by sharedViewModel.measurementTypes.collectAsStateWithLifecycle()
 
-    val bluetoothAction      = rememberBluetoothActionButton(bluetoothViewModel, sharedViewModel, navController)
-    val addMeasurementAction = rememberAddMeasurementActionButton(sharedViewModel, navController)
-    val filterAction         = provideFilterTopBarAction(
-        sharedViewModel   = sharedViewModel,
-        screenContextName = INSIGHTS_SCREEN_CONTEXT,
-    )
-    val title                = stringResource(R.string.route_title_insights)
-
-    // Use Unit as key — filterAction is recreated on every recomposition
-    LaunchedEffect(Unit) {
-        sharedViewModel.setTopBarTitle(title)
-        sharedViewModel.setTopBarActions(listOfNotNull(bluetoothAction, addMeasurementAction, filterAction))
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
+    AppPage(
+        title = stringResource(R.string.route_title_insights),
+        actions = {
+            DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel)
+            MainActions(navController, sharedViewModel, bluetoothViewModel)
+        },
+    ) {
         MeasurementTypeFilterRow(
             allMeasurementTypesProvider = { allTypes },
             selectedTypeIdsFlowProvider = {

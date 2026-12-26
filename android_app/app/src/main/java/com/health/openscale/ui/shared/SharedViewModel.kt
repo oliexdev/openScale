@@ -17,6 +17,10 @@
  */
 package com.health.openscale.ui.shared
 
+import java.time.ZoneId
+import java.time.LocalDate
+import com.health.openscale.core.model.MeasurementValueWithType
+import com.health.openscale.core.usecase.MeasurementEvaluationResult
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -33,7 +37,7 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
-import com.health.openscale.core.data.SmoothingAlgorithm
+import com.health.openscale.core.data.EvaluationState
 import com.health.openscale.core.data.TimeRangeFilter
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
@@ -52,10 +56,6 @@ import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.SyncUseCases
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.core.facade.SettingsPreferenceKeys
-import com.health.openscale.ui.screen.components.AGGREGATION_LEVEL_SUFFIX
-import com.health.openscale.ui.screen.components.CUSTOM_END_DATE_MILLIS_SUFFIX
-import com.health.openscale.ui.screen.components.CUSTOM_START_DATE_MILLIS_SUFFIX
-import com.health.openscale.ui.screen.components.TIME_RANGE_SUFFIX
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -92,13 +92,9 @@ import javax.inject.Inject
  * Shared ViewModel coordinating user selection, measurement flows, and UI chrome.
  *
  * ### Screen data access
- * Each screen obtains its data via [screenFlow], which is the single entry point for
- * filtered + aggregated measurement data. The flow is built lazily and cached per
- * screen context, so repeated calls from recompositions are free after the first access.
- *
- * ### Drill-down
- * Screens that need raw (non-aggregated) data for a fixed time window (e.g. a period
- * drill-down) use [drillDownFlow].
+ * Pages read their measurements from [screenFlow] (their own saved range and grouping),
+ * [drillDownFlow] (a fixed window) or [allMeasurements]. The flows are cached, so calling
+ * them again on recomposition is free.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -130,6 +126,11 @@ class SharedViewModel @Inject constructor(
         private const val TAG = "SharedViewModel"
         private const val MAX_IMAGE_SIDE_PX = 1600
         private const val JPEG_QUALITY = 85
+
+        private const val TIME_RANGE_SUFFIX = "_time_range"
+        private const val CUSTOM_START_SUFFIX = "_custom_start_date_millis"
+        private const val CUSTOM_END_SUFFIX = "_custom_end_date_millis"
+        private const val AGGREGATION_LEVEL_SUFFIX = "_aggregation_level"
     }
 
     // -------------------------------------------------------------------------
@@ -314,157 +315,100 @@ class SharedViewModel @Inject constructor(
     }
 
     // -------------------------------------------------------------------------
-    // Aggregation level (persisted per screen context)
+    // Time range and grouping, saved per page
     // -------------------------------------------------------------------------
 
-    /**
-     * Where the setting named by [settingSuffix] is stored for [screenContextName]: the screen's
-     * own context, or one shared context while that setting is linked across screens.
-     *
-     * The per-screen entries stay in DataStore untouched while linked, so unlinking hands each
-     * screen back exactly what it had before - no migration, no lost settings. Time range and
-     * aggregation are linked independently, so sharing one starting date across the app while the
-     * table still groups by month is possible.
-     */
-    fun filterContext(screenContextName: String, settingSuffix: String): Flow<String> =
-        linkedAcrossScreens(settingSuffix).map { linked ->
-            if (linked) SettingsPreferenceKeys.SHARED_FILTER_CONTEXT else screenContextName
+    /** What part of the data a page shows. Bounds are inclusive, null = open. */
+    data class PageFilter(
+        val range: TimeRangeFilter = TimeRangeFilter.CUSTOM,
+        val startMillis: Long? = null,
+        val endMillis: Long? = null,
+        val level: AggregationLevel = AggregationLevel.NONE,
+    )
+
+    /** @param pageContext One of the *_SCREEN_CONTEXT constants in [SettingsPreferenceKeys]. */
+    fun pageFilter(pageContext: String): Flow<PageFilter> {
+        val defaultRange = if (pageContext == SettingsPreferenceKeys.HISTORY_SCREEN_CONTEXT) {
+            TimeRangeFilter.LAST_90_DAYS
+        } else {
+            TimeRangeFilter.ALL_DAYS
         }
+        return combine(
+            observeSetting(pageContext + TIME_RANGE_SUFFIX, defaultRange.name),
+            observeSetting(pageContext + CUSTOM_START_SUFFIX, 0L),
+            observeSetting(pageContext + CUSTOM_END_SUFFIX, 0L),
+            observeSetting(pageContext + AGGREGATION_LEVEL_SUFFIX, AggregationLevel.NONE.name),
+        ) { rangeName, customStart, customEnd, levelName ->
+            val range = TimeRangeFilter.entries.find { it.name == rangeName } ?: defaultRange
+            val (start, end) = range.resolveBounds(customStart, customEnd)
+            val level = AggregationLevel.entries.find { it.name == levelName } ?: AggregationLevel.NONE
+            PageFilter(range, start, end, level)
+        }.distinctUntilChanged()
+    }
 
-    fun observeAggregationLevel(screenContextName: String): Flow<AggregationLevel> =
-        filterContext(screenContextName, AGGREGATION_LEVEL_SUFFIX)
-            .flatMapLatest { context ->
-                observeSetting("${context}${AGGREGATION_LEVEL_SUFFIX}", AggregationLevel.NONE.name)
-            }
-            .map { name ->
-                AggregationLevel.entries.find { it.name == name } ?: AggregationLevel.NONE
-            }
+    fun setTimeRange(pageContext: String, range: TimeRangeFilter) {
+        viewModelScope.launch { saveSetting(pageContext + TIME_RANGE_SUFFIX, range.name) }
+    }
 
-    suspend fun saveAggregationLevel(screenContextName: String, level: AggregationLevel) {
-        val context = filterContext(screenContextName, AGGREGATION_LEVEL_SUFFIX).first()
-        saveSetting("${context}${AGGREGATION_LEVEL_SUFFIX}", level.name)
+    /** @param end Last day of the range, or null to keep it open for new measurements. */
+    fun setCustomTimeRange(pageContext: String, start: LocalDate, end: LocalDate?) {
+        fun millis(date: LocalDate) = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        viewModelScope.launch {
+            saveSetting(pageContext + CUSTOM_START_SUFFIX, millis(start))
+            saveSetting(pageContext + CUSTOM_END_SUFFIX, end?.let(::millis) ?: 0L)
+            saveSetting(pageContext + TIME_RANGE_SUFFIX, TimeRangeFilter.CUSTOM.name)
+        }
+    }
+
+    fun setAggregationLevel(pageContext: String, level: AggregationLevel) {
+        viewModelScope.launch { saveSetting(pageContext + AGGREGATION_LEVEL_SUFFIX, level.name) }
     }
 
     // -------------------------------------------------------------------------
-    // Unified screen data flow — single entry point per screen context
+    // Measurements of the selected user
     // -------------------------------------------------------------------------
 
-    /**
-     * Cache of built screen flows keyed by screen context name.
-     * Flows are constructed lazily on first call and reused for the ViewModel's lifetime,
-     * so repeated [screenFlow] calls from recompositions incur no extra work.
-     */
-    private val screenFlowCache =
+    private val measurementFlowCache =
         mutableMapOf<String, StateFlow<UiState<List<AggregatedMeasurement>>>>()
 
-    /**
-     * Returns a [StateFlow] emitting the current [UiState] for [screenContextName].
-     *
-     * The flow reacts automatically to:
-     * - selected user changes
-     * - persisted time range for this context
-     * - persisted aggregation level for this context
-     * - underlying measurement data changes
-     *
-     * Screens do **not** pass start/end timestamps — time-range resolution happens here,
-     * keeping that logic out of the UI layer.
-     *
-     * @param screenContextName One of the constants in [SettingsPreferenceKeys].
-     * @param useSmoothing      Apply the user's smoothing settings. Should be `true` only
-     *                          for [SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT].
-     */
-    fun screenFlow(
-        screenContextName: String,
-        useSmoothing: Boolean = false,
+    /** The measurements a page shows, newest first; follows its saved [pageFilter]. */
+    fun screenFlow(pageContext: String): StateFlow<UiState<List<AggregatedMeasurement>>> =
+        measurementFlowCache.getOrPut(pageContext) { measurementFlow(pageFilter(pageContext)) }
+
+    /** The measurements between two points in time, whatever the page filters say. */
+    fun drillDownFlow(
+        startMillis: Long,
+        endMillis: Long,
+        level: AggregationLevel = AggregationLevel.NONE,
     ): StateFlow<UiState<List<AggregatedMeasurement>>> =
-    // Cache key includes useSmoothing — a smoothed and non-smoothed flow for the
-        // same screen context are distinct pipelines and must not share the same entry.
-        screenFlowCache.getOrPut("$screenContextName#$useSmoothing") {
-            buildScreenFlow(screenContextName, useSmoothing)
+        measurementFlowCache.getOrPut("$startMillis-$endMillis-${level.name}") {
+            measurementFlow(flowOf(PageFilter(startMillis = startMillis, endMillis = endMillis, level = level)))
         }
 
-    /**
-     * The persisted time range of [screenContextName], resolved into the inclusive epoch-millisecond
-     * bounds the data layer filters on (`null` on a side = unbounded).
-     *
-     * Shared by every screen that carries the filter menu, so the range a screen shows and the range
-     * it computes on cannot drift apart.
-     */
-    private fun timeRangeBoundsFlow(screenContextName: String): Flow<Pair<Long?, Long?>> =
-        filterContext(screenContextName, TIME_RANGE_SUFFIX)
-            .flatMapLatest { context ->
-                combine(
-                    observeSetting("${context}${TIME_RANGE_SUFFIX}", TimeRangeFilter.ALL_DAYS.name),
-                    observeSetting("${context}${CUSTOM_START_DATE_MILLIS_SUFFIX}", 0L),
-                    observeSetting("${context}${CUSTOM_END_DATE_MILLIS_SUFFIX}", 0L),
-                ) { rangeName, customStart, customEnd ->
-                    val range = TimeRangeFilter.entries.find { it.name == rangeName }
-                        ?: TimeRangeFilter.ALL_DAYS
-                    range.resolveBounds(customStart, customEnd)
-                }
-            }
+    /** Every single measurement, newest first. */
+    val allMeasurements: StateFlow<UiState<List<AggregatedMeasurement>>> by lazy {
+        measurementFlow(flowOf(PageFilter()))
+    }
 
-    private fun buildScreenFlow(
-        screenContextName: String,
-        useSmoothing: Boolean,
-    ): StateFlow<UiState<List<AggregatedMeasurement>>> {
-        val timeRangeFlow: Flow<Pair<Long?, Long?>> = timeRangeBoundsFlow(screenContextName)
-
-        val aggregationFlow: Flow<AggregationLevel> = observeAggregationLevel(screenContextName)
-
-        return _isInitialUserLoadComplete
-            .flatMapLatest { ready ->
-                if (!ready) return@flatMapLatest flowOf(UiState.Loading)
-
-                combine(
-                    selectedUserId,
-                    timeRangeFlow,
-                    aggregationFlow,
-                ) { uid, timeRange, level ->
-                    Triple(uid, timeRange, level)
-                }.flatMapLatest { (uid, timeRange, level) ->
-                    if (uid == null) {
-                        return@flatMapLatest flowOf(UiState.Success(emptyList()))
-                    }
-
-                    val (startMs, endMs) = timeRange
-
-                    measurementFacade.pipeline(
-                        userId               = uid,
-                        measurementTypesFlow = measurementTypes,
-                        startTimeMillisFlow  = flowOf(startMs),
-                        endTimeMillisFlow    = flowOf(endMs),
-                        typesToSmoothFlow    = if (useSmoothing) typesToSmoothAndDisplay
-                        else flowOf(emptySet()),
-                        algorithmFlow        = if (useSmoothing) selectedSmoothingAlgorithm
-                        else flowOf(SmoothingAlgorithm.NONE),
-                        alphaFlow            = if (useSmoothing) smoothingAlpha
-                        else flowOf(0.5f),
-                        windowFlow           = if (useSmoothing) smoothingWindowSize
-                        else flowOf(5),
-                        maxGapDaysFlow       = if (useSmoothing) smoothingMaxGapDays
-                        else flowOf(7),
-                        aggregationLevelFlow = flowOf(level),
-                    )
-                        .map<List<AggregatedMeasurement>, UiState<List<AggregatedMeasurement>>> {
-                            UiState.Success(it)
-                        }
+    private fun measurementFlow(
+        filterFlow: Flow<PageFilter>,
+    ): StateFlow<UiState<List<AggregatedMeasurement>>> =
+        combine(_isInitialUserLoadComplete, selectedUserId, filterFlow, ::Triple)
+            .flatMapLatest { (ready, userId, filter) ->
+                when {
+                    !ready -> flowOf(UiState.Loading)
+                    userId == null -> flowOf(UiState.Success(emptyList()))
+                    else -> measurementsOf(userId, filter)
+                        .map<List<AggregatedMeasurement>, UiState<List<AggregatedMeasurement>>> { UiState.Success(it) }
                         .onStart { emit(UiState.Loading) }
                         .catch { emit(UiState.Error(it.message)) }
                 }
             }
-            .stateIn(
-                scope        = viewModelScope,
-                // Eagerly: keeps the upstream pipeline alive for the ViewModel's lifetime,
-                // regardless of whether a screen is currently subscribed.
-                // WhileSubscribed(5_000) was the source of two bugs:
-                //   • The time-filter appeared to reset when navigating away and back, because
-                //     the upstream was torn down and restarted with initialValue = Loading.
-                //   • selectedUserId emitting null after the 5 s gap caused an empty-list flash.
-                started      = SharingStarted.Eagerly,
-                initialValue = UiState.Loading,
-            )
-    }
+            // Eagerly, so returning to a page shows its data at once instead of loading again.
+            .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    private fun measurementsOf(userId: Int, filter: PageFilter): Flow<List<AggregatedMeasurement>> =
+        measurementFacade.pipeline(userId, measurementTypes, filter.startMillis, filter.endMillis, filter.level)
 
 // -------------------------------------------------------------------------
 // Insights — primary type selection + flow
@@ -496,12 +440,11 @@ class SharedViewModel @Inject constructor(
         insightsFlowCache.getOrPut(primaryTypeId) {
             combine(
                 selectedUserId,
-                timeRangeBoundsFlow(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT),
-            ) { uid, timeRange -> uid to timeRange }
-                .flatMapLatest { (uid, timeRange) ->
+                pageFilter(SettingsPreferenceKeys.INSIGHTS_SCREEN_CONTEXT),
+            ) { uid, filter -> uid to filter }
+                .flatMapLatest { (uid, filter) ->
                     if (uid == null) return@flatMapLatest flowOf(UiState.Loading)
-                    val (startMs, endMs) = timeRange
-                    measurementFacade.insightsForUser(uid, primaryTypeId, startMs, endMs)
+                    measurementFacade.insightsForUser(uid, primaryTypeId, filter.startMillis, filter.endMillis)
                         .map<MeasurementInsight, UiState<MeasurementInsight>> { UiState.Success(it) }
                         .onStart { emit(UiState.Loading) }
                         .catch { emit(UiState.Error(it.message)) }
@@ -552,80 +495,6 @@ class SharedViewModel @Inject constructor(
 
 
     // -------------------------------------------------------------------------
-    // Drill-down flow — raw, non-aggregated, fixed time window
-    // -------------------------------------------------------------------------
-
-    private val _lastDrillDownPeriodStart = MutableStateFlow<Long?>(null)
-    val lastDrillDownPeriodStart: StateFlow<Long?> = _lastDrillDownPeriodStart.asStateFlow()
-
-    fun setLastDrillDownPeriodStart(periodStart: Long?) {
-        _lastDrillDownPeriodStart.value = periodStart
-    }
-
-    /**
-     * Cache of drill-down StateFlows keyed by "$startMillis-$endMillis".
-     *
-     * Without caching, every call from a Composable returns a new cold Flow that starts
-     * with UiState.Loading — causing a visible flicker on the very first frame even when
-     * the data is already available in Room. Caching as a StateFlow with Eagerly sharing
-     * means the first emission arrives before the collector is even attached.
-     */
-    private val drillDownFlowCache =
-        mutableMapOf<String, StateFlow<UiState<List<AggregatedMeasurement>>>>()
-
-    /**
-     * Returns a [StateFlow] for a fixed time window, bypassing the screen filters.
-     * Used by drill-down screens that show the individual measurements within a period.
-     *
-     * The flow is cached per (startMillis, endMillis, level) triple so repeated calls from
-     * recompositions or from resolveSelectedMeasurementIds are free after the first access.
-     *
-     * With the default [AggregationLevel.NONE] every [AggregatedMeasurement] in the result has
-     * [AggregatedMeasurement.aggregatedFromCount] == 1; pass another level to get the window's
-     * period averages instead, bucketed exactly as the table shows them.
-     */
-    fun drillDownFlow(
-        startMillis: Long,
-        endMillis: Long,
-        level: AggregationLevel = AggregationLevel.NONE,
-    ): StateFlow<UiState<List<AggregatedMeasurement>>> =
-        drillDownFlowCache.getOrPut("$startMillis-$endMillis-${level.name}") {
-            buildDrillDownFlow(startMillis, endMillis, level)
-        }
-
-    private fun buildDrillDownFlow(
-        startMillis: Long,
-        endMillis: Long,
-        level: AggregationLevel,
-    ): StateFlow<UiState<List<AggregatedMeasurement>>> =
-        selectedUserId.flatMapLatest { uid ->
-            if (uid == null) return@flatMapLatest flowOf(UiState.Success(emptyList()))
-
-            measurementFacade.pipeline(
-                userId               = uid,
-                measurementTypesFlow = measurementTypes,
-                startTimeMillisFlow  = flowOf(startMillis),
-                endTimeMillisFlow    = flowOf(endMillis),
-                typesToSmoothFlow    = flowOf(emptySet()),
-                algorithmFlow        = flowOf(SmoothingAlgorithm.NONE),
-                alphaFlow            = flowOf(0.5f),
-                windowFlow           = flowOf(5),
-                maxGapDaysFlow       = flowOf(7),
-                aggregationLevelFlow = flowOf(level),
-            )
-                .map<List<AggregatedMeasurement>, UiState<List<AggregatedMeasurement>>> {
-                    UiState.Success(it)
-                }
-                .onStart { emit(UiState.Loading) }
-                .catch { emit(UiState.Error(it.message)) }
-        }
-            .stateIn(
-                scope        = viewModelScope,
-                started      = SharingStarted.Eagerly,
-                initialValue = UiState.Loading,
-            )
-
-    // -------------------------------------------------------------------------
     // Measurement types
     // -------------------------------------------------------------------------
 
@@ -654,44 +523,6 @@ class SharedViewModel @Inject constructor(
     }
 
     // -------------------------------------------------------------------------
-    // Chart smoothing config
-    // -------------------------------------------------------------------------
-
-    val selectedSmoothingAlgorithm: StateFlow<SmoothingAlgorithm> =
-        chartSmoothingAlgorithm
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmoothingAlgorithm.NONE)
-
-    val smoothingAlpha: StateFlow<Float> =
-        chartSmoothingAlpha
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.5f)
-
-    val smoothingWindowSize: StateFlow<Int> =
-        chartSmoothingWindowSize
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 5)
-
-    val smoothingMaxGapDays: StateFlow<Int> =
-        chartSmoothingMaxGapDays
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 7)
-
-// -------------------------------------------------------------------------
-// Types to smooth — derived from measurementTypes, always up to date
-// -------------------------------------------------------------------------
-
-    // All enabled numeric types are eligible for smoothing.
-    // Derived reactively from measurementTypes so it never needs a manual setter.
-    val typesToSmoothAndDisplay: StateFlow<Set<Int>> =
-        measurementTypes
-            .map { types ->
-                types
-                    .filter { it.isEnabled &&
-                            (it.inputType == InputFieldType.FLOAT ||
-                                    it.inputType == InputFieldType.INT) }
-                    .map { it.id }
-                    .toSet()
-            }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-
-    // -------------------------------------------------------------------------
     // Last measurement of selected user (used by add-measurement screen pre-fill)
     // -------------------------------------------------------------------------
 
@@ -704,22 +535,10 @@ class SharedViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The selected user's measurements in the time range of [screenContextName], unsmoothed, oldest first. */
-    suspend fun reportMeasurements(screenContextName: String, level: AggregationLevel): List<AggregatedMeasurement> {
-        val uid = selectedUserId.value ?: return emptyList()
-        val bounds = timeRangeBoundsFlow(screenContextName).first()
-        return measurementFacade.pipeline(
-            userId               = uid,
-            measurementTypesFlow = measurementTypes,
-            startTimeMillisFlow  = flowOf(bounds.first),
-            endTimeMillisFlow    = flowOf(bounds.second),
-            typesToSmoothFlow    = flowOf(emptySet()),
-            algorithmFlow        = flowOf(SmoothingAlgorithm.NONE),
-            alphaFlow            = smoothingAlpha,
-            windowFlow           = smoothingWindowSize,
-            maxGapDaysFlow       = smoothingMaxGapDays,
-            aggregationLevelFlow = flowOf(level),
-        ).first().sortedBy { it.enriched.measurementWithValues.measurement.timestamp }
+    /** The selected user's measurements in the time range of a page, oldest first. */
+    suspend fun reportMeasurements(pageContext: String, level: AggregationLevel): List<AggregatedMeasurement> {
+        val userId = selectedUserId.value ?: return emptyList()
+        return measurementsOf(userId, pageFilter(pageContext).first().copy(level = level)).first().asReversed()
     }
 
     val recentTags: StateFlow<List<Pair<String, Int>>> =
@@ -918,11 +737,12 @@ class SharedViewModel @Inject constructor(
      * reports a summary. Goes through [measurementFacade] directly so it can await per-item results
      * for the count (the single [deleteMeasurement] is fire-and-forget and shows its own snackbar).
      */
-    fun deleteMeasurements(measurements: List<Measurement>) {
-        if (measurements.isEmpty()) return
+    fun deleteMeasurements(ids: List<Int>) {
         viewModelScope.launch {
+            val measurements = measurementsById(ids)
+            if (measurements.isEmpty()) return@launch
             val failed = withContext(Dispatchers.IO) {
-                measurements.count { !measurementFacade.deleteMeasurement(it).isSuccess }
+                measurements.count { !measurementFacade.deleteMeasurement(it.measurement).isSuccess }
             }
             if (failed == 0) {
                 showSnackbar(
@@ -945,9 +765,10 @@ class SharedViewModel @Inject constructor(
      * [measurementFacade] directly so it can await per-item results for the count (the single
      * [saveMeasurement] is fire-and-forget and shows its own snackbar).
      */
-    fun changeUserForMeasurements(items: List<MeasurementWithValues>, newUserId: Int) {
-        if (items.isEmpty()) return
+    fun changeUserForMeasurements(ids: List<Int>, newUserId: Int) {
         viewModelScope.launch {
+            val items = measurementsById(ids)
+            if (items.isEmpty()) return@launch
             val failed = withContext(Dispatchers.IO) {
                 items.count {
                     // Failed = error (null) or a (userId, timestamp) clash (-1 sentinel) → not moved.
@@ -972,6 +793,9 @@ class SharedViewModel @Inject constructor(
         }
     }
 
+    private suspend fun measurementsById(ids: List<Int>): List<MeasurementWithValues> =
+        ids.mapNotNull { measurementFacade.getMeasurementWithValuesById(it).first() }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -980,6 +804,30 @@ class SharedViewModel @Inject constructor(
         selectedTimestamp: Long,
         items: List<MeasurementWithValues>,
     ) = measurementFacade.findClosestMeasurement(selectedTimestamp, items)
+
+    /**
+     * How a value stands against its normal range.
+     *
+     * @property missedRange The plausible range as text, if the value is outside of it.
+     */
+    data class ValueCheck(val evaluation: MeasurementEvaluationResult?, val missedRange: String?) {
+        val state: EvaluationState get() = evaluation?.state ?: EvaluationState.UNDEFINED
+    }
+
+    /** Null for text, dates and photos. */
+    fun checkValue(
+        value: MeasurementValueWithType,
+        measurement: MeasurementWithValues,
+        userContext: UserEvaluationContext?,
+    ): ValueCheck? {
+        val number = value.number ?: return null
+        return ValueCheck(
+            evaluation = userContext?.let { evaluateMeasurement(value.type, number, it, measurement) },
+            missedRange = plausibleRangeFor(value.type, measurement)
+                ?.takeIf { number !in it }
+                ?.format(value.type.unit),
+        )
+    }
 
     fun evaluateMeasurement(
         type: MeasurementType,
@@ -999,6 +847,8 @@ class SharedViewModel @Inject constructor(
 
     fun plausibleRangeFor(type: MeasurementType, source: MeasurementSource?, weightKg: Float?) =
         measurementFacade.plausibleRangeFor(type, source, weightKg)
+
+    suspend fun measurementCount(userId: Int): Int = measurementFacade.getMeasurementsForUser(userId).first().size
 
     suspend fun hasPhotos(userId: Int, filterByMeasurementIds: List<Int>? = null): Boolean =
         withContext(Dispatchers.IO) { dataManagementFacade.hasPhotos(userId, filterByMeasurementIds) }
@@ -1026,6 +876,24 @@ class SharedViewModel @Inject constructor(
             }
         }
     }
+
+    /** Writes the export to a temporary file another app can be given; null if there was nothing to write. */
+    suspend fun exportForSharing(userId: Int, measurementIds: List<Int>?, includePhotos: Boolean): File? =
+        withContext(Dispatchers.IO) {
+            val dir = File(appContext.cacheDir, "reports").apply { mkdirs() }
+            val file = File(dir, exportFileName(includePhotos))
+            val rows = dataManagementFacade
+                .exportUserToCsv(userId, Uri.fromFile(file), appContext.contentResolver, measurementIds, includePhotos)
+                .onFailure {
+                    LogManager.e(TAG, "CSV export error", it)
+                    showSnackbar(messageResId = R.string.export_error_generic, formatArgs = listOf(it.localizedMessage.orEmpty()))
+                }
+                .getOrDefault(0)
+            file.takeIf { rows > 0 }
+        }
+
+    fun exportFileName(includePhotos: Boolean): String =
+        "openScale_${LocalDate.now()}.${if (includePhotos) "zip" else "csv"}"
 
     // -------------------------------------------------------------------------
     // Init — restore last selected user, then optionally backfill derived values

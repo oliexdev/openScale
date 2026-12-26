@@ -17,12 +17,10 @@
  */
 package com.health.openscale.core.facade
 
-import android.R.attr.level
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
-import com.health.openscale.core.data.SmoothingAlgorithm
 import com.health.openscale.core.data.User
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.EnrichedMeasurement
@@ -38,17 +36,14 @@ import com.health.openscale.core.usecase.MeasurementEvaluationUseCases
 import com.health.openscale.core.usecase.MeasurementFilterUseCases
 import com.health.openscale.core.usecase.MeasurementInsightsUseCase
 import com.health.openscale.core.usecase.MeasurementQueryUseCases
-import com.health.openscale.core.usecase.MeasurementSmoothingUseCases
 import com.health.openscale.core.usecase.MeasurementTransformationUseCase
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -56,7 +51,7 @@ import javax.inject.Singleton
 
 /**
  * High-level entry point that orchestrates the typical measurement flow:
- * query → enrich → filter → smooth → aggregate.
+ * query → enrich → filter → aggregate.
  *
  * [pipeline] is the primary entry point for screens. It returns
  * [Flow<List<AggregatedMeasurement>>] — each entry carries period metadata
@@ -71,7 +66,6 @@ import javax.inject.Singleton
 class MeasurementFacade @Inject constructor(
     private val query: MeasurementQueryUseCases,
     private val filter: MeasurementFilterUseCases,
-    private val smooth: MeasurementSmoothingUseCases,
     private val transformation: MeasurementTransformationUseCase,
     private val crud: MeasurementCrudUseCases,
     private val typeCrud: MeasurementTypeCrudUseCases,
@@ -98,108 +92,45 @@ class MeasurementFacade @Inject constructor(
     // Enriched flow (no aggregation)
     // -------------------------------------------------------------------------
 
-    /**
-     * Returns an enriched flow for a user combining raw measurements with the global
-     * type catalogue. Includes historical trend/difference data and future projections.
-     */
+    /** Every measurement of the user with its change to the previous one, newest first. */
     fun enrichedFlowForUser(
         userId: Int,
         measurementTypesFlow: Flow<List<MeasurementType>>,
-    ): Flow<List<EnrichedMeasurement>> {
-        val base = query.getMeasurementsForUser(userId)
-        return combine(base, measurementTypesFlow) { measurements, types ->
-            if (measurements.isEmpty()) return@combine emptyList()
-
-            val differenceValues = enricher.enrichWithDifferences(measurements, types)
-            val projectedValues  = enricher.enrichWithProjection(measurements, types)
-
-            val differencesByMeasurementId = differenceValues.groupBy {
-                it.currentValue.value.measurementId
-            }
-
-            measurements.mapIndexed { index, current ->
-                val trendsForCurrent = differencesByMeasurementId[current.measurement.id] ?: emptyList()
-                val projectedForCurrent = if (index == 0) projectedValues else emptyList()
+    ): Flow<List<EnrichedMeasurement>> =
+        combine(query.getMeasurementsForUser(userId), measurementTypesFlow) { measurements, types ->
+            val valuesByMeasurementId = enricher.enrichWithDifferences(measurements, types)
+                .groupBy { it.currentValue.value.measurementId }
+            measurements.map { current ->
                 EnrichedMeasurement(
-                    measurementWithValues          = current,
-                    valuesWithTrend                = trendsForCurrent,
-                    measurementWithValuesProjected = projectedForCurrent,
+                    measurementWithValues = current,
+                    valuesWithTrend       = valuesByMeasurementId[current.measurement.id].orEmpty(),
                 )
             }
         }
-    }
 
     // -------------------------------------------------------------------------
-    // Full pipeline: query → enrich → filter → smooth → aggregate
+    // Full pipeline: query → enrich → filter → aggregate
     // -------------------------------------------------------------------------
 
     /**
-     * Full pipeline returning [AggregatedMeasurement] entries ready for UI consumption.
+     * The user's measurements in a time range, ready for display.
      *
-     * Aggregation is the final step, applied after smoothing.
-     * When [aggregationLevelFlow] emits [AggregationLevel.NONE] every measurement is
-     * wrapped individually ([AggregatedMeasurement.aggregatedFromCount] == 1).
+     * With [AggregationLevel.NONE] every measurement is wrapped individually
+     * ([AggregatedMeasurement.aggregatedFromCount] == 1).
      *
-     * @param userId                Database id of the user.
-     * @param measurementTypesFlow  Global type catalogue.
-     * @param startTimeMillisFlow   Start of the time range (inclusive), null = no bound.
-     * @param endTimeMillisFlow     End of the time range (inclusive), null = no bound.
-     * @param typesToSmoothFlow     Type ids to apply smoothing to.
-     * @param algorithmFlow         Selected smoothing algorithm.
-     * @param alphaFlow             Alpha for exponential smoothing (0..1).
-     * @param windowFlow            Window size for SMA (≥ 1).
-     * @param maxGapDaysFlow        Max days between measurements before smoothing resets.
-     * @param aggregationLevelFlow  Desired aggregation granularity (default: NONE).
+     * @param startMillis Start of the time range (inclusive), null = no bound.
+     * @param endMillis   End of the time range (inclusive), null = no bound.
      */
     fun pipeline(
         userId: Int,
         measurementTypesFlow: Flow<List<MeasurementType>>,
-        startTimeMillisFlow: Flow<Long?>,
-        endTimeMillisFlow: Flow<Long?>,
-        typesToSmoothFlow: Flow<Set<Int>>,
-        algorithmFlow: Flow<SmoothingAlgorithm>,
-        alphaFlow: Flow<Float>,
-        windowFlow: Flow<Int>,
-        maxGapDaysFlow: Flow<Int>,
-        aggregationLevelFlow: Flow<AggregationLevel> = flowOf(AggregationLevel.NONE),
-    ): Flow<List<AggregatedMeasurement>> {
-        val enriched = enrichedFlowForUser(userId, measurementTypesFlow)
-
-        @OptIn(ExperimentalCoroutinesApi::class)
-        val timeFiltered = combine(enriched, startTimeMillisFlow, endTimeMillisFlow) { list, startMs, endMs ->
-            filter.getTimeFiltered(flowOf(list), startMs, endMs)
-        }.flatMapLatest { it }
-
-        val aggregated = combine(timeFiltered, aggregationLevelFlow) { list, level ->
-            aggregation.aggregate(list, level)
-        }
-
-        val smoothed = smooth.applySmoothing(
-            baseAggregatedFlow = aggregated,
-            typesToSmoothFlow  = typesToSmoothFlow,
-            algorithmFlow      = algorithmFlow,
-            alphaFlow          = alphaFlow,
-            windowFlow         = windowFlow,
-            maxGapDaysFlow     = maxGapDaysFlow,
-        )
-
-        return combine(smoothed, measurementTypesFlow, aggregationLevelFlow) { list, types, level ->
-            if (list.isEmpty() || level == AggregationLevel.NONE) return@combine list
-
-            val newest = list.first()
-            val aggregatedAsMwv = list.map { it.enriched.measurementWithValues }
-            val projection = enricher.enrichWithProjection(aggregatedAsMwv, types)
-
-            if (projection.isEmpty()) return@combine list
-
-            val withProjection = newest.copy(
-                enriched = newest.enriched.copy(
-                    measurementWithValuesProjected = projection
-                )
-            )
-            listOf(withProjection) + list.drop(1)
-        }
-    }
+        startMillis: Long? = null,
+        endMillis: Long? = null,
+        level: AggregationLevel = AggregationLevel.NONE,
+    ): Flow<List<AggregatedMeasurement>> =
+        filter.getTimeFiltered(enrichedFlowForUser(userId, measurementTypesFlow), startMillis, endMillis)
+            .map { aggregation.aggregate(it, level) }
+            .flowOn(Dispatchers.Default)
 
     // -------------------------------------------------------------------------
     // Insights

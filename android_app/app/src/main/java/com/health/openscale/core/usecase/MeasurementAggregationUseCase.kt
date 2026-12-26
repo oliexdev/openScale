@@ -182,7 +182,6 @@ class MeasurementAggregationUseCase @Inject constructor() {
         val enriched = EnrichedMeasurement(
             measurementWithValues          = syntheticMwv,
             valuesWithTrend                = valuesWithTrend,
-            measurementWithValuesProjected = emptyList(),
         )
 
         val (periodStart, periodEnd) = level.periodBounds(minTs, zone, weekFields)

@@ -18,6 +18,7 @@
 package com.health.openscale.core.model
 
 import androidx.compose.runtime.Immutable
+import com.health.openscale.core.data.Measurement
 
 /**
  * Wraps an [EnrichedMeasurement] with aggregation metadata computed by
@@ -57,6 +58,8 @@ data class AggregatedMeasurement(
     val periodEndMillis: Long,
     val periodKey: String,
 ) {
+    val measurement: Measurement get() = enriched.measurementWithValues.measurement
+
     /** True when this entry was produced by averaging two or more raw measurements. */
     val isAggregated: Boolean get() = aggregatedFromCount > 1
 }

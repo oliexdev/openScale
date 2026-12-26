@@ -17,6 +17,20 @@
  */
 package com.health.openscale.ui.navigation
 
+import com.health.openscale.ui.screen.components.rememberBackAction
+import com.health.openscale.ui.screen.components.HeaderAction
+import com.health.openscale.ui.screen.components.AppPage
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import com.health.openscale.ui.screen.history.HistoryScreen
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
@@ -28,22 +42,10 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,7 +55,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.health.openscale.R
-import com.health.openscale.ui.screen.graph.GraphScreen
 import com.health.openscale.ui.screen.insights.InsightsScreen
 import com.health.openscale.ui.screen.overview.MeasurementDetailScreen
 import com.health.openscale.ui.screen.overview.OverviewScreen
@@ -61,7 +62,6 @@ import com.health.openscale.ui.screen.settings.AboutScreen
 import com.health.openscale.ui.screen.settings.BluetoothDetailScreen
 import com.health.openscale.ui.screen.settings.BluetoothScreen
 import com.health.openscale.ui.screen.settings.BluetoothViewModel
-import com.health.openscale.ui.screen.settings.ChartSettingsScreen
 import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
 import com.health.openscale.ui.screen.settings.GeneralSettingsScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
@@ -71,60 +71,46 @@ import com.health.openscale.ui.screen.settings.SettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsViewModel
 import com.health.openscale.ui.screen.settings.UserDetailScreen
 import com.health.openscale.ui.screen.settings.UserSettingsScreen
-import com.health.openscale.core.data.AggregationLevel
-import com.health.openscale.ui.screen.statistics.MeasurementComparisonScreen
-import com.health.openscale.ui.screen.statistics.StatisticsScreen
 import com.health.openscale.ui.screen.table.TableScreen
 import com.health.openscale.ui.shared.SharedViewModel
 
-/**
- * Hosts the app's [NavHost] with all screen destinations. Extracted from
- * AppNavigation to keep that file focused on the drawer/scaffold shell.
- */
+/** All destinations of the app. Pages bring their own header; [modifier] only keeps the bottom bar clear. */
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    innerPadding: PaddingValues,
     sharedViewModel: SharedViewModel,
     settingsViewModel: SettingsViewModel,
-    bluetoothViewModel: BluetoothViewModel
+    bluetoothViewModel: BluetoothViewModel,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.OVERVIEW,
-            modifier = Modifier
-                .padding(innerPadding) // Apply padding from Scaffold.
-                .weight(1f)      // NavHost takes the remaining space in the Column.
-        ) {
-            // Define all composable screens for navigation routes.
+    val onBack: () -> Unit = { navController.popBackStack() }
+    NavHost(
+        navController = navController,
+        startDestination = Routes.OVERVIEW,
+        modifier = modifier,
+        enterTransition = { if (isSubPage(targetState)) fadeIn(fade) + slideInHorizontally(slide) { it / 12 } else fadeIn(fade) },
+        exitTransition = { fadeOut(fade) },
+        popEnterTransition = { fadeIn(fade) },
+        popExitTransition = { if (isSubPage(initialState)) fadeOut(fade) + slideOutHorizontally(slide) { it / 12 } else fadeOut(fade) },
+    ) {
             composable(Routes.OVERVIEW) {
-                OverviewScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
-                )
+                OverviewScreen(navController, sharedViewModel, settingsViewModel, bluetoothViewModel)
             }
             composable(
-                route = Routes.OVERVIEW_DRILLDOWN,
+                route = Routes.HISTORY,
                 arguments = listOf(
+                    navArgument("type") { type = NavType.IntType },
                     navArgument("start") { type = NavType.LongType },
-                    navArgument("end")   { type = NavType.LongType }
+                    navArgument("end") { type = NavType.LongType },
                 )
-            ) { backStackEntry ->
-                OverviewScreen(
+            ) { entry ->
+                HistoryScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel,
-                    drillDownStartMillis = backStackEntry.arguments?.getLong("start"),
-                    drillDownEndMillis   = backStackEntry.arguments?.getLong("end"),
-                )
-            }
-            composable(Routes.GRAPH) {
-                GraphScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
+                    initialTypeId = entry.arguments?.getInt("type"),
+                    onBack = onBack,
+                    startMillis = entry.arguments?.getLong("start")?.takeIf { it >= 0 },
+                    endMillis = entry.arguments?.getLong("end")?.takeIf { it >= 0 },
                 )
             }
             composable(Routes.TABLE) {
@@ -145,43 +131,13 @@ fun AppNavHost(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
                     bluetoothViewModel = bluetoothViewModel,
-                    drillDownStartMillis = backStackEntry.arguments?.getLong("start"),
-                    drillDownEndMillis   = backStackEntry.arguments?.getLong("end"),
-                )
-            }
-            composable(
-                route = Routes.MEASUREMENT_COMPARISON,
-                arguments = listOf(
-                    navArgument("start") { type = NavType.LongType },
-                    navArgument("end")   { type = NavType.LongType },
-                    navArgument("level") {
-                        type = NavType.StringType
-                        defaultValue = AggregationLevel.NONE.name
-                    }
-                )
-            ) { backStackEntry ->
-                val levelName = backStackEntry.arguments?.getString("level")
-                MeasurementComparisonScreen(
-                    sharedViewModel = sharedViewModel,
-                    startMillis     = backStackEntry.arguments?.getLong("start") ?: 0L,
-                    endMillis       = backStackEntry.arguments?.getLong("end") ?: 0L,
-                    level           = AggregationLevel.entries.firstOrNull { it.name == levelName }
-                        ?: AggregationLevel.NONE,
-                )
-            }
-            composable(Routes.STATISTICS) {
-                StatisticsScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel
+                    startMillis = backStackEntry.arguments?.getLong("start"),
+                    endMillis = backStackEntry.arguments?.getLong("end"),
+                    onBack = onBack,
                 )
             }
             composable(Routes.INSIGHTS) {
-                InsightsScreen(
-                    navController = navController,
-                    sharedViewModel = sharedViewModel,
-                    bluetoothViewModel = bluetoothViewModel,
-                )
+                InsightsScreen(navController, sharedViewModel, bluetoothViewModel)
             }
             composable(Routes.SETTINGS) {
                 ListDetailRoute(
@@ -189,41 +145,34 @@ fun AppNavHost(
                     defaultKey = Routes.GENERAL_SETTINGS,
                     detailRoute = { route -> route },
                     list = { openedRoute, openDetail ->
-                        SettingsScreen(
+                        AppPage(stringResource(R.string.route_title_settings)) { SettingsScreen(
                             navController = navController,
                             sharedViewModel = sharedViewModel,
                             settingsViewModel = settingsViewModel,
                             selectedRoute = openedRoute,
                             onOpenItem = openDetail
-                        )
+                        ) }
                     },
                     detail = { route ->
-                        // Reset what the previously shown category put into the top bar; runs
-                        // before the category's own effects, which may set their title/actions.
-                        val settingsTitle = stringResource(R.string.route_title_settings)
-                        LaunchedEffect(route) {
-                            sharedViewModel.setTopBarTitle(settingsTitle)
-                            sharedViewModel.setTopBarActions(emptyList())
-                        }
-                        SettingsCategoryScreen(
+                        LegacyPage(sharedViewModel, onBack = null) { SettingsCategoryScreen(
                             route = route,
                             navController = navController,
                             sharedViewModel = sharedViewModel,
                             settingsViewModel = settingsViewModel,
                             bluetoothViewModel = bluetoothViewModel
-                        )
+                        ) }
                     }
                 )
             }
             settingsCategoryRoutes.forEach { route ->
                 composable(route) {
-                    SettingsCategoryScreen(
+                    LegacyPage(sharedViewModel, onBack) { SettingsCategoryScreen(
                         route = route,
                         navController = navController,
                         sharedViewModel = sharedViewModel,
                         settingsViewModel = settingsViewModel,
                         bluetoothViewModel = bluetoothViewModel
-                    )
+                    ) }
                 }
             }
             composable(
@@ -234,12 +183,12 @@ fun AppNavHost(
                 })
             ) { backStackEntry ->
                 val userId = backStackEntry.arguments?.getInt("id") ?: -1
-                UserDetailScreen(
+                LegacyPage(sharedViewModel, onBack) { UserDetailScreen(
                     navController = navController,
                     userId = userId,
                     sharedViewModel = sharedViewModel,
                     settingsViewModel = settingsViewModel
-                )
+                ) }
             }
             composable(
                 route = "${Routes.MEASUREMENT_DETAIL}?measurementId={measurementId}&userId={userId}",
@@ -256,12 +205,12 @@ fun AppNavHost(
             ) { backStackEntry ->
                 val measurementId = backStackEntry.arguments?.getInt("measurementId") ?: -1
                 val userId = backStackEntry.arguments?.getInt("userId") ?: -1
-                MeasurementDetailScreen(
+                LegacyPage(sharedViewModel, onBack) { MeasurementDetailScreen(
                     navController = navController,
                     measurementId = measurementId,
                     userId = userId,
                     sharedViewModel = sharedViewModel
-                )
+                ) }
             }
             composable(
                 route = "${Routes.MEASUREMENT_TYPE_DETAIL}?id={id}",
@@ -271,12 +220,12 @@ fun AppNavHost(
                 })
             ) { backStackEntry ->
                 val typeId = backStackEntry.arguments?.getInt("id") ?: -1
-                MeasurementTypeDetailScreen(
+                LegacyPage(sharedViewModel, onBack) { MeasurementTypeDetailScreen(
                     navController = navController,
                     typeId = typeId,
                     sharedViewModel = sharedViewModel,
                     settingsViewModel = settingsViewModel
-                )
+                ) }
             }
             composable(
                 route = "${Routes.MEASUREMENT_TYPE_EVALUATION}?id={id}&unit={unit}",
@@ -285,36 +234,45 @@ fun AppNavHost(
                     navArgument("unit") { type = NavType.StringType; defaultValue = "" },
                 )
             ) { backStackEntry ->
-                MeasurementTypeEvaluationScreen(
+                LegacyPage(sharedViewModel, onBack) { MeasurementTypeEvaluationScreen(
                     navController = navController,
                     typeId = backStackEntry.arguments?.getInt("id") ?: -1,
                     unitName = backStackEntry.arguments?.getString("unit").orEmpty(),
                     sharedViewModel = sharedViewModel,
-                )
+                ) }
             }
             composable(Routes.BLUETOOTH_DETAIL) {
-                BluetoothDetailScreen(
+                LegacyPage(sharedViewModel, onBack) { BluetoothDetailScreen(
                     navController = navController,
                     sharedViewModel = sharedViewModel,
                     bluetoothViewModel = bluetoothViewModel
-                )
+                ) }
             }
         }
-        // Box to fill the space behind the system navigation bar, if visible.
-        // This prevents UI elements from being drawn under a translucent navigation bar,
-        // ensuring consistent background color.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(
-                    WindowInsets.navigationBars // Get insets for the system navigation bar.
-                        .asPaddingValues()
-                        .calculateBottomPadding() // Calculate its height.
-                )
-                .background(MaterialTheme.colorScheme.surfaceContainer) // Match TopAppBar color or general theme background.
-        )
-    }
 }
+
+@Composable
+private fun LegacyPage(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
+    remember { sharedViewModel.setTopBarActions(emptyList()) }
+    val title by sharedViewModel.topBarTitle.collectAsState()
+    val actions by sharedViewModel.topBarActions.collectAsState()
+    val context = LocalContext.current
+    AppPage(
+        title = (title as? Int)?.let { stringResource(it) } ?: title.toString(),
+        onBack = onBack?.let { rememberBackAction() },
+        actions = {
+            actions.forEach { action ->
+                val description = action.contentDescription ?: action.contentDescriptionResId?.let { context.getString(it) }
+                HeaderAction(action.icon, description.orEmpty()) { action.onClick() }
+            }
+        },
+    ) { content() }
+}
+
+private val fade = tween<Float>(durationMillis = 220)
+private val slide = tween<IntOffset>(durationMillis = 220)
+
+private fun isSubPage(entry: NavBackStackEntry) = entry.destination.route !in Routes.mainRoutes
 
 /** Settings categories listed on the settings screen. */
 private val settingsCategoryRoutes = listOf(
@@ -322,7 +280,6 @@ private val settingsCategoryRoutes = listOf(
     Routes.USER_SETTINGS,
     Routes.MEASUREMENT_TYPES,
     Routes.BLUETOOTH_SETTINGS,
-    Routes.CHART_SETTINGS,
     Routes.DATA_MANAGEMENT_SETTINGS,
     Routes.ABOUT_SETTINGS,
 )
@@ -355,7 +312,6 @@ private fun SettingsCategoryScreen(
             sharedViewModel = sharedViewModel,
             bluetoothViewModel = bluetoothViewModel
         )
-        Routes.CHART_SETTINGS -> ChartSettingsScreen(sharedViewModel = sharedViewModel)
         Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementSettingsScreen(settingsViewModel = settingsViewModel)
         Routes.ABOUT_SETTINGS -> AboutScreen(
             navController = navController,

@@ -315,4 +315,34 @@ class UserGoalsUseCasesTest {
 
         assertThat(progress.inGoalSince).isEqualTo(start.plusDays(30))
     }
+
+    @Test
+    fun expectedDate_continuesTheTrendOfTheLastMonth() {
+        val progress = progressFor(
+            series(weight, 22L to 82f, 32L to 81f, 42L to 80f),
+            goals = listOf(goal(weight, goalValue = 78f)),
+        ).single()
+
+        assertThat(progress.expectedDate).isEqualTo(today.plusDays(20))
+    }
+
+    @Test
+    fun expectedDate_isNullWhenTheTrendLeadsAwayFromTheGoal() {
+        val progress = progressFor(
+            series(weight, 22L to 80f, 32L to 81f, 42L to 82f),
+            goals = listOf(goal(weight, goalValue = 78f)),
+        ).single()
+
+        assertThat(progress.expectedDate).isNull()
+    }
+
+    @Test
+    fun expectedDate_isNullWhenTheTrendWouldTakeYears() {
+        val progress = progressFor(
+            series(weight, 22L to 80.02f, 32L to 80.01f, 42L to 80f),
+            goals = listOf(goal(weight, goalValue = 60f)),
+        ).single()
+
+        assertThat(progress.expectedDate).isNull()
+    }
 }

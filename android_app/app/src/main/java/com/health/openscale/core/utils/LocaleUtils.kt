@@ -18,9 +18,12 @@
 package com.health.openscale.core.utils
 
 import android.app.LocaleManager
+import android.icu.text.DisplayContext
 import android.icu.text.MeasureFormat
+import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import android.icu.util.ULocale
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.text.format.DateFormat
@@ -37,7 +40,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
+import java.util.Date
 import java.util.Locale
+import kotlin.math.pow
 
 
 
@@ -173,6 +178,45 @@ object LocaleUtils {
     }
 
     /**
+     * A measured value with its unit: "78.4 kg", "78.35 kg", "58.0 %".
+     *
+     * [computed] marks averages and trends, which are not exact beyond one decimal.
+     */
+    fun formatMeasurement(value: Float, unit: UnitType, computed: Boolean = false): String {
+        if (unit == UnitType.ST) return formatValueForDisplay(value.toString(), unit)
+        val maxFraction = measurementFraction(unit, computed)
+        val number = formatNumber(value.toDouble(), maxFraction, effectiveLocale(), minFraction = minOf(1, maxFraction))
+        return if (unit.displayName.isEmpty()) number else "$number ${unit.displayName}"
+    }
+
+    /** The value as [formatMeasurement] prints it, so that sums and differences match what the reader sees. */
+    fun roundMeasurement(value: Float, unit: UnitType, computed: Boolean = false): Float {
+        val factor = 10.0.pow(measurementFraction(unit, computed))
+        return (Math.round(value * factor) / factor).toFloat()
+    }
+
+    private fun measurementFraction(unit: UnitType, computed: Boolean): Int =
+        maxFractionFor(unit).coerceAtMost(if (computed) 1 else 2)
+
+    /** A change with its sign; "±0 kg" when it is too small to show. */
+    fun formatChange(change: Float, unit: UnitType, computed: Boolean = false): String {
+        val amount = kotlin.math.abs(change)
+        val sign = if (change < 0) "−" else "+"
+        if (unit == UnitType.ST) {
+            val (stones, pounds) = ConverterUtils.decimalStToStLb(amount.toDouble())
+            return when {
+                stones == 0 && pounds == 0 -> "±0 lb"
+                stones == 0 -> "$sign$pounds lb"
+                else -> "$sign$stones st $pounds lb"
+            }
+        }
+        val maxFraction = measurementFraction(unit, computed)
+        val smallest = 0.5 * 10.0.pow(-maxFraction)
+        if (amount < smallest) return "±0 ${unit.displayName}".trimEnd()
+        return sign + formatMeasurement(amount, unit, computed)
+    }
+
+    /**
      * How many decimals a value of this [unit] is shown with. Single source of truth for
      * [formatValueForDisplay] and for callers that need the bare number — a table that puts the
      * unit in its column header still has to round the way the rest of the app rounds.
@@ -296,6 +340,33 @@ object LocaleUtils {
     @JvmStatic
     fun formatCompactDate(date: LocalDate): String =
         date.format(dateFormatter(if (date.year == LocalDate.now().year) "dMMM" else "dMMMy"))
+
+    /** "Today" or "Yesterday"; null for any other day. */
+    fun relativeDay(date: LocalDate): String? {
+        val direction = when (date) {
+            LocalDate.now() -> RelativeDateTimeFormatter.Direction.THIS
+            LocalDate.now().minusDays(1) -> RelativeDateTimeFormatter.Direction.LAST
+            else -> return null
+        }
+        return RelativeDateTimeFormatter.getInstance(
+            ULocale.forLocale(effectiveLocale()),
+            null,
+            RelativeDateTimeFormatter.Style.LONG,
+            DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE,
+        ).format(direction, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
+    }
+
+    /** When something was measured: "Today, 07:12", "Tue, Dec 22, 07:12", "Dec 22, 2025, 07:12". */
+    fun formatMoment(timestamp: Long): String {
+        val date = toLocalDate(timestamp)
+        val day = relativeDay(date)
+            ?: date.format(dateFormatter(if (date.year == LocalDate.now().year) "EdMMM" else "dMMMy"))
+        return "$day, ${formatTime(timestamp)}"
+    }
+
+    // java.text.DateFormat follows the 12/24 hour choice of the device.
+    fun formatTime(timestamp: Long): String =
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, effectiveLocale()).format(Date(timestamp))
 
     /** A formatter for a date skeleton such as "dMMM", in the app locale's field order. */
     @JvmStatic

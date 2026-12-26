@@ -17,40 +17,19 @@
  */
 package com.health.openscale.core.service
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Trend
 import com.health.openscale.testutil.Fixtures
-import com.health.openscale.testutil.RoomTestSupport
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Tests [MeasurementEnricher.enrichWithDifferences] — the per-type diff/trend logic shown next to
- * each value. The method is pure; Robolectric is only used to build the (unused-by-this-method)
- * SettingsFacade dependency. Measurements are passed newest-first (the production ordering).
+ * each value. Measurements are passed newest-first (the production ordering).
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class MeasurementEnricherTest {
 
-    private val context: Context get() = ApplicationProvider.getApplicationContext()
-
-    private fun enricher(): MeasurementEnricher {
-        val settings = RoomTestSupport.settingsFacadeFor(
-            CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            File(context.cacheDir, "enricher-${System.nanoTime()}.preferences_pb"),
-        )
-        return MeasurementEnricher(settings, TrendCalculator())
-    }
+    private fun enricher() = MeasurementEnricher(TrendCalculator())
 
     @Test
     fun enrichWithDifferences_computesDeltaAndTrend_vsPreviousMeasurement() {

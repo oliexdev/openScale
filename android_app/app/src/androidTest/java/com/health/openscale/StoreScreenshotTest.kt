@@ -524,7 +524,6 @@ class StoreScreenshotTest {
         LogManager.init(context, false)
         databaseRepository.insertAllMeasurementTypes(MeasurementType.seedRows())
         settingsFacade.setFirstAppStartCompleted(false)
-        settingsFacade.setMyGoalsExpandedOverview(true)
         settingsFacade.setShowChartDataPoints(false)
 
         val types = measurementFacade.getAllMeasurementTypes().first()

@@ -88,7 +88,6 @@ import com.health.openscale.core.data.UserIcon
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.components.RoundMeasurementIcon
-import com.health.openscale.ui.screen.components.UserGoalChip
 import com.health.openscale.ui.screen.dialog.AmputationInputDialog
 import com.health.openscale.ui.screen.dialog.IconPickerDialog
 import com.health.openscale.ui.screen.dialog.UserGoalDialog
@@ -555,7 +554,7 @@ fun UserDetailScreen(
                         items(pendingUserGoals, key = { it.userId.toString() + "_" + it.measurementTypeId.toString() }) { goal ->
                             val measurementType = allMeasurementTypes.find { it.id == goal.measurementTypeId }
                             if (measurementType != null) {
-                                UserGoalChip(
+                                LegacyGoalChip(
                                     userGoal = goal,
                                     measurementType = measurementType,
                                     onClick = {
@@ -646,3 +645,14 @@ fun UserIconPicker(
         }
     }
 }
+
+@Composable
+private fun LegacyGoalChip(
+    userGoal: com.health.openscale.core.data.UserGoals,
+    measurementType: com.health.openscale.core.data.MeasurementType,
+    onClick: () -> Unit,
+) = com.health.openscale.ui.screen.components.ValueRow(
+    title = measurementType.getDisplayName(androidx.compose.ui.platform.LocalContext.current),
+    value = com.health.openscale.core.utils.LocaleUtils.formatMeasurement(userGoal.goalValue, measurementType.unit),
+    onClick = onClick,
+)
