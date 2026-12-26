@@ -222,6 +222,31 @@ class MeasurementCrudUseCasesTest {
     }
 
     @Test
+    fun previewFormulas_tellsWhatEachFormulaGivesOrMisses() = runBlocking<Unit> {
+        val facade = RoomTestSupport.facadesFor(app, repo, settings).measurementFacade
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 1_700_000_000_000L),
+            listOf(
+                MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 70f),
+                MeasurementValue(measurementId = 0, typeId = waistId, floatValue = 90f),
+                MeasurementValue(measurementId = 0, typeId = typeId(MeasurementType.BODY_FAT), floatValue = 33f),
+            ),
+        ).getOrThrow()
+        val fat = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BODY_FAT }
+
+        val previews = facade.previewFormulas(fat, repo.getMeasurementWithValuesById(id).first()!!).associateBy { it.option }
+
+        assertThat(previews.keys).containsExactlyElementsIn(BodyFatFormulaOption.entries)
+        assertThat(previews.getValue(BodyFatFormulaOption.OFF).value).isEqualTo(33f)
+        // 1.281 * 22.86 - 10.13
+        assertThat(previews.getValue(BodyFatFormulaOption.EDDY_1976).value!!).isWithin(0.05f).of(19.15f)
+        val navy = previews.getValue(BodyFatFormulaOption.US_NAVY)
+        assertThat(navy.value).isNull()
+        assertThat(navy.missing).containsExactly(MeasurementType.NECK)
+        assertThat(valuesOf(id, fat.id).single().floatValue).isEqualTo(33f)
+    }
+
+    @Test
     fun updateMeasurement_appliesValueDiff() = runBlocking {
         // initial: WEIGHT + WAIST
         val id = crud.saveMeasurement(

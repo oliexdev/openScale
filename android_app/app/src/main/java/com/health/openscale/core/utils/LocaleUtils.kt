@@ -190,6 +190,16 @@ object LocaleUtils {
         return if (unit.displayName.isEmpty()) number else "$number ${unit.displayName}"
     }
 
+    /** A range with the unit named once, or only its upper end if it starts at zero. */
+    fun formatRange(range: ClosedFloatingPointRange<Float>, unit: UnitType): String {
+        val high = formatMeasurement(range.endInclusive, unit, computed = true)
+        return when {
+            range.start <= 0f -> "≤ $high"
+            unit == UnitType.ST -> "${formatMeasurement(range.start, unit)} – $high"
+            else -> "${formatMeasurement(range.start, UnitType.NONE, computed = true)}–$high"
+        }
+    }
+
     /** The value as [formatMeasurement] prints it, so that sums and differences match what the reader sees. */
     fun roundMeasurement(value: Float, unit: UnitType, computed: Boolean = false): Float {
         val factor = 10.0.pow(measurementFraction(unit, computed))
@@ -406,6 +416,9 @@ object LocaleUtils {
             .build()
         return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
     }
+
+    fun formatAge(years: Int): String =
+        measureFormat(MeasureFormat.FormatWidth.WIDE).formatMeasures(Measure(years, MeasureUnit.YEAR))
 
     /** A bare localized day count, e.g. "45 days". */
     @JvmStatic

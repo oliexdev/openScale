@@ -37,6 +37,9 @@ interface MeasurementTypeDao {
     @Update
     suspend fun update(type: MeasurementType)
 
+    @Update
+    suspend fun updateAll(types: List<MeasurementType>)
+
     @Delete
     suspend fun delete(type: MeasurementType)
 

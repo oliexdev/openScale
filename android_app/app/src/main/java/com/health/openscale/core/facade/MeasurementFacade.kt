@@ -19,6 +19,7 @@ package com.health.openscale.core.facade
 
 import android.net.Uri
 import com.health.openscale.core.data.AggregationLevel
+import com.health.openscale.core.data.FormulaOption
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
@@ -263,6 +264,18 @@ class MeasurementFacade @Inject constructor(
     suspend fun resolveOrCreateMeasurementType(key: MeasurementType.Key<*>): MeasurementType? =
         typeCrud.resolveOrCreate(key)
 
+    suspend fun editMeasurementTypes(ids: Collection<Int>, change: (MeasurementType) -> MeasurementType): Result<Unit> =
+        typeCrud.edit(ids, change)
+
+    /** From now on calculates [type] with [option]; stored measurements keep their values. */
+    suspend fun selectFormula(type: MeasurementType, option: FormulaOption): Result<Unit> {
+        transformation.selectFormula(option)
+        return typeCrud.edit(listOf(type.id)) { it.copy(isDerived = !option.isOff) }
+    }
+
+    suspend fun previewFormulas(type: MeasurementType, measurement: MeasurementWithValues) =
+        transformation.previewFormulas(type, measurement)
+
     suspend fun updateMeasurementType(type: MeasurementType): Result<Unit> =
         typeCrud.update(type)
 
@@ -293,6 +306,11 @@ class MeasurementFacade @Inject constructor(
         measurement: MeasurementWithValues,
         weightKg: Float? = weightKgOf(measurement),
     ) = evaluationUseCases.evaluate(type, value, userEvaluationContext, measurement, weightKg)
+
+    fun isEvaluated(type: MeasurementType, source: MeasurementSource?) = evaluationUseCases.isEvaluated(type, source)
+
+    fun normalRangeOf(type: MeasurementType, userEvaluationContext: UserEvaluationContext, measurement: MeasurementWithValues) =
+        evaluationUseCases.normalRangeOf(type, userEvaluationContext, measurement)
 
     fun weightKgOf(measurement: MeasurementWithValues) = MeasurementEvaluationUseCases.weightKgOf(measurement)
 

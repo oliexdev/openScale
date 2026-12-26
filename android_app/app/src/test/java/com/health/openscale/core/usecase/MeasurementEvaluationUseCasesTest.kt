@@ -318,4 +318,24 @@ class MeasurementEvaluationUseCasesTest {
         assertThat(MeasurementType.BMI.evaluationOptions.map { it.id })
             .containsExactlyElementsIn(MeasurementType.WEIGHT.evaluationOptions.map { it.id })
     }
+
+    @Test
+    fun `picking none turns the default off`() {
+        val weight = type(MeasurementType.WEIGHT, UnitType.KG, EvaluationChoice.None)
+        assertThat(eval(weight, 200f)).isNull()
+        assertThat(useCases.isEvaluated(weight, MeasurementSource.Manual)).isFalse()
+        assertThat(useCases.normalRangeOf(weight, person(), measurement())).isNull()
+    }
+
+    @Test
+    fun `the normal range comes in the unit of the type`() {
+        // BMI 18.5..25 at 180 cm → 59.9 .. 81 kg
+        val pounds = useCases.normalRangeOf(type(MeasurementType.WEIGHT, UnitType.LB), person(), measurement())!!
+        assertThat(pounds.start).isWithin(0.2f).of(132.1f)
+        assertThat(pounds.endInclusive).isWithin(0.2f).of(178.6f)
+
+        val adultsOnly = type(MeasurementType.WEIGHT, UnitType.KG, EvaluationChoice.Predefined("bmi_age_nrc"))
+        assertThat(useCases.normalRangeOf(adultsOnly, person(age = 17), measurement())).isNull()
+        assertThat(useCases.isEvaluated(adultsOnly, MeasurementSource.Manual)).isTrue()
+    }
 }

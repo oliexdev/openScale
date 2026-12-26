@@ -68,6 +68,7 @@ import com.health.openscale.ui.screen.settings.DataManagementSettingsScreen
 import com.health.openscale.ui.screen.settings.GeneralSettingsScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeDetailScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeEvaluationScreen
+import com.health.openscale.ui.screen.settings.MeasurementTypeFormulaScreen
 import com.health.openscale.ui.screen.settings.MeasurementTypeSettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsScreen
 import com.health.openscale.ui.screen.settings.SettingsViewModel
@@ -157,25 +158,13 @@ fun AppNavHost(
                         ) }
                     },
                     detail = { route ->
-                        LegacyPage(sharedViewModel, onBack = null) { SettingsCategoryScreen(
-                            route = route,
-                            navController = navController,
-                            sharedViewModel = sharedViewModel,
-                            settingsViewModel = settingsViewModel,
-                            bluetoothViewModel = bluetoothViewModel
-                        ) }
+                        SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack = null)
                     }
                 )
             }
             settingsCategoryRoutes.forEach { route ->
                 composable(route) {
-                    LegacyPage(sharedViewModel, onBack) { SettingsCategoryScreen(
-                        route = route,
-                        navController = navController,
-                        sharedViewModel = sharedViewModel,
-                        settingsViewModel = settingsViewModel,
-                        bluetoothViewModel = bluetoothViewModel
-                    ) }
+                    SettingsCategoryScreen(route, navController, sharedViewModel, settingsViewModel, bluetoothViewModel, onBack)
                 }
             }
             composable(
@@ -197,7 +186,7 @@ fun AppNavHost(
                 route = Routes.MEASUREMENT,
                 arguments = listOf(navArgument("id") { type = NavType.IntType }),
             ) { entry ->
-                MeasurementScreen(entry.arguments?.getInt("id") ?: -1, navController, sharedViewModel, onBack)
+                MeasurementScreen(entry.idArgument, navController, sharedViewModel, onBack)
             }
             composable(
                 route = Routes.MEASUREMENT_FORM,
@@ -212,34 +201,15 @@ fun AppNavHost(
                     onDeleted = { if (!navController.popBackStack(Routes.MEASUREMENT, inclusive = true)) onBack() },
                 )
             }
-            composable(
-                route = "${Routes.MEASUREMENT_TYPE_DETAIL}?id={id}",
-                arguments = listOf(navArgument("id") {
-                    type = NavType.IntType
-                    defaultValue = -1 // Indicates a new type if ID is -1
-                })
-            ) { backStackEntry ->
-                val typeId = backStackEntry.arguments?.getInt("id") ?: -1
-                LegacyPage(sharedViewModel, onBack) { MeasurementTypeDetailScreen(
-                    navController = navController,
-                    typeId = typeId,
-                    sharedViewModel = sharedViewModel,
-                    settingsViewModel = settingsViewModel
-                ) }
+            val idArguments = listOf(navArgument("id") { type = NavType.IntType })
+            composable(Routes.MEASUREMENT_TYPE_DETAIL, idArguments) { entry ->
+                MeasurementTypeDetailScreen(entry.idArgument, navController, sharedViewModel, settingsViewModel, onBack)
             }
-            composable(
-                route = "${Routes.MEASUREMENT_TYPE_EVALUATION}?id={id}&unit={unit}",
-                arguments = listOf(
-                    navArgument("id") { type = NavType.IntType; defaultValue = -1 },
-                    navArgument("unit") { type = NavType.StringType; defaultValue = "" },
-                )
-            ) { backStackEntry ->
-                LegacyPage(sharedViewModel, onBack) { MeasurementTypeEvaluationScreen(
-                    navController = navController,
-                    typeId = backStackEntry.arguments?.getInt("id") ?: -1,
-                    unitName = backStackEntry.arguments?.getString("unit").orEmpty(),
-                    sharedViewModel = sharedViewModel,
-                ) }
+            composable(Routes.MEASUREMENT_TYPE_FORMULA, idArguments) { entry ->
+                MeasurementTypeFormulaScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
+            }
+            composable(Routes.MEASUREMENT_TYPE_EVALUATION, idArguments) { entry ->
+                MeasurementTypeEvaluationScreen(entry.idArgument, sharedViewModel, settingsViewModel, onBack)
             }
             composable(Routes.BLUETOOTH_DETAIL) {
                 LegacyPage(sharedViewModel, onBack) { BluetoothDetailScreen(
@@ -250,6 +220,9 @@ fun AppNavHost(
             }
         }
 }
+
+/** The "id" argument of a route, -1 for something new. */
+private val NavBackStackEntry.idArgument: Int get() = arguments?.getInt("id") ?: -1
 
 @Composable
 private fun LegacyPage(sharedViewModel: SharedViewModel, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
@@ -284,39 +257,32 @@ private val settingsCategoryRoutes = listOf(
     Routes.ABOUT_SETTINGS,
 )
 
+/** @param onBack null when the page stands beside the settings list. */
 @Composable
 private fun SettingsCategoryScreen(
     route: String,
     navController: NavHostController,
     sharedViewModel: SharedViewModel,
     settingsViewModel: SettingsViewModel,
-    bluetoothViewModel: BluetoothViewModel
+    bluetoothViewModel: BluetoothViewModel,
+    onBack: (() -> Unit)?,
 ) {
     when (route) {
-        Routes.GENERAL_SETTINGS -> GeneralSettingsScreen(
-            sharedViewModel = sharedViewModel,
-            settingsViewModel = settingsViewModel
-        )
-        Routes.USER_SETTINGS -> UserSettingsScreen(
-            sharedViewModel = sharedViewModel,
-            settingsViewModel = settingsViewModel,
-            onEditUser = { userId -> navController.navigate(Routes.userDetail(userId)) }
-        )
+        Routes.GENERAL_SETTINGS -> LegacyPage(sharedViewModel, onBack) { GeneralSettingsScreen(sharedViewModel, settingsViewModel) }
+        Routes.USER_SETTINGS -> LegacyPage(sharedViewModel, onBack) {
+            UserSettingsScreen(sharedViewModel, settingsViewModel, onEditUser = { navController.navigate(Routes.userDetail(it)) })
+        }
         Routes.MEASUREMENT_TYPES -> MeasurementTypeSettingsScreen(
             sharedViewModel = sharedViewModel,
             settingsViewModel = settingsViewModel,
-            onEditType = { typeId -> navController.navigate(Routes.measurementTypeDetail(typeId)) }
+            onBack = onBack,
+            onOpenType = { navController.navigate(Routes.measurementTypeDetail(it)) },
         )
-        Routes.BLUETOOTH_SETTINGS -> BluetoothScreen(
-            navController = navController,
-            sharedViewModel = sharedViewModel,
-            bluetoothViewModel = bluetoothViewModel
-        )
-        Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementSettingsScreen(settingsViewModel = settingsViewModel)
-        Routes.ABOUT_SETTINGS -> AboutScreen(
-            navController = navController,
-            sharedViewModel = sharedViewModel
-        )
+        Routes.BLUETOOTH_SETTINGS -> LegacyPage(sharedViewModel, onBack) {
+            BluetoothScreen(navController = navController, sharedViewModel = sharedViewModel, bluetoothViewModel = bluetoothViewModel)
+        }
+        Routes.DATA_MANAGEMENT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { DataManagementSettingsScreen(settingsViewModel = settingsViewModel) }
+        Routes.ABOUT_SETTINGS -> LegacyPage(sharedViewModel, onBack) { AboutScreen(navController = navController, sharedViewModel = sharedViewModel) }
     }
 }
 

@@ -37,7 +37,9 @@ import com.health.openscale.core.data.BackupInterval
 import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.BodyWaterFormulaOption
 import com.health.openscale.core.data.BmrFormulaOption
+import com.health.openscale.core.data.FormulaOption
 import com.health.openscale.core.data.LbmFormulaOption
+import com.health.openscale.core.data.SelectedFormulas
 import com.health.openscale.core.data.SmoothingLevel
 import com.health.openscale.core.data.ThemeMode
 import com.health.openscale.core.service.ScannedDeviceInfo
@@ -272,6 +274,16 @@ interface SettingsFacade {
 
     val selectedBmrFormula: Flow<BmrFormulaOption>
     suspend fun setSelectedBmrFormula(option: BmrFormulaOption)
+
+    val selectedFormulas: Flow<SelectedFormulas>
+        get() = combine(selectedBodyFatFormula, selectedBodyWaterFormula, selectedLbmFormula, selectedBmrFormula, ::SelectedFormulas)
+
+    suspend fun setSelectedFormula(option: FormulaOption) = when (option) {
+        is BodyFatFormulaOption -> setSelectedBodyFatFormula(option)
+        is BodyWaterFormulaOption -> setSelectedBodyWaterFormula(option)
+        is LbmFormulaOption -> setSelectedLbmFormula(option)
+        is BmrFormulaOption -> setSelectedBmrFormula(option)
+    }
 
     val autoConnectOnStartup: Flow<Boolean>
     suspend fun setAutoConnectOnStartup(enabled: Boolean)

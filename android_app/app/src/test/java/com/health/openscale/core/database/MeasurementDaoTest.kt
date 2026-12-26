@@ -124,6 +124,9 @@ class MeasurementDaoTest {
 
         dao.update(fat.copy(evaluationOverride = null))
         assertThat(dao.getByIdentity(fat.identity)!!.evaluationOverride).isNull()
+
+        dao.update(fat.copy(evaluationOverride = EvaluationChoice.None))
+        assertThat(dao.getByIdentity(fat.identity)!!.evaluationOverride).isEqualTo(EvaluationChoice.None)
     }
 
     @Test

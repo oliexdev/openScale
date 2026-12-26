@@ -27,6 +27,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -61,10 +63,23 @@ class MeasurementTypeCrudUseCases @Inject constructor(
      * every edit would silently clear them.
      */
     suspend fun update(type: MeasurementType): Result<Unit> = runCatching {
-        val existing = repository.getMeasurementTypeById(type.id)
-        repository.updateMeasurementType(
-            withIdentity(type, existing).copy(isInternal = existing?.isInternal ?: type.isInternal)
-        )
+        repository.updateMeasurementType(restored(type, repository.getMeasurementTypeById(type.id)))
+    }
+
+    private suspend fun restored(type: MeasurementType, stored: MeasurementType?) =
+        withIdentity(type, stored).copy(isInternal = stored?.isInternal ?: type.isInternal)
+
+    private val edits = Mutex()
+
+    /**
+     * Changes what is stored for [ids], one edit after the other, so quick successive edits of
+     * different fields do not undo each other. Whoever observes the types sees a single change.
+     */
+    suspend fun edit(ids: Collection<Int>, change: (MeasurementType) -> MeasurementType): Result<Unit> = runCatching {
+        edits.withLock {
+            val stored = repository.getAllMeasurementTypes().first().filter { it.id in ids }
+            repository.updateMeasurementTypes(stored.map { restored(change(it), it) })
+        }
     }
 
     /**

@@ -17,18 +17,22 @@
  */
 package com.health.openscale.core.usecase
 
+import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.BodyWaterFormulaOption
+import com.health.openscale.core.data.FormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.LbmFormulaOption
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.SelectedFormulas
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.WeightUnit
 import com.health.openscale.core.facade.SettingsFacade
+import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.service.DerivedValuesCalculator
 import com.health.openscale.core.utils.CalculationUtils
 import com.health.openscale.core.utils.ConverterUtils
@@ -36,10 +40,13 @@ import com.health.openscale.core.utils.LogManager
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+
+/** @property missing the values the formula would still need, if the weight is there. */
+data class FormulaPreview(val option: FormulaOption, val value: Float?, val missing: List<MeasurementType.Key<*>>)
 
 /**
  * A use case responsible for transforming raw incoming measurements based on
@@ -164,11 +171,14 @@ class MeasurementTransformationUseCase @Inject constructor(
     suspend fun applySelectedFormulasForMeasurement(
         measurement: Measurement,
         values: List<MeasurementValue>
+    ): List<MeasurementValue> = applyFormulas(measurement, values, settings.selectedFormulas.first())
+
+    private suspend fun applyFormulas(
+        measurement: Measurement,
+        values: List<MeasurementValue>,
+        formulas: SelectedFormulas,
     ): List<MeasurementValue> {
-        val bfOpt  = settings.selectedBodyFatFormula.first()
-        val bwOpt  = settings.selectedBodyWaterFormula.first()
-        val lbmOpt = settings.selectedLbmFormula.first()
-        val bmrOpt = settings.selectedBmrFormula.first()
+        val (bfOpt, bwOpt, lbmOpt, bmrOpt) = formulas
 
         val user  = userUseCases.observeUserById(measurement.userId).first() ?: return values
         val types = query.getAllMeasurementTypes().first()
@@ -378,6 +388,37 @@ class MeasurementTransformationUseCase @Inject constructor(
 
         return out
     }
+
+    /** What each formula for [type] makes of the values of [measurement]; empty if it has no choice of formulas. */
+    suspend fun previewFormulas(type: MeasurementType, measurement: MeasurementWithValues): List<FormulaPreview> {
+        val formulas = settings.selectedFormulas.first()
+        val selected = formulas.of(type.key) ?: return emptyList()
+        val user = userUseCases.observeUserById(measurement.measurement.userId).first() ?: return emptyList()
+        val values = measurement.values.map { it.value }
+        val measuredKeys = measurement.values.filter { it.value.floatValue != null }.map { it.type.key }.toSet()
+
+        return selected.alternatives.map { option ->
+            val missing = inputsOf(option, user.gender).filter { it !in measuredKeys }
+            val result = if (option.isOff) values
+            else applyFormulas(measurement.measurement, values.filter { it.typeId != type.id }, formulas.with(option))
+            FormulaPreview(
+                option = option,
+                value = result.find { it.typeId == type.id }?.floatValue?.takeIf { missing.isEmpty() },
+                missing = missing.takeIf { MeasurementType.WEIGHT in measuredKeys }.orEmpty(),
+            )
+        }
+    }
+
+    /** What a formula needs beside the weight and the user's data. */
+    private fun inputsOf(option: FormulaOption, gender: GenderType): List<MeasurementType.Key<*>> = when (option) {
+        BodyFatFormulaOption.US_NAVY ->
+            listOfNotNull(MeasurementType.WAIST, MeasurementType.HIPS.takeIf { gender == GenderType.FEMALE }, MeasurementType.NECK)
+        LbmFormulaOption.WEIGHT_MINUS_BODY_FAT -> listOf(MeasurementType.BODY_FAT)
+        BmrFormulaOption.KATCH_MCARDLE -> listOf(MeasurementType.LBM)
+        else -> emptyList()
+    }
+
+    suspend fun selectFormula(option: FormulaOption) = settings.setSelectedFormula(option)
 
     /**
      * The calculated values (BMI, BMR, a body fat formula, …) that saving [measurement] would

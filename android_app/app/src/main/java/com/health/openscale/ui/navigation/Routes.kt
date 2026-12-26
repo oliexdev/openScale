@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.health.openscale.R
-import com.health.openscale.core.data.UnitType
 
 object Routes {
     // Main screens
@@ -49,8 +48,9 @@ object Routes {
     const val USER_SETTINGS = "settings/users"
     const val USER_DETAIL = "settings/userDetail"
     const val MEASUREMENT_TYPES = "settings/types"
-    const val MEASUREMENT_TYPE_DETAIL = "settings/typeDetail"
-    const val MEASUREMENT_TYPE_EVALUATION = "settings/typeEvaluation"
+    const val MEASUREMENT_TYPE_DETAIL = "settings/type?id={id}"
+    const val MEASUREMENT_TYPE_FORMULA = "settings/type/{id}/formula"
+    const val MEASUREMENT_TYPE_EVALUATION = "settings/type/{id}/evaluation"
     const val BLUETOOTH_SETTINGS = "settings/bluetooth"
     const val BLUETOOTH_DETAIL = "settings/bluetoothDetail"
     const val DATA_MANAGEMENT_SETTINGS = "settings/dataManagement"
@@ -61,8 +61,11 @@ object Routes {
 
     // Routes with parameters
     fun userDetail(userId: Int?) = "$USER_DETAIL?id=${userId ?: -1}"
-    fun measurementTypeDetail(typeId: Int?) = "$MEASUREMENT_TYPE_DETAIL?id=${typeId ?: -1}"
-    fun measurementTypeEvaluation(typeId: Int, unit: UnitType) = "$MEASUREMENT_TYPE_EVALUATION?id=$typeId&unit=${unit.name}"
+
+    /** @param typeId null for a new type. */
+    fun measurementTypeDetail(typeId: Int?) = "settings/type?id=${typeId ?: -1}"
+    fun measurementTypeFormula(typeId: Int) = "settings/type/$typeId/formula"
+    fun measurementTypeEvaluation(typeId: Int) = "settings/type/$typeId/evaluation"
 
     fun measurement(id: Int) = "measurement/$id"
 

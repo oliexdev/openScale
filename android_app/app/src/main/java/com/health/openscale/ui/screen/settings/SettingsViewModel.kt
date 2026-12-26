@@ -27,6 +27,7 @@ import androidx.lifecycle.viewModelScope
 import com.health.openscale.R
 import com.health.openscale.core.data.AutoBackupError
 import com.health.openscale.core.data.BackupInterval
+import com.health.openscale.core.data.FormulaOption
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.data.UserGoals
@@ -514,75 +515,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun togglePinnedState(typeIds: List<Int>) {
-        viewModelScope.launch {
-            if (typeIds.isEmpty()) return@launch
-            val allTypes = measurementFacade.getAllMeasurementTypes().first()
-            val typesToUpdate = allTypes.filter { it.id in typeIds }
-
-            // Decide the target state based on the majority. If 50% or more are already pinned, unpin all. Otherwise, pin all.
-            val shouldPin = typesToUpdate.count { it.isPinned } < (typesToUpdate.size / 2.0)
-
-            typesToUpdate.forEach { type ->
-                if (type.isPinned != shouldPin) {
-                    updateMeasurementType(type.copy(isPinned = shouldPin), showSnackbar = false)
-                }
-            }
-            // Show a single snackbar after the batch operation.
-            val statusRes = if (shouldPin) R.string.status_pinned else R.string.status_unpinned
-            showSnackbar(
-                resId = R.string.batch_update_status_report,
-                args = listOf(typeIds.size, context.getString(statusRes))
-            )
-        }
+    /** For changes the page itself shows, so only a failure is reported. */
+    fun editMeasurementTypes(types: List<MeasurementType>, change: (MeasurementType) -> MeasurementType) = viewModelScope.launch {
+        reportFailure(types, measurementFacade.editMeasurementTypes(types.map { it.id }, change))
     }
 
-    fun toggleEnabledState(typeIds: List<Int>) {
-        viewModelScope.launch {
-            if (typeIds.isEmpty()) return@launch
-            val allTypes = measurementFacade.getAllMeasurementTypes().first()
-            val typesToUpdate = allTypes.filter { it.id in typeIds }
-
-            // If 50% or more are already enabled, disable all. Otherwise, enable all.
-            val shouldEnable = typesToUpdate.count { it.isEnabled } < (typesToUpdate.size / 2.0)
-
-            typesToUpdate.forEach { type ->
-                if (type.isEnabled != shouldEnable) {
-                    updateMeasurementType(type.copy(isEnabled = shouldEnable), showSnackbar = false)
-                }
-            }
-            val statusRes = if (shouldEnable) R.string.status_enabled else R.string.status_disabled
-            showSnackbar(
-                resId = R.string.batch_update_status_report,
-                args = listOf(typeIds.size, context.getString(statusRes))
-            )
-        }
+    fun selectFormula(type: MeasurementType, option: FormulaOption) = viewModelScope.launch {
+        reportFailure(listOf(type), measurementFacade.selectFormula(type, option))
     }
 
-    fun toggleAxisState(typeIds: List<Int>) {
-        viewModelScope.launch {
-            if (typeIds.isEmpty()) return@launch
-            val allTypes = measurementFacade.getAllMeasurementTypes().first()
-            val typesToUpdate = allTypes.filter { it.id in typeIds }
-
-            // If 50% or more are already on the right axis, move all to the left. Otherwise, move all to the right.
-            val shouldBeOnRightAxis =
-                typesToUpdate.count { it.isOnRightYAxis } < (typesToUpdate.size / 2.0)
-
-            typesToUpdate.forEach { type ->
-                if (type.isOnRightYAxis != shouldBeOnRightAxis) {
-                    updateMeasurementType(
-                        type.copy(isOnRightYAxis = shouldBeOnRightAxis),
-                        showSnackbar = false
-                    )
-                }
-            }
-            val statusRes =
-                if (shouldBeOnRightAxis) R.string.status_axis_right else R.string.status_axis_left
-            showSnackbar(
-                resId = R.string.batch_update_status_report,
-                args = listOf(typeIds.size, context.getString(statusRes))
-            )
+    private suspend fun reportFailure(types: List<MeasurementType>, result: Result<Unit>) {
+        result.onFailure { e ->
+            LogManager.e(TAG, "Changing a measurement type failed", e)
+            showSnackbar(R.string.measurement_type_updated_error, listOf(types.joinToString { it.getDisplayName(context) }))
         }
     }
 

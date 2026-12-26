@@ -62,6 +62,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.health.openscale.R
+import com.health.openscale.core.data.UnitType
+import com.health.openscale.core.utils.ConverterUtils
+import com.health.openscale.core.utils.LocaleUtils
 import kotlinx.coroutines.delay
 
 /** Room for the number and its unit between the buttons of a [NumberStepper]. */
@@ -185,4 +188,21 @@ private fun StepButton(icon: ImageVector, description: String, onStep: () -> Uni
     IconButton(onClick = { if (!isRepeating) onStep() }, interactionSource = interactionSource) {
         Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
     }
+}
+
+/** The number in [text] one step up or down, as fine as people note the [unit]; never below zero. */
+fun steppedNumber(text: String, unit: UnitType, isInteger: Boolean, up: Boolean): String {
+    val current = LocaleUtils.parseNumber(text) ?: 0f
+    val direction = if (up) 1 else -1
+    if (isInteger) return (current.toInt() + direction).coerceAtLeast(0).toString()
+    val next = when (unit) {
+        UnitType.ST -> {
+            val (stones, pounds) = ConverterUtils.decimalStToStLb(current.toDouble())
+            ConverterUtils.stLbToStDecimal(stones, pounds + direction).toFloat()
+        }
+        UnitType.CM -> current + direction * 0.5f
+        UnitType.KCAL -> current + direction * 10f
+        else -> current + direction * 0.1f
+    }
+    return LocaleUtils.numberInput(next.coerceAtLeast(0f), unit)
 }

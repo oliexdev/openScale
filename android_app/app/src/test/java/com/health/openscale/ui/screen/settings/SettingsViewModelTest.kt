@@ -20,6 +20,7 @@ package com.health.openscale.ui.screen.settings
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
@@ -186,16 +187,30 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun togglePinnedState_pinsAnUnpinnedType() {
-        runBlocking {
-            val unpinnedId = repo.getAllMeasurementTypes().first().first { !it.isPinned }.id
+    fun editMeasurementTypes_quickEditsOfTheSameTypeAddUp() = runBlocking<Unit> {
+        val (first, second) = repo.getAllMeasurementTypes().first()
 
-            vm.togglePinnedState(listOf(unpinnedId))
+        val edits = listOf(
+            vm.editMeasurementTypes(listOf(first, second)) { it.copy(displayOrder = 100 + it.id) },
+            vm.editMeasurementTypes(listOf(first)) { it.with(TypeVisibility.HIDDEN) },
+            vm.editMeasurementTypes(listOf(first)) { it.copy(color = 123) },
+        )
+        edits.forEach { it.join() }
 
-            val types = withTimeout(5_000) {
-                repo.getAllMeasurementTypes().first { list -> list.first { it.id == unpinnedId }.isPinned }
-            }
-            assertThat(types.first { it.id == unpinnedId }.isPinned).isTrue()
-        }
+        val stored = repo.getAllMeasurementTypes().first().associateBy { it.id }
+        assertThat(stored.getValue(first.id))
+            .isEqualTo(first.with(TypeVisibility.HIDDEN).copy(displayOrder = 100 + first.id, color = 123))
+        assertThat(stored.getValue(second.id)).isEqualTo(second.copy(displayOrder = 100 + second.id))
+    }
+
+    @Test
+    fun selectFormula_makesTheTypeCalculated_andOffMeasuredAgain() = runBlocking<Unit> {
+        suspend fun bodyFat() = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BODY_FAT }
+
+        vm.selectFormula(bodyFat(), BodyFatFormulaOption.EDDY_1976).join()
+        assertThat(bodyFat().isDerived).isTrue()
+
+        vm.selectFormula(bodyFat(), BodyFatFormulaOption.OFF).join()
+        assertThat(bodyFat().isDerived).isFalse()
     }
 }

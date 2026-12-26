@@ -31,6 +31,7 @@ import com.health.openscale.core.facade.MeasurementFacade
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LocaleUtils
+import com.health.openscale.ui.screen.components.steppedNumber
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -167,20 +168,7 @@ class MeasurementFormViewModel @Inject constructor(
             val start = ConverterUtils.convertFloatValueUnit(FIRST_WEIGHT_KG, UnitType.KG, type.unit)
             return setText(type, LocaleUtils.numberInput(start, type.unit))
         }
-        val direction = if (up) 1 else -1
-        if (type.inputType == InputFieldType.INT) {
-            return setText(type, ((current ?: 0f).toInt() + direction).coerceAtLeast(0).toString())
-        }
-        val next = when (type.unit) {
-            UnitType.ST -> {
-                val (stones, pounds) = ConverterUtils.decimalStToStLb((current ?: 0f).toDouble())
-                ConverterUtils.stLbToStDecimal(stones, pounds + direction).toFloat()
-            }
-            UnitType.CM -> (current ?: 0f) + direction * 0.5f
-            UnitType.KCAL -> (current ?: 0f) + direction * 10f
-            else -> (current ?: 0f) + direction * 0.1f
-        }
-        setText(type, LocaleUtils.numberInput(next.coerceAtLeast(0f), type.unit))
+        setText(type, steppedNumber(_form.value?.texts?.get(type.id).orEmpty(), type.unit, type.inputType == InputFieldType.INT, up))
     }
 
     fun setUser(userId: Int) = move(userId = userId)

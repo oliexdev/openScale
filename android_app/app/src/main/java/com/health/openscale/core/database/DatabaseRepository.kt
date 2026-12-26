@@ -258,6 +258,8 @@ class DatabaseRepository @Inject constructor(
         measurementTypeDao.update(type)
     }
 
+    suspend fun updateMeasurementTypes(types: List<MeasurementType>) = measurementTypeDao.updateAll(types)
+
 
     // --- Derived Values Calculation (delegated to DerivedValuesCalculator) ---
 

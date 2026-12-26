@@ -79,6 +79,7 @@ class MeasurementEvaluationUseCases @Inject constructor(
 
     private fun evaluationFor(type: MeasurementType, source: MeasurementSource?): Evaluation =
         when (val choice = type.evaluationOverride) {
+            EvaluationChoice.None -> Evaluation.None
             is EvaluationChoice.Custom -> choice.bands
             is EvaluationChoice.Predefined -> type.key?.evaluationOptions?.find { it.id == choice.id }?.formula
             null -> null
@@ -128,13 +129,7 @@ class MeasurementEvaluationUseCases @Inject constructor(
         if (evaluation == Evaluation.None) return null
 
         val undefined = MeasurementEvaluationResult(value, Float.NaN, Float.NaN, EvaluationState.UNDEFINED)
-        val ageYears = CalculationUtils.ageOn(measurement.measurement.timestamp, userEvaluationContext.birthDateMillis)
-
-        val limits = when (evaluation) {
-            is Evaluation.Bands -> evaluation.bandFor(ageYears, userEvaluationContext.gender)?.let { it.low..it.high }
-            is Evaluation.Formula -> evaluation.range(subjectOf(measurement, userEvaluationContext, ageYears, weightKg))
-            Evaluation.None -> null
-        } ?: return undefined
+        val limits = limitsOf(evaluation, userEvaluationContext, measurement, weightKg) ?: return undefined
 
         val compared = convert(value, type.unit, evaluation.unit, weightKg) ?: return undefined
         val low = convert(limits.start, evaluation.unit, type.unit, weightKg) ?: return undefined
@@ -145,6 +140,37 @@ class MeasurementEvaluationUseCases @Inject constructor(
             else -> EvaluationState.NORMAL
         }
         return MeasurementEvaluationResult(value, low, high, state)
+    }
+
+    fun isEvaluated(type: MeasurementType, source: MeasurementSource?): Boolean = evaluationFor(type, source) != Evaluation.None
+
+    /** The normal range [evaluate] would use, in [type]'s unit; null if none applies to this person. */
+    fun normalRangeOf(
+        type: MeasurementType,
+        userEvaluationContext: UserEvaluationContext,
+        measurement: MeasurementWithValues,
+    ): ClosedFloatingPointRange<Float>? {
+        val weightKg = weightKgOf(measurement)
+        val evaluation = evaluationFor(type, measurement.measurement.source)
+        val limits = limitsOf(evaluation, userEvaluationContext, measurement, weightKg) ?: return null
+        val low = convert(limits.start, evaluation.unit, type.unit, weightKg) ?: return null
+        val high = convert(limits.endInclusive, evaluation.unit, type.unit, weightKg) ?: return null
+        return low..high
+    }
+
+    /** Limits in the unit of [evaluation]. */
+    private fun limitsOf(
+        evaluation: Evaluation,
+        context: UserEvaluationContext,
+        measurement: MeasurementWithValues,
+        weightKg: Float?,
+    ): ClosedFloatingPointRange<Float>? {
+        val ageYears = CalculationUtils.ageOn(measurement.measurement.timestamp, context.birthDateMillis)
+        return when (evaluation) {
+            is Evaluation.Bands -> evaluation.bandFor(ageYears, context.gender)?.let { it.low..it.high }
+            is Evaluation.Formula -> evaluation.range(subjectOf(measurement, context, ageYears, weightKg))
+            Evaluation.None -> null
+        }
     }
 
     private fun subjectOf(

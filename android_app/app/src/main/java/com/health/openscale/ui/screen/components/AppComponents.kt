@@ -41,12 +41,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -61,6 +63,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,11 +74,15 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -82,6 +90,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -350,6 +360,51 @@ fun ValueRow(
     }
 }
 
+/** One of several alternatives, for lists that stay open while choosing. */
+@Composable
+fun RadioRow(title: String, selected: Boolean, onClick: () -> Unit, supporting: String? = null, value: String? = null) {
+    ValueRow(
+        title = title,
+        supporting = supporting,
+        value = value,
+        leading = { RadioButton(selected = selected, onClick = null) },
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            this.selected = selected
+            role = Role.RadioButton
+        },
+    )
+}
+
+/** Text field in the shape of the other controls. */
+@Composable
+fun PillTextField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    placeholder: String = "",
+) {
+    BasicTextField(
+        value = text,
+        onValueChange = onTextChange,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        singleLine = true,
+        decorationBox = { field ->
+            if (text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            field()
+        },
+        modifier = modifier
+            .semantics { contentDescription = label }
+            .height(48.dp)
+            .background(containerColor, CircleShape)
+            .padding(horizontal = 16.dp)
+            .wrapContentHeight(),
+    )
+}
+
 @Composable
 fun SwitchRow(
     title: String,
@@ -484,6 +539,35 @@ fun AppSheet(
             if (title != null) SectionTitle(title, style = SectionTitleStyle.LARGE)
             content()
         }
+    }
+}
+
+/**
+ * Edits one text in a sheet.
+ *
+ * @param error why a text cannot be saved, or null if it can.
+ */
+@Composable
+fun TextSheet(title: String, initialText: String, onDismiss: () -> Unit, onSave: (String) -> Unit, error: @Composable (String) -> String? = { null }) {
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    val problem = error(text)
+    AppSheet(title = title, onDismiss = onDismiss) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            isError = problem != null,
+            supportingText = problem?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+        )
+        PrimaryButton(
+            text = stringResource(R.string.report_save),
+            enabled = text.isNotBlank() && problem == null,
+            onClick = {
+                onDismiss()
+                onSave(text.trim())
+            },
+        )
     }
 }
 

@@ -24,22 +24,19 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -104,6 +101,7 @@ import com.health.openscale.ui.screen.components.OptionSheet
 import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.components.PagePadding
+import com.health.openscale.ui.screen.components.PillTextField
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
 import com.health.openscale.ui.screen.components.RowLabel
@@ -309,23 +307,6 @@ private fun CalculatedRow(type: MeasurementType, value: Float?) {
             modifier = Modifier.padding(end = 48.dp).widthIn(min = StepperValueWidth),
         )
     }
-}
-
-@Composable
-private fun PillTextField(text: String, onTextChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
-    BasicTextField(
-        value = text,
-        onValueChange = onTextChange,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        singleLine = true,
-        modifier = modifier
-            .semantics { contentDescription = label }
-            .height(48.dp)
-            .background(MaterialTheme.colorScheme.surface, CircleShape)
-            .padding(horizontal = 16.dp)
-            .wrapContentHeight(),
-    )
 }
 
 @Composable

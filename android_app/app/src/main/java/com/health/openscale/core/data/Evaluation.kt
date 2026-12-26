@@ -19,6 +19,8 @@ package com.health.openscale.core.data
 
 import androidx.annotation.StringRes
 import com.health.openscale.R
+import com.health.openscale.core.utils.CalculationUtils
+import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,6 +61,13 @@ sealed interface Evaluation {
         fun bandFor(ageYears: Int, gender: GenderType): EvaluationBand? =
             bands.firstOrNull { (it.gender == null || it.gender == gender) && ageYears in it.ageMin..it.ageMax }
 
+        /** The same ranges in [target], or unchanged if the units do not convert. */
+        fun convertedTo(target: UnitType): Bands {
+            if (target == unit || target !in unit.convertibleUnits()) return this
+            fun convert(limit: Float) = CalculationUtils.roundTo(ConverterUtils.convertFloatValueUnit(limit, unit, target))
+            return Bands(target, bands.map { it.copy(low = convert(it.low), high = convert(it.high)) })
+        }
+
         fun problems(): List<String> = buildList {
             bands.forEachIndexed { i, b ->
                 if (b.ageMin < 0 || b.ageMin > b.ageMax) add("band $i: age ${b.ageMin}..${b.ageMax}")
@@ -95,10 +104,13 @@ data class EvaluationOption(val id: String, val formula: Evaluation.Formula)
 
 /** What the user picked for a type; null on the type means the default of the scale or app. */
 sealed interface EvaluationChoice {
+    /** No evaluation, although there is a default. */
+    data object None : EvaluationChoice
     data class Predefined(val id: String) : EvaluationChoice
     data class Custom(val bands: Evaluation.Bands) : EvaluationChoice
 
     fun encode(): String = when (this) {
+        None -> JSONObject().put("option", NONE_ID).toString()
         is Predefined -> JSONObject().put("option", id).toString()
         is Custom -> JSONObject()
             .put("unit", bands.unit.name)
@@ -117,10 +129,15 @@ sealed interface EvaluationChoice {
     }
 
     companion object {
+        private const val NONE_ID = "none"
+
         /** Null for anything unreadable. */
         fun decode(json: String): EvaluationChoice? = runCatching {
             val obj = JSONObject(json)
-            if (obj.has("option")) return@runCatching Predefined(obj.getString("option"))
+            if (obj.has("option")) {
+                val id = obj.getString("option")
+                return@runCatching if (id == NONE_ID) None else Predefined(id)
+            }
             val array = obj.getJSONArray("bands")
             Custom(
                 Evaluation.Bands(

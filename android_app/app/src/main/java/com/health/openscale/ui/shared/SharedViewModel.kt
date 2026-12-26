@@ -46,6 +46,7 @@ import com.health.openscale.core.model.MeasurementInsight
 import com.health.openscale.core.model.MeasurementValueWithType
 import com.health.openscale.core.model.MeasurementWithValues
 import com.health.openscale.core.model.UserEvaluationContext
+import com.health.openscale.core.usecase.FormulaPreview
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.MeasurementDemoUseCase
@@ -75,9 +76,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -376,6 +379,27 @@ class SharedViewModel @Inject constructor(
     /** Every single measurement, newest first. */
     val allMeasurements: StateFlow<UiState<List<AggregatedMeasurement>>> by lazy {
         measurementFlow(flowOf(PageFilter()))
+    }
+
+    /**
+     * The newest known value of every type, dated now: what formulas and normal ranges have to say
+     * about the selected user today. Has no values before the first measurement.
+     */
+    val currentValues: StateFlow<MeasurementWithValues?> by lazy {
+        combine(selectedUserId, allMeasurements) { userId, state ->
+            if (userId == null || state !is UiState.Success) return@combine null
+            val measurements = state.data.map { it.enriched.measurementWithValues }
+            MeasurementWithValues(
+                measurement = Measurement(
+                    userId = userId,
+                    timestamp = System.currentTimeMillis(),
+                    source = measurements.firstOrNull()?.measurement?.source ?: MeasurementSource.Manual,
+                ),
+                values = measurements.flatMap { it.values }.distinctBy { it.type.id },
+            )
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
     private fun measurementFlow(
@@ -710,6 +734,15 @@ class SharedViewModel @Inject constructor(
     data class ValueCheck(val evaluation: MeasurementEvaluationResult?, val missedRange: String?) {
         val state: EvaluationState get() = evaluation?.state ?: EvaluationState.UNDEFINED
     }
+
+    /** What each formula for [type] would calculate for the selected user today. */
+    fun formulaPreviews(type: MeasurementType): Flow<List<FormulaPreview>> =
+        combine(currentValues.filterNotNull(), selectedFormulas) { values, _ -> measurementFacade.previewFormulas(type, values) }
+
+    fun isEvaluated(type: MeasurementType, source: MeasurementSource?) = measurementFacade.isEvaluated(type, source)
+
+    fun normalRangeOf(type: MeasurementType, userContext: UserEvaluationContext, measurement: MeasurementWithValues) =
+        measurementFacade.normalRangeOf(type, userContext, measurement)
 
     /** Null for text, dates and photos. */
     fun checkValue(

@@ -723,7 +723,42 @@ enum class ConnectionStatus {
     FAILED
 }
 
-enum class BodyFatFormulaOption {
+/** One way to calculate a type from other values. */
+sealed interface FormulaOption {
+    /** Every option for the same type, this one included. */
+    val alternatives: List<FormulaOption>
+
+    /** The value is not calculated but measured or typed in. */
+    val isOff: Boolean get() = false
+
+    fun displayName(context: Context): String
+    fun shortDescription(ctx: Context): String
+}
+
+/** The formula in use for each type that has a choice. */
+data class SelectedFormulas(
+    val bodyFat: BodyFatFormulaOption,
+    val bodyWater: BodyWaterFormulaOption,
+    val lbm: LbmFormulaOption,
+    val bmr: BmrFormulaOption,
+) {
+    fun of(key: MeasurementType.Key<*>?): FormulaOption? = when (key) {
+        MeasurementType.BODY_FAT -> bodyFat
+        MeasurementType.WATER -> bodyWater
+        MeasurementType.LBM -> lbm
+        MeasurementType.BMR -> bmr
+        else -> null
+    }
+
+    fun with(option: FormulaOption): SelectedFormulas = when (option) {
+        is BodyFatFormulaOption -> copy(bodyFat = option)
+        is BodyWaterFormulaOption -> copy(bodyWater = option)
+        is LbmFormulaOption -> copy(lbm = option)
+        is BmrFormulaOption -> copy(bmr = option)
+    }
+}
+
+enum class BodyFatFormulaOption : FormulaOption {
     OFF,
     DEURENBERG_1991,
     DEURENBERG_1992,
@@ -732,8 +767,11 @@ enum class BodyFatFormulaOption {
     GALLAGHER_2000_ASIAN,
     US_NAVY;
 
-    fun displayName(context: Context) = when (this) {
-        OFF -> context.getString(R.string.formula_off)
+    override val alternatives get() = entries
+    override val isOff get() = this == OFF
+
+    override fun displayName(context: Context) = when (this) {
+        OFF -> context.getString(R.string.formula_measured_value)
         DEURENBERG_1991 -> context.getString(R.string.formula_bf_deurenberg_1991)
         DEURENBERG_1992 -> context.getString(R.string.formula_bf_deurenberg_1992)
         EDDY_1976 -> context.getString(R.string.formula_bf_eddy_1976)
@@ -742,7 +780,7 @@ enum class BodyFatFormulaOption {
         US_NAVY -> context.getString(R.string.formula_bf_us_navy)
     }
 
-    fun shortDescription(ctx: Context) = when (this) {
+    override fun shortDescription(ctx: Context) = when (this) {
         OFF -> ctx.getString(R.string.formula_desc_off_short)
         DEURENBERG_1991 -> ctx.getString(R.string.bf_deurenberg_1991_short)
         DEURENBERG_1992 -> ctx.getString(R.string.bf_deurenberg_1992_short)
@@ -751,95 +789,75 @@ enum class BodyFatFormulaOption {
         GALLAGHER_2000_ASIAN -> ctx.getString(R.string.bf_gallagher_2000_asian_short)
         US_NAVY -> ctx.getString(R.string.bf_us_navy_short)
     }
-    fun longDescription(ctx: Context) = when (this) {
-        OFF -> ctx.getString(R.string.formula_desc_off_long)
-        DEURENBERG_1991 -> ctx.getString(R.string.bf_deurenberg_1991_long)
-        DEURENBERG_1992 -> ctx.getString(R.string.bf_deurenberg_1992_long)
-        EDDY_1976 -> ctx.getString(R.string.bf_eddy_1976_long)
-        GALLAGHER_2000_NON_ASIAN -> ctx.getString(R.string.bf_gallagher_2000_non_asian_long)
-        GALLAGHER_2000_ASIAN -> ctx.getString(R.string.bf_gallagher_2000_asian_long)
-        US_NAVY -> ctx.getString(R.string.bf_us_navy_long)
-    }
 }
 
-enum class BodyWaterFormulaOption {
+enum class BodyWaterFormulaOption : FormulaOption {
     OFF,
     BEHNKE_1963,
     DELWAIDE_CRENIER_1973,
     HUME_WEYERS_1971,
     LEE_SONG_KIM_2001;
 
-    fun displayName(context: Context) = when (this) {
-        OFF -> context.getString(R.string.formula_off)
+    override val alternatives get() = entries
+    override val isOff get() = this == OFF
+
+    override fun displayName(context: Context) = when (this) {
+        OFF -> context.getString(R.string.formula_measured_value)
         BEHNKE_1963 -> context.getString(R.string.formula_bw_behnke_1963)
         DELWAIDE_CRENIER_1973 -> context.getString(R.string.formula_bw_delwaide_crenier_1973)
         HUME_WEYERS_1971 -> context.getString(R.string.formula_bw_hume_weyers_1971)
         LEE_SONG_KIM_2001 -> context.getString(R.string.formula_bw_lee_song_kim_2001)
     }
 
-    fun shortDescription(ctx: Context) = when (this) {
+    override fun shortDescription(ctx: Context) = when (this) {
         OFF -> ctx.getString(R.string.formula_desc_off_short)
         BEHNKE_1963 -> ctx.getString(R.string.bw_behnke_1963_short)
         DELWAIDE_CRENIER_1973 -> ctx.getString(R.string.bw_delwaide_crenier_1973_short)
         HUME_WEYERS_1971 -> ctx.getString(R.string.bw_hume_weyers_1971_short)
         LEE_SONG_KIM_2001 -> ctx.getString(R.string.bw_lee_song_kim_2001_short)
     }
-    fun longDescription(ctx: Context) = when (this) {
-        OFF -> ctx.getString(R.string.formula_desc_off_long)
-        BEHNKE_1963 -> ctx.getString(R.string.bw_behnke_1963_long)
-        DELWAIDE_CRENIER_1973 -> ctx.getString(R.string.bw_delwaide_crenier_1973_long)
-        HUME_WEYERS_1971 -> ctx.getString(R.string.bw_hume_weyers_1971_long)
-        LEE_SONG_KIM_2001 -> ctx.getString(R.string.bw_lee_song_kim_2001_long)
-    }
 }
 
-enum class BmrFormulaOption {
+enum class BmrFormulaOption : FormulaOption {
     MIFFLIN_ST_JEOR,
     KATCH_MCARDLE,
     HARRIS_BENEDICT_REVISED;
 
-    fun displayName(context: Context) = when (this) {
+    override val alternatives get() = entries
+
+    override fun displayName(context: Context) = when (this) {
         MIFFLIN_ST_JEOR -> context.getString(R.string.formula_bmr_mifflin_st_jeor)
         KATCH_MCARDLE -> context.getString(R.string.formula_bmr_katch_mcardle)
         HARRIS_BENEDICT_REVISED -> context.getString(R.string.formula_bmr_harris_benedict_revised)
     }
 
-    fun shortDescription(ctx: Context) = when (this) {
+    override fun shortDescription(ctx: Context) = when (this) {
         MIFFLIN_ST_JEOR -> ctx.getString(R.string.bmr_mifflin_st_jeor_short)
         KATCH_MCARDLE -> ctx.getString(R.string.bmr_katch_mcardle_short)
         HARRIS_BENEDICT_REVISED -> ctx.getString(R.string.bmr_harris_benedict_revised_short)
     }
-
-    fun longDescription(ctx: Context) = when (this) {
-        MIFFLIN_ST_JEOR -> ctx.getString(R.string.bmr_mifflin_st_jeor_long)
-        KATCH_MCARDLE -> ctx.getString(R.string.bmr_katch_mcardle_long)
-        HARRIS_BENEDICT_REVISED -> ctx.getString(R.string.bmr_harris_benedict_revised_long)
-    }
 }
 
-enum class LbmFormulaOption {
+enum class LbmFormulaOption : FormulaOption {
     OFF,
     BOER_1984,
     HUME_1966,
     WEIGHT_MINUS_BODY_FAT;
 
-    fun displayName(context: Context) = when (this) {
-        OFF -> context.getString(R.string.formula_off)
+    override val alternatives get() = entries
+    override val isOff get() = this == OFF
+
+    override fun displayName(context: Context) = when (this) {
+        OFF -> context.getString(R.string.formula_measured_value)
         BOER_1984 -> context.getString(R.string.formula_lbm_boer_1984)
         HUME_1966 -> context.getString(R.string.formula_lbm_hume_1966)
         WEIGHT_MINUS_BODY_FAT -> context.getString(R.string.formula_lbm_weight_minus_body_fat)
     }
 
-    fun shortDescription(ctx: Context) = when (this) {
+    override fun shortDescription(ctx: Context) = when (this) {
         OFF -> ctx.getString(R.string.formula_desc_off_short)
         BOER_1984 -> ctx.getString(R.string.lbm_boer_1984_short)
         HUME_1966 -> ctx.getString(R.string.lbm_hume_1966_short)
         WEIGHT_MINUS_BODY_FAT -> ctx.getString(R.string.lbm_weight_minus_bf_short)
-    }
-    fun longDescription(ctx: Context) = when (this) {
-        OFF -> ctx.getString(R.string.formula_desc_off_long)
-        BOER_1984 -> ctx.getString(R.string.lbm_boer_1984_long)
-        HUME_1966 -> ctx.getString(R.string.lbm_hume_1966_long)
-        WEIGHT_MINUS_BODY_FAT -> ctx.getString(R.string.lbm_weight_minus_bf_long)
     }
 }
