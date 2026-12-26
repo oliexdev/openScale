@@ -487,7 +487,7 @@
     <string name="dialog_title_delete_goal">Törlöd a célt ehhez: %1$s?</string>
     <string name="dialog_text_delete_goal">Ez eltávolítja a célt. A mérési előzményeid nem változnak.</string>
     <string name="dialog_title_delete_item">Törlöd a mérést?</string>
-    <string name="dialog_message_delete_item">Biztosan törölni akarod a(z) %1$s (%2$s) mérést? Ez a művelet nem vonható vissza.</string>
+    <string name="dialog_message_delete_item">Biztosan törölni akarod a(z) %1$s (%2$s) mérést?</string>
     <string name="dialog_title_delete_selected_items">Törlöd az elemeket?</string>
     <string name="dialog_message_delete_selected_item">Biztosan törölni akarod a kiválasztott elemet? Ez a művelet nem vonható vissza.</string>
     <string name="dialog_message_delete_selected_items">Biztosan törölni akarod a kiválasztott %1$d elemet? Ez a művelet nem vonható vissza.</string>
