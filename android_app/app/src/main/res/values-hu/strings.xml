@@ -265,8 +265,8 @@
     <string name="formula_bf_us_navy">U.S. Navy</string>
     <string name="formula_desc_off_short">Nincs automatikus számítás</string>
     <string name="formula_desc_off_long">Ez az érték nem számítódik automatikusan. Az értékeket kézzel adhatod meg.</string>
-    <string name="bf_deurenberg_1991_short">Klasszikus regresszió felnőtteknek</string>
-    <string name="bf_deurenberg_1991_long">Széles körben használt, 1991-es populációs képlet. Az általános felnőtt populációra alkalmas; nagyon sovány vagy nagyon izmos egyéneknél pontatlanabb lehet.</string>
+    <string name="bf_deurenberg_1991_short">Klasszikus regresszió felnőtteknek és gyermekeknek</string>
+    <string name="bf_deurenberg_1991_long">Egy 1991-ből származó, széles körben alkalmazott testsúly-képlet, amely 15 éves korig külön egyenletet tartalmaz. Nagyon sovány vagy nagyon izmos személyek esetében kevésbé pontos lehet.</string>
     <string name="bf_deurenberg_1992_short">Tizenéveseknek és felnőtteknek igazítva</string>
     <string name="bf_deurenberg_1992_long">Fiatalabb felhasználókra igazított változat. Általános célú becslés; sportolók vagy atipikus testalkatúak esetén eltérhet.</string>
     <string name="bf_eddy_1976_short">Korai, nemenként eltérő modell</string>
