@@ -60,10 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -74,7 +72,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -427,7 +424,7 @@ private fun ValueCards(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PeriodSummary(value, shownValue?.number, level, Modifier.padding(top = 12.dp))
+                    PeriodSummary(value, level, Modifier.padding(top = 12.dp))
                 }
             }
         }
@@ -456,41 +453,18 @@ private fun CompareSlot(modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/**
- * What the shown period tells about a value; a single reading has nothing to add.
- *
- * @param shown the reading to mark between the lowest and the highest one.
- */
+/** What the shown period tells about a value; a single reading has nothing to add. */
 @Composable
-private fun PeriodSummary(value: HistoryValue, shown: Float?, level: AggregationLevel, modifier: Modifier) {
+private fun PeriodSummary(value: HistoryValue, level: AggregationLevel, modifier: Modifier) {
     val unit = value.type.unit
-    val isAverage = level != AggregationLevel.NONE
-    val change = LocaleUtils.formatChange(value.change ?: return, unit, computed = isAverage)
+    val change = LocaleUtils.formatChange(value.change ?: return, unit, computed = level != AggregationLevel.NONE)
     val average = LocaleUtils.formatMeasurement(value.average ?: return, unit, computed = true)
-    val min = value.points.minOf { it.value }
-    val max = value.points.maxOf { it.value }
-    val minText = LocaleUtils.formatMeasurement(min, unit, computed = isAverage)
-    val maxText = LocaleUtils.formatMeasurement(max, unit, computed = isAverage)
-
     val changeLabel = stringResource(R.string.history_change)
     val averageLabel = stringResource(R.string.statistics_label_average)
-    val description = "$changeLabel $change, $averageLabel $average, " +
-        "${stringResource(R.string.statistics_label_min)} $minText, ${stringResource(R.string.statistics_label_max)} $maxText"
 
-    Column(modifier.clearAndSetSemantics { contentDescription = description }) {
+    Column(modifier.clearAndSetSemantics { contentDescription = "$changeLabel $change, $averageLabel $average" }) {
         SummaryRow(changeLabel, averageLabel, MaterialTheme.typography.labelMedium, MaterialTheme.colorScheme.onSurfaceVariant)
         SummaryRow(change, average, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface)
-        RangeBar(
-            position = shown?.let { if (max > min) ((it - min) / (max - min)).coerceIn(0f, 1f) else 0.5f },
-            color = MaterialTheme.colorScheme.lineColor(value.type.color),
-            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-        )
-        SummaryRow(
-            LocaleUtils.withoutUnit(minText, unit),
-            LocaleUtils.withoutUnit(maxText, unit),
-            MaterialTheme.typography.labelMedium,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -499,26 +473,6 @@ private fun SummaryRow(start: String, end: String, style: TextStyle, color: Colo
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(start, style = style, color = color, modifier = Modifier.weight(1f))
         Text(end, style = style, color = color, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-    }
-}
-
-/** A line from the lowest to the highest value with a dot at [position] (0..1). */
-@Composable
-private fun RangeBar(position: Float?, color: Color, modifier: Modifier) {
-    val track = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier.fillMaxWidth().height(10.dp)) {
-        val radius = size.height / 2
-        drawLine(
-            color = track,
-            start = Offset(radius, center.y),
-            end = Offset(size.width - radius, center.y),
-            strokeWidth = 4.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        if (position != null) {
-            val fraction = if (layoutDirection == LayoutDirection.Rtl) 1 - position else position
-            drawCircle(color, radius, Offset(radius + (size.width - 2 * radius) * fraction, center.y))
-        }
     }
 }
 
