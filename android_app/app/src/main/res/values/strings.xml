@@ -288,7 +288,6 @@
     <string name="formula_warning_message">This metric becomes read-only and auto-calculated. It updates when base values change. Applies to new or edited measurements; existing ones stay unchanged.</string>
     <string name="formula_off">Off</string>
     <string name="formula_bf_deurenberg_1991">Deurenberg (1991)</string>
-    <string name="formula_bf_deurenberg_1992">Deurenberg (1992)</string>
     <string name="formula_bf_eddy_1976">Eddy et al. (1976)</string>
     <string name="formula_bf_gallagher_2000_non_asian">Gallagher (2000) – Non-Asian</string>
     <string name="formula_bf_gallagher_2000_asian">Gallagher (2000) – Asian</string>
@@ -305,10 +304,8 @@
     <string name="formula_bf_us_navy">U.S. Navy</string>
     <string name="formula_desc_off_short">No automatic calculation</string>
     <string name="formula_desc_off_long">This metric is not auto-calculated. You can enter values manually.</string>
-    <string name="bf_deurenberg_1991_short">Classic regression for adults</string>
-    <string name="bf_deurenberg_1991_long">A widely used population formula from 1991. Suited for general adult populations; may be less accurate for very lean or very muscular individuals.</string>
-    <string name="bf_deurenberg_1992_short">Adjusted for teens &amp; adults</string>
-    <string name="bf_deurenberg_1992_long">Variant that adapts for younger users. A general-purpose estimate; athletic or atypical physiques can deviate.</string>
+    <string name="bf_deurenberg_1991_short">Classic regression for adults &amp; children</string>
+    <string name="bf_deurenberg_1991_long">A widely used population formula from 1991, with a separate equation up to age 15. May be less accurate for very lean or very muscular individuals.</string>
     <string name="bf_eddy_1976_short">Early sex-specific model</string>
     <string name="bf_eddy_1976_long">Older regression with separate coefficients for men and women. Simple and fast but not tailored to special populations.</string>
     <string name="bf_gallagher_2000_non_asian_short">Gallagher (non-Asian)</string>

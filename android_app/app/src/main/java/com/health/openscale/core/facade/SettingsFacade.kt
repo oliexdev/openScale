@@ -1056,7 +1056,9 @@ class SettingsFacadeImpl @Inject constructor(
         }
         .map { prefs ->
             val raw = prefs[SettingsPreferenceKeys.BODY_FAT_FORMULA_OPTION] ?: BodyFatFormulaOption.OFF.name
-            runCatching { BodyFatFormulaOption.valueOf(raw) }.getOrDefault(BodyFatFormulaOption.OFF)
+            // Removed option; settings and backups may still hold it.
+            if (raw == "DEURENBERG_1992") BodyFatFormulaOption.DEURENBERG_1991
+            else runCatching { BodyFatFormulaOption.valueOf(raw) }.getOrDefault(BodyFatFormulaOption.OFF)
         }
         .distinctUntilChanged()
 

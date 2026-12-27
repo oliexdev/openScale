@@ -260,11 +260,6 @@ class MeasurementTransformationUseCase @Inject constructor(
                             (1.2 * bmi) + (0.23 * ageYears) - (if (isMale) 16.2 else 5.4)
                         else
                             (1.51 * bmi) - (0.70 * ageYears) - (if (isMale) 3.6 else 0.0) + 1.4
-                    BodyFatFormulaOption.DEURENBERG_1992 ->
-                        if (ageYears >= 16)
-                            (1.2 * bmi) + (0.23 * ageYears) - (10.8 * (if (isMale) 1 else 0)) - 5.4
-                        else
-                            (1.294 * bmi) + (0.20 * ageYears) - (11.4 * (if (isMale) 1 else 0)) - 8.0
                     BodyFatFormulaOption.EDDY_1976 ->
                         if (isMale) (1.281 * bmi) - 10.13 else (1.48 * bmi) - 7.0
                     BodyFatFormulaOption.GALLAGHER_2000_NON_ASIAN ->
