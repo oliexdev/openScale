@@ -224,7 +224,6 @@
     <string name="measurement_type_dialog_confirm_unit_change_title">Confirm Unit Change</string>
     <string name="measurement_type_dialog_confirm_unit_change_message">Changing the unit for \'%1$s\' from %2$s to %3$s will convert all existing data points. This action may take some time and cannot be easily undone. Do you want to proceed?</string>
     <string name="formula_bf_deurenberg_1991">Deurenberg (1991)</string>
-    <string name="formula_bf_deurenberg_1992">Deurenberg (1992)</string>
     <string name="formula_bf_eddy_1976">Eddy et al. (1976)</string>
     <string name="formula_bf_gallagher_2000_non_asian">Gallagher (2000) – Non-Asian</string>
     <string name="formula_bf_gallagher_2000_asian">Gallagher (2000) – Asian</string>
@@ -240,8 +239,7 @@
     <string name="formula_bmr_harris_benedict_revised">Harris-Benedict, revised (1984)</string>
     <string name="formula_bf_us_navy">U.S. Navy</string>
     <string name="formula_desc_off_short">No automatic calculation</string>
-    <string name="bf_deurenberg_1991_short">From BMI, age and sex, for adults</string>
-    <string name="bf_deurenberg_1992_short">Like 1991, also for teenagers</string>
+    <string name="bf_deurenberg_1991_short">From BMI, age and sex, for adults and children</string>
     <string name="bf_eddy_1976_short">Only from BMI and sex, an older model</string>
     <string name="bf_gallagher_2000_non_asian_short">From BMI, age and sex</string>
     <string name="bf_gallagher_2000_asian_short">Adapted to Asian populations</string>

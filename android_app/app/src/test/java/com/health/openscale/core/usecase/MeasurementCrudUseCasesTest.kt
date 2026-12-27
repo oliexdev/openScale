@@ -38,6 +38,7 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacadeImpl
+import com.health.openscale.core.facade.SettingsPreferenceKeys
 import com.health.openscale.testutil.RoomTestSupport
 import java.io.File
 import java.util.UUID
@@ -196,6 +197,13 @@ class MeasurementCrudUseCasesTest {
     fun saveMeasurement_deurenberg1991_usesTheChildrensEquationForGirls() = runBlocking {
         // 1.51 * 16.58 - 0.70 * 10 + 1.4
         assertThat(deurenbergChildBodyFat(GenderType.FEMALE)).isWithin(0.05f).of(19.44f)
+    }
+
+    @Test
+    fun selectedBodyFatFormula_removedDeurenberg1992_isReadAsDeurenberg1991() = runBlocking {
+        settings.saveSetting(SettingsPreferenceKeys.BODY_FAT_FORMULA_OPTION.name, "DEURENBERG_1992")
+
+        assertThat(settings.selectedBodyFatFormula.first()).isEqualTo(BodyFatFormulaOption.DEURENBERG_1991)
     }
 
     @Test

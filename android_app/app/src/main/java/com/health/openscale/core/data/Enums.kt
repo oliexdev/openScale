@@ -757,7 +757,6 @@ data class SelectedFormulas(
 enum class BodyFatFormulaOption : FormulaOption {
     OFF,
     DEURENBERG_1991,
-    DEURENBERG_1992,
     EDDY_1976,
     GALLAGHER_2000_NON_ASIAN,
     GALLAGHER_2000_ASIAN,
@@ -769,7 +768,6 @@ enum class BodyFatFormulaOption : FormulaOption {
     override fun displayName(context: Context) = when (this) {
         OFF -> context.getString(R.string.formula_measured_value)
         DEURENBERG_1991 -> context.getString(R.string.formula_bf_deurenberg_1991)
-        DEURENBERG_1992 -> context.getString(R.string.formula_bf_deurenberg_1992)
         EDDY_1976 -> context.getString(R.string.formula_bf_eddy_1976)
         GALLAGHER_2000_NON_ASIAN -> context.getString(R.string.formula_bf_gallagher_2000_non_asian)
         GALLAGHER_2000_ASIAN -> context.getString(R.string.formula_bf_gallagher_2000_asian)
@@ -779,7 +777,6 @@ enum class BodyFatFormulaOption : FormulaOption {
     override fun shortDescription(ctx: Context) = when (this) {
         OFF -> ctx.getString(R.string.formula_desc_off_short)
         DEURENBERG_1991 -> ctx.getString(R.string.bf_deurenberg_1991_short)
-        DEURENBERG_1992 -> ctx.getString(R.string.bf_deurenberg_1992_short)
         EDDY_1976 -> ctx.getString(R.string.bf_eddy_1976_short)
         GALLAGHER_2000_NON_ASIAN -> ctx.getString(R.string.bf_gallagher_2000_non_asian_short)
         GALLAGHER_2000_ASIAN -> ctx.getString(R.string.bf_gallagher_2000_asian_short)
