@@ -18,7 +18,6 @@
 package com.health.openscale.ui.screen.history
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,7 +61,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -95,6 +95,7 @@ import com.health.openscale.ui.screen.components.DisplayOptionsSheet
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.GroupedRowSpacing
+import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.LineChart
 import com.health.openscale.ui.screen.components.OptionSheet
@@ -175,7 +176,7 @@ fun HistoryScreen(
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = {
-            HistorySubtitle(filter.rangeTitle(), values, onOpenOptions = if (isFixedPeriod) null else ({ isOptionsOpen = true }))
+            HistorySubtitle(filter.rangeTitle(), values)
         },
         onBack = onBack,
     ) {
@@ -185,6 +186,7 @@ fun HistoryScreen(
         }
         val selected = shownItems.find { it.measurement.timestamp == selectedTime }
 
+        val openOptions = if (isFixedPeriod) null else ({ isOptionsOpen = true })
         val layout = windowLayout()
         val cards = @Composable {
             ValueCards(
@@ -219,6 +221,7 @@ fun HistoryScreen(
                 selected = selected,
                 userContext = userContext,
                 sharedViewModel = sharedViewModel,
+                onOpenOptions = openOptions,
                 onOpen = { item ->
                     if (filter.level == AggregationLevel.NONE) {
                         navController.navigate(Routes.measurement(item.measurement.id))
@@ -234,6 +237,10 @@ fun HistoryScreen(
             HistoryList(Modifier.fillMaxSize()) {
                 item(key = "values") { HistoryItem(cards) }
                 if (shownItems.isEmpty()) {
+                    // Without it there would be no way back to a period with measurements.
+                    item(key = "header-0") {
+                        HistoryItem { GroupHeader(shownItems, values, filter.level, showNames = false, openOptions) }
+                    }
                     item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
                 } else {
                     item(key = "chart") { HistoryItem(chart) }
@@ -280,23 +287,9 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistorySubtitle(period: String, values: List<HistoryValue>, onOpenOptions: (() -> Unit)?) {
+private fun HistorySubtitle(period: String, values: List<HistoryValue>) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (onOpenOptions == null) HeaderSubtitle(period) else {
-            Row(
-                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onOpenOptions),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.weight(1f, fill = false)) { HeaderSubtitle(period) }
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = stringResource(R.string.display_options),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+        HeaderSubtitle(period)
         values.forEach { value ->
             if (value.change != null) {
                 HeaderSubtitle(
@@ -568,6 +561,7 @@ private fun LazyListScope.historyRows(
     selected: AggregatedMeasurement?,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
+    onOpenOptions: (() -> Unit)?,
     onOpen: (AggregatedMeasurement) -> Unit,
 ) {
     val groups = if (level == AggregationLevel.NONE) {
@@ -577,7 +571,7 @@ private fun LazyListScope.historyRows(
     }
     groups.forEachIndexed { groupIndex, group ->
         item(key = "header-$groupIndex") {
-            HistoryItem { GroupHeader(group, values, level, showNames = groupIndex == 0) }
+            HistoryItem { GroupHeader(group, values, level, showNames = groupIndex == 0, onOpenOptions.takeIf { groupIndex == 0 }) }
         }
         itemsIndexed(group, key = { _, item -> "${item.measurement.id}-${item.periodKey}" }) { index, item ->
             HistoryItem {
@@ -603,42 +597,54 @@ private fun GroupHeader(
     values: List<HistoryValue>,
     level: AggregationLevel,
     showNames: Boolean,
+    onOpenOptions: (() -> Unit)?,
 ) {
     val single = values.singleOrNull()?.type
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SectionTitle(
-            text = if (level == AggregationLevel.NONE) {
-                LocaleUtils.toLocalDate(group.first().measurement.timestamp).format(LocaleUtils.dateFormatter("MMMy"))
-            } else {
-                stringResource(level.displayNameResId)
-            },
-            style = SectionTitleStyle.LARGE,
-            modifier = Modifier.weight(1f),
-        )
-        val style = MaterialTheme.typography.bodyMedium
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
-        if (single == null) {
-            if (showNames) values.forEach {
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle(
+                text = if (level == AggregationLevel.NONE) {
+                    group.firstOrNull()?.let { LocaleUtils.toLocalDate(it.measurement.timestamp).format(LocaleUtils.dateFormatter("MMMy")) }.orEmpty()
+                } else {
+                    stringResource(level.displayNameResId)
+                },
+                style = SectionTitleStyle.LARGE,
+                modifier = Modifier.weight(1f),
+            )
+            val style = MaterialTheme.typography.bodyMedium
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (single == null) {
+                if (showNames) values.forEach {
+                    Text(
+                        text = it.type.getDisplayName(LocalContext.current),
+                        style = style,
+                        color = color,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(ComparedValueWidth).padding(end = 18.dp),
+                    )
+                }
+            } else if (level == AggregationLevel.NONE && group.size > 1) {
+                val average = remember(group, single) { group.mapNotNull { it.numberOf(single) }.average().toFloat() }
                 Text(
-                    text = it.type.getDisplayName(LocalContext.current),
+                    text = stringResource(R.string.history_average, LocaleUtils.formatMeasurement(average, single.unit, computed = true)),
                     style = style,
                     color = color,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(ComparedValueWidth).padding(end = 18.dp),
+                    modifier = Modifier.padding(end = 18.dp),
                 )
             }
-        } else if (level == AggregationLevel.NONE && group.size > 1) {
-            val average = remember(group, single) { group.mapNotNull { it.numberOf(single) }.average().toFloat() }
-            Text(
-                text = stringResource(R.string.history_average, LocaleUtils.formatMeasurement(average, single.unit, computed = true)),
-                style = style,
-                color = color,
-                modifier = Modifier.padding(end = 18.dp),
+        }
+        // The icon itself ends where the rows below do.
+        if (onOpenOptions != null) Box(Modifier.offset(x = 12.dp)) {
+            HeaderAction(
+                icon = Icons.Outlined.Tune,
+                description = stringResource(R.string.display_options),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onOpenOptions,
             )
         }
     }
