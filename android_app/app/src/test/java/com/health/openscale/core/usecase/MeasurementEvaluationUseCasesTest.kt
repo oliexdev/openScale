@@ -121,6 +121,15 @@ class MeasurementEvaluationUseCasesTest {
     }
 
     @Test
+    fun `lower bmi limit of children is the 15th percentile for both sexes`() {
+        val bmi = type(MeasurementType.BMI)
+        // WHO 2007, 10 years 0 months, P15: boys 14.875, girls 14.782
+        assertThat(eval(bmi, 15f, person(age = 10))!!.state).isEqualTo(EvaluationState.NORMAL)
+        assertThat(eval(bmi, 14.8f, person(age = 10))!!.state).isEqualTo(EvaluationState.LOW)
+        assertThat(eval(bmi, 15f, person(GenderType.FEMALE, age = 10))!!.state).isEqualTo(EvaluationState.NORMAL)
+    }
+
+    @Test
     fun `gender selects its own band`() {
         val fat = type(MeasurementType.BODY_FAT)
         assertThat(eval(fat, 17f, person(GenderType.MALE, 25))!!.state).isEqualTo(EvaluationState.NORMAL)
