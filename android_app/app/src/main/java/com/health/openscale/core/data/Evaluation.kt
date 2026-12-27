@@ -217,23 +217,24 @@ object EvaluationReferenceTables {
     //source for kids:
     //https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators/bmi-for-age
     //since ageband does not allow for months, i took the lowest and highest value for that year
+    //(lowest value of the 15th percentile, highest value of the 85th percentile)
     //definition for adults:
     //https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html
     val bmi = bands(UnitType.NONE) {
-        male(5..5, 14.4f, 16.8f)
-        male(6..6, 14.5f, 17.1f)
-        male(7..7, 14.6f, 17.5f)
-        male(8..8, 14.8f, 17.9f)
-        male(9..9, 15.1f, 18.5f)
-        male(10..10, 15.4f, 19.2f)
-        male(11..11, 15.8f, 20f)
-        male(12..12, 16.3f, 20.9f)
-        male(13..13, 16.9f, 21.8f)
-        male(14..14, 17.6f, 22.7f)
-        male(15..15, 18.3f, 23.6f)
-        male(16..16, 18.9f, 24.3f)
-        male(17..17, 19.5f, 25f)
-        male(18..18, 20f, 25.5f)
+        male(5..5, 14f, 16.8f)
+        male(6..6, 14f, 17.1f)
+        male(7..7, 14.2f, 17.5f)
+        male(8..8, 14.4f, 17.9f)
+        male(9..9, 14.6f, 18.5f)
+        male(10..10, 14.9f, 19.2f)
+        male(11..11, 15.3f, 20f)
+        male(12..12, 15.7f, 20.9f)
+        male(13..13, 16.3f, 21.8f)
+        male(14..14, 16.9f, 22.7f)
+        male(15..15, 17.6f, 23.6f)
+        male(16..16, 18.2f, 24.3f)
+        male(17..17, 18.7f, 25f)
+        male(18..18, 19.2f, 25.5f)
         male(19..64, 18.5f, 25f)
         male(65..120, 18.5f, 25f) //should be higher but is not defined
         female(5..5, 13.8f, 17.1f)
