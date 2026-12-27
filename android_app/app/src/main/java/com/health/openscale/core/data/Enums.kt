@@ -239,13 +239,14 @@ enum class AmputationPart(
     @param:StringRes val displayNameResId: Int,
     val correctionValue: Float
 ) {
-    HAND(R.string.amputation_hand, 0.8f),
-    FOREARM(R.string.amputation_forearm, 3.0f),
-    FULL_ARM(R.string.amputation_full_arm, 11.5f),
+    // Percent of body weight, parts below included: Osterkamp (1995), J Am Diet Assoc 95(2):215-218, as listed at https://dieteticcalc.com/equations/estimated-body-weight
+    HAND(R.string.amputation_hand, 0.7f),
+    FOREARM(R.string.amputation_forearm, 2.3f),
+    FULL_ARM(R.string.amputation_full_arm, 5.0f),
 
-    FOOT(R.string.amputation_foot, 1.8f),
-    LOWER_LEG(R.string.amputation_lower_leg, 7.1f),
-    FULL_LEG(R.string.amputation_full_leg, 18.6f);
+    FOOT(R.string.amputation_foot, 1.5f),
+    LOWER_LEG(R.string.amputation_lower_leg, 5.9f),
+    FULL_LEG(R.string.amputation_full_leg, 16.0f);
 
     companion object {
         @Composable
