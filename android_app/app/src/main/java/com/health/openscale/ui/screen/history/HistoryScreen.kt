@@ -17,8 +17,7 @@
  */
 package com.health.openscale.ui.screen.history
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +37,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -62,23 +59,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -184,14 +180,6 @@ fun HistoryScreen(
         listOfNotNull(type, selectableTypes.find { it.id == comparedTypeId && it != type }).map { HistoryValue(it, items) }
     }
 
-    // Derived values follow another one, so their curve would say the same twice.
-    val suggestions = remember(items, type, selectableTypes) {
-        selectableTypes
-            .filter { it != type && !it.isDerived && items.asSequence().filter { item -> item.numberOf(it) != null }.take(2).count() == 2 }
-            .sortedByDescending { it.isPinned }
-            .take(3)
-    }
-
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = { HeaderSubtitle(filter.rangeTitle()) },
@@ -212,9 +200,8 @@ fun HistoryScreen(
                 level = filter.level,
                 userContext = userContext,
                 sharedViewModel = sharedViewModel,
-                suggestions = suggestions.takeIf { selectableTypes.size > 1 },
+                canCompare = selectableTypes.size > 1,
                 onPick = { pickedSlot = it },
-                onCompare = { comparedTypeId = it.id },
                 onEndComparison = { comparedTypeId = null },
             )
         }
@@ -384,7 +371,6 @@ private fun HistoryItem(content: @Composable () -> Unit) {
     Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = PagePadding)) { content() }
 }
 
-/** @param suggestions what the free place beside a single value offers to compare; null without that place. */
 @Composable
 private fun ValueCards(
     values: List<HistoryValue>,
@@ -392,9 +378,8 @@ private fun ValueCards(
     level: AggregationLevel,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
-    suggestions: List<MeasurementType>?,
+    canCompare: Boolean,
     onPick: (slot: Int) -> Unit,
-    onCompare: (MeasurementType) -> Unit,
     onEndComparison: () -> Unit,
 ) {
     Row(
@@ -442,100 +427,97 @@ private fun ValueCards(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PeriodSummary(value, level, Modifier.padding(top = 8.dp))
+                    PeriodSummary(value, shownValue?.number, level, Modifier.padding(top = 12.dp))
                 }
             }
         }
-        if (values.size == 1 && suggestions != null) {
-            CompareSlot(suggestions, onCompare, onOpenAll = { onPick(1) }, Modifier.weight(1f).fillMaxHeight())
-        }
+        if (values.size == 1 && canCompare) CompareSlot(Modifier.weight(1f).fillMaxHeight()) { onPick(1) }
     }
 }
 
-/** The free place for a second value: some to pick right away, and all others behind the plus. */
 @Composable
-private fun CompareSlot(
-    suggestions: List<MeasurementType>,
-    onCompare: (MeasurementType) -> Unit,
-    onOpenAll: () -> Unit,
-    modifier: Modifier,
-) {
-    val outline = MaterialTheme.colorScheme.outlineVariant
-    Surface(onClick = onOpenAll, shape = RoundedCornerShape(20.dp), color = Color.Transparent, modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .drawBehind {
-                    drawRoundRect(
-                        color = outline,
-                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
-                        cornerRadius = CornerRadius(19.dp.toPx()),
-                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))),
-                    )
-                }
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        ) {
+private fun CompareSlot(modifier: Modifier, onClick: () -> Unit) {
+    val outline = MaterialTheme.colorScheme.outline
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Color.Transparent, modifier = modifier) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize().padding(1.dp)) {
+                drawRoundRect(
+                    color = outline,
+                    cornerRadius = CornerRadius(20.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
+                )
+            }
             Text(
                 text = stringResource(R.string.history_compare),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            (suggestions + null).chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { type ->
-                        if (type != null) {
-                            val name = type.getDisplayName(LocalContext.current)
-                            Box(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onCompare(type) }
-                                    .semantics { contentDescription = name }
-                            ) { TypeIcon(type, size = 48.dp) }
-                        } else {
-                            Box(
-                                modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
-/** What the shown period tells about a value; a single reading has nothing to add. */
+/**
+ * What the shown period tells about a value; a single reading has nothing to add.
+ *
+ * @param shown the reading to mark between the lowest and the highest one.
+ */
 @Composable
-private fun PeriodSummary(value: HistoryValue, level: AggregationLevel, modifier: Modifier) {
-    val change = value.change ?: return
-    val average = value.average ?: return
+private fun PeriodSummary(value: HistoryValue, shown: Float?, level: AggregationLevel, modifier: Modifier) {
     val unit = value.type.unit
     val isAverage = level != AggregationLevel.NONE
-    Column(modifier) {
-        listOf(
-            R.string.history_change to LocaleUtils.formatChange(change, unit, computed = isAverage),
-            R.string.statistics_label_average to LocaleUtils.formatMeasurement(average, unit, computed = true),
-            R.string.statistics_label_min to LocaleUtils.formatMeasurement(value.points.minOf { it.value }, unit, computed = isAverage),
-            R.string.statistics_label_max to LocaleUtils.formatMeasurement(value.points.maxOf { it.value }, unit, computed = isAverage),
-        ).forEach { (labelResId, text) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(labelResId),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+    val change = LocaleUtils.formatChange(value.change ?: return, unit, computed = isAverage)
+    val average = LocaleUtils.formatMeasurement(value.average ?: return, unit, computed = true)
+    val min = value.points.minOf { it.value }
+    val max = value.points.maxOf { it.value }
+    val minText = LocaleUtils.formatMeasurement(min, unit, computed = isAverage)
+    val maxText = LocaleUtils.formatMeasurement(max, unit, computed = isAverage)
+
+    val changeLabel = stringResource(R.string.history_change)
+    val averageLabel = stringResource(R.string.statistics_label_average)
+    val description = "$changeLabel $change, $averageLabel $average, " +
+        "${stringResource(R.string.statistics_label_min)} $minText, ${stringResource(R.string.statistics_label_max)} $maxText"
+
+    Column(modifier.clearAndSetSemantics { contentDescription = description }) {
+        SummaryRow(changeLabel, averageLabel, MaterialTheme.typography.labelMedium, MaterialTheme.colorScheme.onSurfaceVariant)
+        SummaryRow(change, average, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface)
+        RangeBar(
+            position = shown?.let { if (max > min) ((it - min) / (max - min)).coerceIn(0f, 1f) else 0.5f },
+            color = MaterialTheme.colorScheme.lineColor(value.type.color),
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+        )
+        SummaryRow(
+            LocaleUtils.withoutUnit(minText, unit),
+            LocaleUtils.withoutUnit(maxText, unit),
+            MaterialTheme.typography.labelMedium,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(start: String, end: String, style: TextStyle, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(start, style = style, color = color, modifier = Modifier.weight(1f))
+        Text(end, style = style, color = color, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A line from the lowest to the highest value with a dot at [position] (0..1). */
+@Composable
+private fun RangeBar(position: Float?, color: Color, modifier: Modifier) {
+    val track = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier.fillMaxWidth().height(10.dp)) {
+        val radius = size.height / 2
+        drawLine(
+            color = track,
+            start = Offset(radius, center.y),
+            end = Offset(size.width - radius, center.y),
+            strokeWidth = 4.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        if (position != null) {
+            val fraction = if (layoutDirection == LayoutDirection.Rtl) 1 - position else position
+            drawCircle(color, radius, Offset(radius + (size.width - 2 * radius) * fraction, center.y))
         }
     }
 }
