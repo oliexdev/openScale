@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Functions
@@ -71,8 +70,10 @@ import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.GroupedRowSpacing
 import com.health.openscale.ui.screen.components.HeaderAction
+import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageMaxWidth
 import com.health.openscale.ui.screen.components.PagePadding
+import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.groupedRowShape
 import com.health.openscale.ui.screen.dialog.DeleteConfirmationDialog
@@ -136,16 +137,12 @@ fun MeasurementTypeSettingsScreen(
         onBack = if (selected.isEmpty()) onBack else ({ selectedIds = emptyList() }),
         closeInsteadOfBack = selected.isNotEmpty(),
         actions = {
-            if (selected.isEmpty()) {
-                HeaderAction(Icons.Default.Add, stringResource(R.string.measurement_type_detail_title_add)) { onOpenType(null) }
-            } else {
-                SelectionActions(selected, settingsViewModel, onDone = { selectedIds = emptyList() })
-            }
+            if (selected.isNotEmpty()) SelectionActions(selected, settingsViewModel, onDone = { selectedIds = emptyList() })
         },
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = PagePadding, end = PagePadding, top = 8.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = GroupedRowSpacing,
@@ -180,6 +177,9 @@ fun MeasurementTypeSettingsScreen(
                     )
                 }
             }
+        }
+        if (selected.isEmpty()) {
+            PageButtons { PrimaryButton(stringResource(R.string.measurement_type_detail_title_add), { onOpenType(null) }) }
         }
     }
 }
