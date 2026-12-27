@@ -20,6 +20,7 @@ package com.health.openscale.ui.screen.history
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,7 +36,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -177,6 +181,9 @@ fun HistoryScreen(
         listOfNotNull(type, selectableTypes.find { it.id == comparedTypeId && it != type }).map { HistoryValue(it, items) }
     }
 
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = { HeaderSubtitle(filter.rangeTitle()) },
@@ -186,6 +193,13 @@ fun HistoryScreen(
         if (state is UiState.Loading || type == null) return@AppPage
         val shownItems = remember(items, values) {
             items.filter { item -> values.any { item.numberOf(it.type) != null } }
+        }
+        val groups = remember(shownItems, filter.level) {
+            if (filter.level == AggregationLevel.NONE) {
+                shownItems.groupBy { LocaleUtils.toLocalDate(it.measurement.timestamp).withDayOfMonth(1) }.values.toList()
+            } else {
+                listOf(shownItems)
+            }
         }
         val selected = shownItems.find { it.measurement.timestamp == selectedTime }
 
@@ -202,13 +216,20 @@ fun HistoryScreen(
                 onEndComparison = { comparedTypeId = null },
             )
         }
-        val chart = @Composable {
+        val chart = @Composable { hasOwnList: Boolean ->
             HistoryChart(
                 values = values,
                 newest = shownItems.first(),
                 canProject = filter.range != TimeRangeFilter.CUSTOM,
                 selectedTime = selected?.measurement?.timestamp,
-                onSelect = { selectedTime = it },
+                onSelect = { time ->
+                    selectedTime = time
+                    // Every group starts with a heading, which takes a place in the list as well.
+                    val index = groups.flatMap { listOf(null) + it }.indexOfFirst { it != null && it.measurement.timestamp == time }
+                    if (hasOwnList && index >= 0) scope.launch {
+                        listState.animateScrollToItem(index, -listState.layoutInfo.viewportSize.height / 3)
+                    }
+                },
                 level = filter.level,
                 userContext = userContext,
                 sharedViewModel = sharedViewModel,
@@ -217,7 +238,7 @@ fun HistoryScreen(
         }
         val rows: LazyListScope.() -> Unit = {
             historyRows(
-                items = shownItems,
+                groups = groups,
                 values = values,
                 level = filter.level,
                 selected = selected,
@@ -235,13 +256,24 @@ fun HistoryScreen(
         }
 
         if (layout == WindowLayout.SINGLE || onBack == null || shownItems.isEmpty()) {
-            HistoryList(Modifier.fillMaxSize()) {
-                item(key = "values") { HistoryItem(cards) }
-                if (shownItems.isEmpty()) {
-                    item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (shownItems.isNotEmpty() && maxHeight >= 600.dp * LocalDensity.current.fontScale) {
+                    Column(Modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        HistoryItem(cards)
+                        HistoryItem { chart(true) }
+                        HistoryList(listState, Modifier.weight(1f).fillMaxWidth(), rows)
+                    }
                 } else {
-                    item(key = "chart") { HistoryItem(chart) }
-                    rows()
+                    // Too low to keep the curve in view and still have room for the list.
+                    HistoryList(listState, Modifier.fillMaxSize()) {
+                        item(key = "values") { HistoryItem(cards) }
+                        if (shownItems.isEmpty()) {
+                            item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
+                        } else {
+                            item(key = "chart") { HistoryItem { chart(false) } }
+                            rows()
+                        }
+                    }
                 }
             }
         } else {
@@ -253,9 +285,9 @@ fun HistoryScreen(
                         .padding(start = PagePadding, top = 8.dp, bottom = 32.dp)
                 ) {
                     cards()
-                    chart()
+                    chart(true)
                 }
-                HistoryList(Modifier.weight(1f).fillMaxHeight(), rows)
+                HistoryList(listState, Modifier.weight(1f).fillMaxHeight(), rows)
             }
         }
     }
@@ -352,9 +384,10 @@ private fun rememberChartOptions(sharedViewModel: SharedViewModel): ChartOptions
 }
 
 @Composable
-private fun HistoryList(modifier: Modifier, content: LazyListScope.() -> Unit) {
+private fun HistoryList(state: LazyListState, modifier: Modifier, content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier = modifier,
+        state = state,
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
         verticalArrangement = GroupedRowSpacing,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -559,7 +592,7 @@ private fun NormalRangeLegend(range: ClosedFloatingPointRange<Float>, type: Meas
 }
 
 private fun LazyListScope.historyRows(
-    items: List<AggregatedMeasurement>,
+    groups: List<List<AggregatedMeasurement>>,
     values: List<HistoryValue>,
     level: AggregationLevel,
     selected: AggregatedMeasurement?,
@@ -567,11 +600,6 @@ private fun LazyListScope.historyRows(
     sharedViewModel: SharedViewModel,
     onOpen: (AggregatedMeasurement) -> Unit,
 ) {
-    val groups = if (level == AggregationLevel.NONE) {
-        items.groupBy { LocaleUtils.toLocalDate(it.measurement.timestamp).withDayOfMonth(1) }.values.toList()
-    } else {
-        listOf(items)
-    }
     groups.forEachIndexed { groupIndex, group ->
         item(key = "header-$groupIndex") {
             HistoryItem { GroupHeader(group, values, level, showNames = groupIndex == 0) }
