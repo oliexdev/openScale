@@ -116,7 +116,6 @@ import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.MainActions
 import com.health.openscale.ui.screen.components.OptionSheet
 import com.health.openscale.ui.screen.components.PagePadding
-import com.health.openscale.ui.screen.components.TonalButton
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.UserAvatar
 import com.health.openscale.ui.screen.components.ValueMark
@@ -220,7 +219,7 @@ fun TableScreen(
                         onDone = clearSelection,
                     )
                 } else if (!isFixedPeriod) {
-                    TableOptions(sharedViewModel, selectableTypes, columns, rows, filter)
+                    TableOptions(sharedViewModel, selectableTypes, columns)
                     MainActions(navController, sharedViewModel, bluetoothViewModel)
                 }
             },
@@ -281,11 +280,8 @@ private fun TableOptions(
     sharedViewModel: SharedViewModel,
     selectableTypes: List<MeasurementType>,
     columns: List<MeasurementType>,
-    rows: List<AggregatedMeasurement>,
-    filter: PageFilter,
 ) {
     val scope = rememberCoroutineScope()
-    var isExporting by remember { mutableStateOf(false) }
     DisplayOptionsAction(TABLE_SCREEN_CONTEXT, sharedViewModel) {
         DisplayOption(stringResource(R.string.table_columns)) {
             FlowRow(maxItemsInEachRow = 4, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,19 +296,6 @@ private fun TableOptions(
                 }
                 repeat((4 - selectableTypes.size % 4) % 4) { Box(Modifier.weight(1f)) }
             }
-        }
-        TonalButton(
-            text = stringResource(R.string.export_title),
-            icon = Icons.Outlined.FileUpload,
-            onClick = { isExporting = true },
-            enabled = rows.isNotEmpty(),
-        )
-        if (isExporting) {
-            ExportSheet(
-                sharedViewModel = sharedViewModel,
-                measurementIds = rememberMeasurementIds(rows, filter, sharedViewModel),
-                onDismiss = { isExporting = false },
-            )
         }
     }
 }
