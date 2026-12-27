@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -143,7 +144,6 @@ fun InsightsScreen(
             modifier = if (hasReportPane) Modifier.width(440.dp) else Modifier.weight(1f),
             subtitle = { HeaderSubtitle(filter.rangeTitle()) },
             actions = {
-                DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
                 MainActions(navController, sharedViewModel, bluetoothViewModel)
             },
         ) {
@@ -160,10 +160,13 @@ fun InsightsScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TypeChoice(insight.type, sharedViewModel, Modifier.weight(1f, fill = false))
+                    Box(Modifier.weight(1f)) { TypeChoice(insight.type, sharedViewModel) }
                     if (layout == WindowLayout.TWO_PANES && !hasReportPane) ReportButton(openReport, Modifier.width(240.dp))
+                    // The icon itself ends where the content below does.
+                    Box(Modifier.offset(x = 12.dp)) {
+                        DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
+                    }
                 }
                 val sections = sectionsOf(insight, openMeasurement = {
                     navController.navigate(Routes.measurement(it.measurementId))
@@ -224,11 +227,11 @@ private fun ReportButton(onClick: () -> Unit, modifier: Modifier) =
     TonalButton(stringResource(R.string.report_share), onClick, modifier, icon = Icons.Outlined.Description)
 
 @Composable
-private fun TypeChoice(type: MeasurementType, sharedViewModel: SharedViewModel, modifier: Modifier) {
+private fun TypeChoice(type: MeasurementType, sharedViewModel: SharedViewModel) {
     val types by sharedViewModel.measurementTypes.collectAsState()
     var isOpen by remember { mutableStateOf(false) }
     Row(
-        modifier = modifier
+        modifier = Modifier
             .clip(CircleShape)
             .clickable { isOpen = true }
             .heightIn(min = 48.dp)

@@ -219,39 +219,47 @@ fun TableScreen(
                         onDone = clearSelection,
                     )
                 } else if (!isFixedPeriod) {
-                    TableOptions(sharedViewModel, selectableTypes, columns)
                     MainActions(navController, sharedViewModel, bluetoothViewModel)
                 }
             },
         ) {
-            when {
-                state is UiState.Loading -> Unit
-                rows.isEmpty() -> EmptyMessage(
-                    stringResource(if (filter.range == TimeRangeFilter.ALL_DAYS) R.string.no_measurements_title else R.string.history_no_data)
-                )
-                else -> MeasurementTable(
-                    rows = rows,
-                    columns = columns,
-                    level = filter.level,
-                    selectedKeys = selectedKeys,
-                    openedId = paneId,
-                    sharedViewModel = sharedViewModel,
-                    onOpenColumn = { navController.navigate(Routes.history(it.id)) },
-                    onToggle = { row ->
-                        selectedKeys = if (row.rowKey in selectedKeys) selectedKeys - row.rowKey else selectedKeys + row.rowKey
-                    },
-                    onOpen = { row ->
-                        val id = row.measurement.id
-                        when {
-                            hasPane -> openedId = id.takeIf { it != openedId }
-                            filter.level == AggregationLevel.NONE -> navController.navigate(Routes.measurement(id))
-                            else -> {
-                                val period = filter.shownPeriodOf(row)
-                                navController.navigate(Routes.tableDrillDown(period.first, period.last))
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    state is UiState.Loading -> Unit
+                    rows.isEmpty() -> EmptyMessage(
+                        stringResource(if (filter.range == TimeRangeFilter.ALL_DAYS) R.string.no_measurements_title else R.string.history_no_data)
+                    )
+                    else -> MeasurementTable(
+                        rows = rows,
+                        columns = columns,
+                        level = filter.level,
+                        selectedKeys = selectedKeys,
+                        openedId = paneId,
+                        sharedViewModel = sharedViewModel,
+                        onOpenColumn = { navController.navigate(Routes.history(it.id)) },
+                        onToggle = { row ->
+                            selectedKeys = if (row.rowKey in selectedKeys) selectedKeys - row.rowKey else selectedKeys + row.rowKey
+                        },
+                        onOpen = { row ->
+                            val id = row.measurement.id
+                            when {
+                                hasPane -> openedId = id.takeIf { it != openedId }
+                                filter.level == AggregationLevel.NONE -> navController.navigate(Routes.measurement(id))
+                                else -> {
+                                    val period = filter.shownPeriodOf(row)
+                                    navController.navigate(Routes.tableDrillDown(period.first, period.last))
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
+                // In the free corner above the dates, and outside of the table: the sheet has to stay
+                // open when the period picked in it is empty.
+                if (!isFixedPeriod && selectedRows.isEmpty()) {
+                    Box(Modifier.padding(start = PagePadding - 12.dp)) {
+                        TableOptions(sharedViewModel, selectableTypes, columns)
+                    }
+                }
             }
         }
         AnimatedContent(

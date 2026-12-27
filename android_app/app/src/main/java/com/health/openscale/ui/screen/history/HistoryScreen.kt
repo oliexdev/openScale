@@ -18,13 +18,13 @@
 package com.health.openscale.ui.screen.history
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -89,7 +91,7 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.ChartSeries
 import com.health.openscale.ui.screen.components.DisplayOption
-import com.health.openscale.ui.screen.components.DisplayOptionsAction
+import com.health.openscale.ui.screen.components.DisplayOptionsSheet
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.GroupedRowSpacing
@@ -159,6 +161,7 @@ fun HistoryScreen(
     var typeId by rememberSaveable { mutableStateOf(initialTypeId) }
     var comparedTypeId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pickedSlot by remember { mutableStateOf<Int?>(null) }
+    var isOptionsOpen by remember { mutableStateOf(false) }
     var selectedTime by rememberSaveable(filter) { mutableStateOf<Long?>(null) }
 
     val type = selectableTypes.find { it.id == typeId }
@@ -172,10 +175,9 @@ fun HistoryScreen(
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = {
-            HistorySubtitle(filter.rangeTitle(), values)
+            HistorySubtitle(filter.rangeTitle(), values, onOpenOptions = if (isFixedPeriod) null else ({ isOptionsOpen = true }))
         },
         onBack = onBack,
-        actions = { if (!isFixedPeriod) HistoryOptions(sharedViewModel, isComparing = values.size > 1) },
     ) {
         if (state is UiState.Loading || type == null) return@AppPage
         val shownItems = remember(items, values) {
@@ -254,6 +256,7 @@ fun HistoryScreen(
         }
     }
 
+    HistoryOptions(isOptionsOpen, onClose = { isOptionsOpen = false }, sharedViewModel, isComparing = values.size > 1)
     pickedSlot?.let { slot ->
         OptionSheet(
             title = stringResource(if (slot == 0) R.string.history_choose_value else R.string.history_choose_second_value),
@@ -277,9 +280,23 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistorySubtitle(period: String, values: List<HistoryValue>) {
+private fun HistorySubtitle(period: String, values: List<HistoryValue>, onOpenOptions: (() -> Unit)?) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HeaderSubtitle(period)
+        if (onOpenOptions == null) HeaderSubtitle(period) else {
+            Row(
+                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onOpenOptions),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.weight(1f, fill = false)) { HeaderSubtitle(period) }
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = stringResource(R.string.display_options),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         values.forEach { value ->
             if (value.change != null) {
                 HeaderSubtitle(
@@ -293,10 +310,10 @@ private fun HistorySubtitle(period: String, values: List<HistoryValue>) {
 }
 
 @Composable
-private fun RowScope.HistoryOptions(sharedViewModel: SharedViewModel, isComparing: Boolean) {
+private fun HistoryOptions(isOpen: Boolean, onClose: () -> Unit, sharedViewModel: SharedViewModel, isComparing: Boolean) {
     val scope = rememberCoroutineScope()
     val options = rememberChartOptions(sharedViewModel)
-    DisplayOptionsAction(HISTORY_SCREEN_CONTEXT, sharedViewModel) {
+    DisplayOptionsSheet(isOpen, onClose, HISTORY_SCREEN_CONTEXT, sharedViewModel) {
         DisplayOption(stringResource(R.string.display_in_chart)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChartChip(R.string.display_data_points, options.showDots) {

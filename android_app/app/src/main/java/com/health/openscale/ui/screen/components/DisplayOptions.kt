@@ -89,12 +89,7 @@ fun PageFilter.rangeTitle(): String = when {
     else -> stringResource(R.string.time_range_custom_since, LocaleUtils.toLocalDate(startMillis).format(LocaleUtils.dateFormatter("yMMMd")))
 }
 
-/**
- * Header button with its sheet for everything that changes how a page shows its data. Time range
- * and grouping are the same on every page and saved for each page on its own.
- *
- * @param content further options that only this page has.
- */
+/** Button that opens the [DisplayOptionsSheet]. */
 @Composable
 fun DisplayOptionsAction(
     pageContext: String,
@@ -103,9 +98,26 @@ fun DisplayOptionsAction(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     var isOpen by remember { mutableStateOf(false) }
-    var isPickingRange by remember { mutableStateOf(false) }
-    HeaderAction(Icons.Outlined.Tune, stringResource(R.string.display_options)) { isOpen = true }
+    HeaderAction(Icons.Outlined.Tune, stringResource(R.string.display_options), MaterialTheme.colorScheme.onSurfaceVariant) { isOpen = true }
+    DisplayOptionsSheet(isOpen, onClose = { isOpen = false }, pageContext, sharedViewModel, showGrouping, content)
+}
 
+/**
+ * Everything that changes how a page shows its data. Time range and grouping are the same on every
+ * page and saved for each page on its own.
+ *
+ * @param content further options that only this page has.
+ */
+@Composable
+fun DisplayOptionsSheet(
+    isOpen: Boolean,
+    onClose: () -> Unit,
+    pageContext: String,
+    sharedViewModel: SharedViewModel,
+    showGrouping: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    var isPickingRange by remember { mutableStateOf(false) }
     val filter by remember(pageContext) { sharedViewModel.pageFilter(pageContext) }.collectAsState(PageFilter())
     if (isPickingRange) {
         CustomRangeSheet(
@@ -114,7 +126,7 @@ fun DisplayOptionsAction(
             onConfirm = { start, end -> sharedViewModel.setCustomTimeRange(pageContext, start, end) },
         )
     } else if (isOpen) {
-        AppSheet(title = stringResource(R.string.display_options), onDismiss = { isOpen = false }) {
+        AppSheet(title = stringResource(R.string.display_options), onDismiss = onClose) {
             DisplayOption(stringResource(R.string.filter_section_time_range)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SegmentedChoice(
@@ -127,7 +139,7 @@ fun DisplayOptionsAction(
                     IconToggleButton(
                         checked = filter.range == TimeRangeFilter.CUSTOM,
                         onCheckedChange = {
-                            isOpen = false
+                            onClose()
                             isPickingRange = true
                         },
                         colors = IconButtonDefaults.iconToggleButtonColors(
