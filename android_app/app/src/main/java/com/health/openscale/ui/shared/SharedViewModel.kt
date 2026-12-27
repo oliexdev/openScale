@@ -208,7 +208,7 @@ class SharedViewModel @Inject constructor(
 
     val allUsers: StateFlow<List<User>> =
         userFacade.observeAllUsers()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Currently selected user id.
