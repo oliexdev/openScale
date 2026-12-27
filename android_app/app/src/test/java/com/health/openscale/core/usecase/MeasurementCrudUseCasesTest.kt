@@ -168,6 +168,32 @@ class MeasurementCrudUseCasesTest {
         assertThat(gallagherBodyFat(GenderType.FEMALE)).isWithin(0.05f).of(31.58f)
     }
 
+    /** Saves 32.5 kg for a 10-year-old (140 cm) as [gender] and returns the Deurenberg (1991) body fat. */
+    private suspend fun deurenbergChildBodyFat(gender: GenderType): Float {
+        settings.setSelectedBodyFatFormula(BodyFatFormulaOption.DEURENBERG_1991)
+        // Born 2013-11-09, weighed 2023-11-14
+        repo.updateUser(
+            repo.getUserById(userId).first()!!.copy(gender = gender, birthDate = 1_384_000_000_000L, heightCm = 140f)
+        )
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 1_700_000_000_000L),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 32.5f)),
+        ).getOrThrow()
+        return valuesOf(id, typeId(MeasurementType.BODY_FAT)).single().floatValue!!
+    }
+
+    @Test
+    fun saveMeasurement_deurenberg1991_usesTheChildrensEquationForBoys() = runBlocking {
+        // 1.51 * 16.58 - 0.70 * 10 - 3.6 + 1.4
+        assertThat(deurenbergChildBodyFat(GenderType.MALE)).isWithin(0.05f).of(15.84f)
+    }
+
+    @Test
+    fun saveMeasurement_deurenberg1991_usesTheChildrensEquationForGirls() = runBlocking {
+        // 1.51 * 16.58 - 0.70 * 10 + 1.4
+        assertThat(deurenbergChildBodyFat(GenderType.FEMALE)).isWithin(0.05f).of(19.44f)
+    }
+
     @Test
     fun updateMeasurement_formulaValueReplacesItsRowInsteadOfAddingOne() = runBlocking {
         settings.setSelectedBodyFatFormula(BodyFatFormulaOption.DEURENBERG_1991)
