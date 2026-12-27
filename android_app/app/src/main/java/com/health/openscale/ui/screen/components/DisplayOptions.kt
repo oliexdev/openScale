@@ -89,6 +89,9 @@ fun PageFilter.rangeTitle(): String = when {
     else -> stringResource(R.string.time_range_custom_since, LocaleUtils.toLocalDate(startMillis).format(LocaleUtils.dateFormatter("yMMMd")))
 }
 
+/** From the edge of the button to the lines of its icon, to line them up with other content. */
+val DisplayOptionsInset = 15.dp
+
 /** Button that opens the [DisplayOptionsSheet]. */
 @Composable
 fun DisplayOptionsAction(

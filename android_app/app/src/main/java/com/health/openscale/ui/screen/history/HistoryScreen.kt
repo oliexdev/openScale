@@ -91,6 +91,7 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.ChartSeries
 import com.health.openscale.ui.screen.components.DisplayOption
+import com.health.openscale.ui.screen.components.DisplayOptionsInset
 import com.health.openscale.ui.screen.components.DisplayOptionsSheet
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.GroupRow
@@ -638,8 +639,7 @@ private fun GroupHeader(
                 )
             }
         }
-        // The icon itself ends where the rows below do.
-        if (onOpenOptions != null) Box(Modifier.offset(x = 12.dp)) {
+        if (onOpenOptions != null) Box(Modifier.offset(x = DisplayOptionsInset)) {
             HeaderAction(
                 icon = Icons.Outlined.Tune,
                 description = stringResource(R.string.display_options),

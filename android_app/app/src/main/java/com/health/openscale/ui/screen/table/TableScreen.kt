@@ -109,6 +109,7 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.DisplayOption
 import com.health.openscale.ui.screen.components.DisplayOptionsAction
+import com.health.openscale.ui.screen.components.DisplayOptionsInset
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.ExportSheet
 import com.health.openscale.ui.screen.components.HeaderAction
@@ -256,7 +257,7 @@ fun TableScreen(
                 // In the free corner above the dates, and outside of the table: the sheet has to stay
                 // open when the period picked in it is empty.
                 if (!isFixedPeriod && selectedRows.isEmpty()) {
-                    Box(Modifier.padding(start = PagePadding - 12.dp)) {
+                    Box(Modifier.padding(start = PagePadding - DisplayOptionsInset)) {
                         TableOptions(sharedViewModel, selectableTypes, columns)
                     }
                 }

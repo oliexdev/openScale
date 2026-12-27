@@ -92,6 +92,7 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.ChartSeries
 import com.health.openscale.ui.screen.components.DisplayOptionsAction
+import com.health.openscale.ui.screen.components.DisplayOptionsInset
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.LineChart
@@ -163,8 +164,7 @@ fun InsightsScreen(
                 ) {
                     Box(Modifier.weight(1f)) { TypeChoice(insight.type, sharedViewModel) }
                     if (layout == WindowLayout.TWO_PANES && !hasReportPane) ReportButton(openReport, Modifier.width(240.dp))
-                    // The icon itself ends where the content below does.
-                    Box(Modifier.offset(x = 12.dp)) {
+                    Box(Modifier.offset(x = DisplayOptionsInset)) {
                         DisplayOptionsAction(INSIGHTS_SCREEN_CONTEXT, sharedViewModel, showGrouping = false)
                     }
                 }
