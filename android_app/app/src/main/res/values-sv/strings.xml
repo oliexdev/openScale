@@ -213,8 +213,8 @@
     <string name="formula_lbm_weight_minus_body_fat">Vikt − Kroppsfett</string>
     <string name="formula_desc_off_short">Ingen automatisk beräkning</string>
     <string name="formula_desc_off_long">Detta mätvärde beräknas inte automatiskt. Du kan ange värden manuellt.</string>
-    <string name="bf_deurenberg_1991_short">Klassisk regression för vuxna</string>
-    <string name="bf_deurenberg_1991_long">En allmänt använd populationsformel från 1991. Lämplig för vuxna i allmänhet; kan vara mindre exakt för mycket smala eller mycket muskulösa individer.</string>
+    <string name="bf_deurenberg_1991_short">Klassisk regression för vuxna &amp; barn</string>
+    <string name="bf_deurenberg_1991_long">En allmänt använd formel för befolkningen från 1991, med en separat ekvation för åldrar upp till 15 år. Kan vara mindre exakt för mycket magra eller mycket muskulösa individer.</string>
     <string name="bf_deurenberg_1992_short">Anpassad för tonåringar och vuxna</string>
     <string name="bf_deurenberg_1992_long">Variant som anpassar sig för yngre användare. En generell uppskattning; atletisk eller atypisk fysik kan avvika.</string>
     <string name="bf_eddy_1976_short">Tidig könsspecifik modell</string>
