@@ -51,6 +51,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileUpload
@@ -137,7 +138,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val MinDateColumnWidth = 128.dp
+private val MaxWeekColumnWidth = 160.dp
 private val ValueColumnWidth = 88.dp
+private val StoneColumnWidth = 108.dp
 private val TextColumnWidth = 160.dp
 private val EndPadding = 12.dp
 private val PaneWidth = 400.dp
@@ -463,11 +466,11 @@ private fun MeasurementTable(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fontScale = LocalDensity.current.fontScale
-        val dateWidth = rememberDateColumnWidth()
-        val needed = columns.fold(0.dp) { sum, type -> sum + type.columnWidth() * fontScale }
+        val dateWidth = rememberDateColumnWidth(rows, level)
+        val needed = columns.fold(0.dp) { sum, type -> sum + type.columnWidth(level) * fontScale }
         // With room to spare the columns share the whole width.
         val stretch = if (needed > 0.dp) ((maxWidth - dateWidth - EndPadding) / needed).coerceAtLeast(1f) else 1f
-        val widths = columns.associateWith { it.columnWidth() * fontScale * stretch }
+        val widths = columns.associateWith { it.columnWidth(level) * fontScale * stretch }
 
         Column {
             Row(Modifier.fillMaxWidth().padding(start = dateWidth).horizontalScroll(horizontalScroll).padding(end = EndPadding)) {
@@ -510,7 +513,17 @@ private fun MeasurementTable(
 
 private val MeasurementType.isText: Boolean get() = inputType == InputFieldType.TEXT || inputType == InputFieldType.SOURCE
 
-private fun MeasurementType.columnWidth(): Dp = if (isText) TextColumnWidth else ValueColumnWidth
+private fun MeasurementType.columnWidth(level: AggregationLevel): Dp = when {
+    isText -> TextColumnWidth
+    unit == UnitType.ST -> StoneColumnWidth
+    level == AggregationLevel.NONE -> ValueColumnWidth
+    // Room for the average sign, which short values have anyway.
+    else -> when (unit) {
+        UnitType.NONE, UnitType.PERCENT -> ValueColumnWidth
+        UnitType.KG, UnitType.LB, UnitType.INCH, UnitType.OHM -> ValueColumnWidth + 4.dp
+        else -> ValueColumnWidth + 12.dp
+    }
+}
 
 /**
  * A lazy list keeps its first row in place when a new one comes in above it, so a new measurement
@@ -584,51 +597,82 @@ private fun TableRow(
 
 /** Fits the longest date: not every language has short names for weekdays and months. */
 @Composable
-private fun rememberDateColumnWidth(): Dp {
+private fun rememberDateColumnWidth(rows: List<AggregatedMeasurement>, level: AggregationLevel): Dp {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyLarge
     val density = LocalDensity.current
-    return remember(measurer, style, density) {
-        val formatter = LocaleUtils.dateFormatter("EdMMM")
-        val longest = (1..12).flatMap { month -> (20..26).map { LocalDate.of(2026, month, it).format(formatter) } }.maxBy { it.length }
-        with(density) { maxOf(MinDateColumnWidth * fontScale, PagePadding + measurer.measure(longest, style).size.width.toDp() + 4.dp) }
+    val weekAbbrev = stringResource(R.string.calendar_week_abbrev)
+    return remember(measurer, style, density, rows, level, weekAbbrev) {
+        val dates = if (level <= AggregationLevel.DAY) {
+            val formatter = LocaleUtils.dateFormatter("EdMMM")
+            (1..12).flatMap { month -> (20..26).map { LocalDate.of(2026, month, it).format(formatter) } }
+        } else rows.map { it.dateLabel(level, weekAbbrev) }
+        val count = if (level == AggregationLevel.NONE) "" else rows.maxBy { it.aggregatedFromCount }.countLabel
+        val longest = dates.maxBy { it.length } + count
+        with(density) {
+            val width = maxOf(MinDateColumnWidth * fontScale, PagePadding + measurer.measure(longest, style).size.width.toDp() + 4.dp)
+            // Some languages have no short word for the week; the cell shortens it.
+            if (level == AggregationLevel.WEEK) minOf(width, MaxWeekColumnWidth * fontScale) else width
+        }
     }
 }
+
+private fun AggregatedMeasurement.dateLabel(level: AggregationLevel, weekAbbrev: String): String = when (level) {
+    AggregationLevel.NONE, AggregationLevel.DAY ->
+        LocaleUtils.toLocalDate(measurement.timestamp).format(LocaleUtils.dateFormatter("EdMMM"))
+    else -> level.periodLabel(measurement.timestamp, weekAbbrev)
+}
+
+/** How many measurements are behind an average. */
+private val AggregatedMeasurement.countLabel: String get() = " ($aggregatedFromCount)"
 
 @Composable
 private fun DateCell(row: AggregatedMeasurement, level: AggregationLevel, showCheck: Boolean, modifier: Modifier) {
     val time = row.measurement.timestamp
-    val date = LocaleUtils.toLocalDate(time)
+    val year = LocaleUtils.toLocalDate(time).year
+    val isPeriod = level != AggregationLevel.NONE
     Box(modifier) {
-        if (showCheck) {
+        if (showCheck || isPeriod) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = if (showCheck) Icons.Default.Check else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (showCheck) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 3.dp).size(18.dp),
             )
         }
         Column(Modifier.padding(start = PagePadding)) {
-            Text(
-                text = when (level) {
-                    AggregationLevel.NONE, AggregationLevel.DAY -> date.format(LocaleUtils.dateFormatter("EdMMM"))
-                    else -> level.periodLabel(time, stringResource(R.string.calendar_week_abbrev))
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                // Keeps the number of a week whose name is long.
-                overflow = TextOverflow.MiddleEllipsis,
+            Row {
+                Text(
+                    text = row.dateLabel(level, stringResource(R.string.calendar_week_abbrev)),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    // Keeps the number of a week whose name is long.
+                    overflow = TextOverflow.MiddleEllipsis,
+                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                )
+                if (isPeriod) {
+                    Text(
+                        text = row.countLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
+            }
+            val details = listOfNotNull(
+                year.takeIf { it != LocalDate.now().year && level <= AggregationLevel.DAY },
+                if (isPeriod) null else LocaleUtils.formatTime(time),
             )
-            Text(
-                text = listOfNotNull(
-                    date.year.takeIf { it != LocalDate.now().year && level <= AggregationLevel.DAY },
-                    if (level == AggregationLevel.NONE) LocaleUtils.formatTime(time) else "⌀ ${row.aggregatedFromCount}",
-                ).joinToString(", "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -649,7 +693,7 @@ private fun NumberCell(
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(
-                text = value.displayText(computed = isAverage).withSmallUnit(unit),
+                text = value.displayText(computed = isAverage).withSmallUnit(unit, prefix = if (row.isAggregated) "⌀ " else ""),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
             )
@@ -669,13 +713,14 @@ private fun NumberCell(
 }
 
 @Composable
-private fun String.withSmallUnit(unit: UnitType): AnnotatedString {
+private fun String.withSmallUnit(unit: UnitType, prefix: String): AnnotatedString {
     val number = LocaleUtils.withoutUnit(this, unit)
     val style = SpanStyle(
         fontSize = MaterialTheme.typography.bodyMedium.fontSize,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     return buildAnnotatedString {
+        withStyle(style) { append(prefix) }
         append(number)
         withStyle(style) { append(removePrefix(number)) }
     }
