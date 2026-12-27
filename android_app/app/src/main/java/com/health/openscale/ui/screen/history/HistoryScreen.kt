@@ -635,11 +635,14 @@ private fun GroupHeader(
                     text = stringResource(R.string.history_average, LocaleUtils.formatMeasurement(average, single.unit, computed = true)),
                     style = style,
                     color = color,
-                    modifier = Modifier.padding(end = 18.dp),
+                    // Ends above the values, or leaves that place to the button.
+                    modifier = Modifier.padding(end = if (onOpenOptions == null) 18.dp else 48.dp),
                 )
             }
         }
-        if (onOpenOptions != null) Box(Modifier.offset(x = DisplayOptionsInset)) {
+        // Ends above the values. With two columns their names are there, so it moves to the edge.
+        val inset = if (single == null || group.isEmpty()) 0.dp else ValueEndInset
+        if (onOpenOptions != null) Box(Modifier.offset(x = DisplayOptionsInset - inset)) {
             HeaderAction(
                 icon = Icons.Outlined.Tune,
                 description = stringResource(R.string.display_options),
@@ -651,6 +654,9 @@ private fun GroupHeader(
 }
 
 private val ComparedValueWidth = 116.dp
+
+/** From the edge of a row to the last digit or unit of its value. */
+private val ValueEndInset = 35.dp
 
 @Composable
 private fun HistoryRow(
