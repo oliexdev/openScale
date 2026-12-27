@@ -60,6 +60,14 @@ class HealthKeep280HandlerTest {
     }
 
     @Test
+    fun `reads the live weight in the HPS-8007 frame layout`() {
+        val liveFrame = hex("09 07 00 A2 01 0B 01 24 F8 00 00 00 00 00 00 00 00 00 00 1E")
+
+        assertThat(HealthKeep280Handler.liveStatusOf(liveFrame)).isEqualTo(0x01)
+        assertThat(HealthKeep280Handler.liveWeightKg(liveFrame)).isWithin(0.01f).of(75.00f)
+    }
+
+    @Test
     fun `the two frame layouts do not share an offset`() {
         // Reading the final frame with the live offset shifts the weight by one byte, which is
         // exactly the regression the separate accessors guard against.

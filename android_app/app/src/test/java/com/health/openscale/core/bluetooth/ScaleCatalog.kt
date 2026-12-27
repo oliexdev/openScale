@@ -221,6 +221,7 @@ object ScaleCatalog {
         device("A&D_UC-352BLE_123456", uuid16(0x181D)) claimedBy PlainSigScaleHandler::class.java,
         device("LEFU_SCALE CF376", uuid16(0x181D), uuid16(0x181C)) claimedBy PlainSigScaleHandler::class.java,
         device("HEALTHKEEP 280") claimedBy HealthKeep280Handler::class.java,
+        device("HPS-8007", SERVICE_FFB0) claimedBy HealthKeep280Handler::class.java,
         device("AE BS-06") claimedBy ActiveEraBF06Handler::class.java,
         device("AFU-BH-TZ-B1", uuid16(0xFC50)) claimedBy AfuB1Handler::class.java,
         device("AFU-WL-TZ-A1", uuid16(0xFFB0)) claimedBy AfuA1Handler::class.java,
