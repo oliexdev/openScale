@@ -212,7 +212,8 @@ class StoreScreenshotTest {
 
         shell("cmd uimode night no")
         setLocale("ja")
-        open(R.string.route_title_overview)
+        open(R.string.route_title_settings)
+        click(R.string.settings_language_label)
         capture(8)
     }
 
@@ -664,7 +665,7 @@ interface ScreenshotBluetoothModule {
     fun bind(impl: FakeBluetoothFacade): BluetoothFacade
 }
 
-/** Offers the devices of the original store screenshot instead of a real BLE scan. */
+/** Offers a few well-known scales and other devices instead of a real BLE scan. */
 @Singleton
 class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFactory) : BluetoothFacade {
     private fun device(name: String, address: String, rssi: Int) =
@@ -694,6 +695,8 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override fun startScan(durationMs: Long) {
         scannedDevices.value = listOf(
             scale,
+            device("MIBFS", "5C:CA:D3:4E:A1:07", -58),
+            device("YUNMAI-ISM2-W", "0C:B2:B7:39:6F:D2", -71),
             device("LE-Bose Micro SoundLink", "60:AB:D2:CF:16:3A", -69),
             device("Samsung QN90BA 75", "D0:C2:4E:25:BF:A7", -86),
         )
