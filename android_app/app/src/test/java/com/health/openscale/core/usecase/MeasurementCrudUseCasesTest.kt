@@ -331,7 +331,7 @@ class MeasurementCrudUseCasesTest {
         assertThat(valuesOf(id, fatId).single().floatValue).isEqualTo(22f)
     }
 
-    /** A user whose missing leg makes the scale show 81.4 % of the full weight. */
+    /** A user whose missing leg makes the scale show 84 % of the full weight. */
     private suspend fun insertAmputee(): Int = repo.insertUser(
         User(
             name = "a", birthDate = 0L, gender = GenderType.MALE, heightCm = 175f,
@@ -348,7 +348,7 @@ class MeasurementCrudUseCasesTest {
         val bmiId = typeId(MeasurementType.BMI)
         val id = crud.saveMeasurement(
             Measurement(userId = userId, timestamp = timestamp),
-            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 84f)),
         ).getOrThrow()
 
         crud.updateMeasurement(Measurement(id = id, userId = amputee, timestamp = timestamp)).getOrThrow()
@@ -359,7 +359,7 @@ class MeasurementCrudUseCasesTest {
         assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(100f)
 
         crud.updateMeasurement(Measurement(id = id, userId = userId, timestamp = timestamp)).getOrThrow()
-        assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(81.4f)
+        assertThat(valuesOf(id, weightId).single().floatValue!!).isWithin(0.01f).of(84f)
     }
 
     @Test
@@ -367,7 +367,7 @@ class MeasurementCrudUseCasesTest {
         val timestamp = 1_700_000_000_000L
         val id = crud.saveMeasurement(
             Measurement(userId = userId, timestamp = timestamp),
-            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 84f)),
         ).getOrThrow()
 
         crud.updateMeasurement(
@@ -383,7 +383,7 @@ class MeasurementCrudUseCasesTest {
         val user = insertAmputee()
         val id = crud.saveMeasurement(
             Measurement(userId = user, timestamp = 1_700_000_000_000L),
-            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 81.4f)),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 84f)),
         ).getOrThrow()
         val snapshot = repo.getMeasurementWithValuesById(id).first()!!
         crud.deleteMeasurement(snapshot.measurement).getOrThrow()
