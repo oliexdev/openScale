@@ -17,6 +17,8 @@
  */
 package com.health.openscale.ui.screen.history
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,9 +38,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -48,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,9 +62,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,6 +184,14 @@ fun HistoryScreen(
         listOfNotNull(type, selectableTypes.find { it.id == comparedTypeId && it != type }).map { HistoryValue(it, items) }
     }
 
+    // Derived values follow another one, so their curve would say the same twice.
+    val suggestions = remember(items, type, selectableTypes) {
+        selectableTypes
+            .filter { it != type && !it.isDerived && items.asSequence().filter { item -> item.numberOf(it) != null }.take(2).count() == 2 }
+            .sortedByDescending { it.isPinned }
+            .take(3)
+    }
+
     AppPage(
         title = stringResource(R.string.route_title_history),
         subtitle = { HeaderSubtitle(filter.rangeTitle()) },
@@ -191,8 +212,9 @@ fun HistoryScreen(
                 level = filter.level,
                 userContext = userContext,
                 sharedViewModel = sharedViewModel,
-                canCompare = selectableTypes.size > 1,
+                suggestions = suggestions.takeIf { selectableTypes.size > 1 },
                 onPick = { pickedSlot = it },
+                onCompare = { comparedTypeId = it.id },
                 onEndComparison = { comparedTypeId = null },
             )
         }
@@ -362,6 +384,7 @@ private fun HistoryItem(content: @Composable () -> Unit) {
     Box(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = PagePadding)) { content() }
 }
 
+/** @param suggestions what the free place beside a single value offers to compare; null without that place. */
 @Composable
 private fun ValueCards(
     values: List<HistoryValue>,
@@ -369,11 +392,11 @@ private fun ValueCards(
     level: AggregationLevel,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
-    canCompare: Boolean,
+    suggestions: List<MeasurementType>?,
     onPick: (slot: Int) -> Unit,
+    onCompare: (MeasurementType) -> Unit,
     onEndComparison: () -> Unit,
 ) {
-    val isComparing = values.size > 1
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,55 +411,95 @@ private fun ValueCards(
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            TypeIcon(value.type, size = 36.dp)
-                            Text(
-                                text = value.type.getDisplayName(LocalContext.current),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                            )
-                            if (slot == 0) {
-                                Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
-                            } else {
-                                IconButton(onClick = onEndComparison, modifier = Modifier.size(36.dp)) {
-                                    Icon(Icons.Default.Close, stringResource(R.string.history_end_comparison), Modifier.size(20.dp))
-                                }
+                        TypeIcon(value.type, size = 36.dp)
+                        Text(
+                            text = value.type.getDisplayName(LocalContext.current),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                        )
+                        if (slot == 0) {
+                            Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
+                        } else {
+                            IconButton(onClick = onEndComparison, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Close, stringResource(R.string.history_end_comparison), Modifier.size(20.dp))
                             }
                         }
-                        if (!isComparing && canCompare) {
-                            TextButton(
-                                onClick = { onPick(1) },
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                modifier = Modifier.height(36.dp),
-                            ) { Text(stringResource(R.string.history_compare)) }
-                        }
                     }
-                    val reading = @Composable {
-                        ValueWithMark(
-                            text = shownValue?.number?.let {
-                                LocaleUtils.formatMeasurement(it, value.type.unit, computed = shown.isAggregated)
-                            } ?: "–",
-                            check = shownValue?.let {
-                                sharedViewModel.checkValue(it, shown.enriched.measurementWithValues, userContext)
-                            },
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (isComparing) 28.sp else 32.sp),
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        Text(
-                            text = shown?.periodText(level) ?: stringResource(R.string.history_not_measured),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (isComparing || LocalDensity.current.fontScale > 1.3f) {
-                        reading()
-                        PeriodSummary(value, level, Modifier.padding(top = 8.dp))
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
-                            Column(Modifier.weight(1f)) { reading() }
-                            PeriodSummary(value, level, Modifier.weight(1f).padding(end = 8.dp))
+                    ValueWithMark(
+                        text = shownValue?.number?.let {
+                            LocaleUtils.formatMeasurement(it, value.type.unit, computed = shown.isAggregated)
+                        } ?: "–",
+                        check = shownValue?.let {
+                            sharedViewModel.checkValue(it, shown.enriched.measurementWithValues, userContext)
+                        },
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (values.size > 1) 28.sp else 32.sp),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = shown?.periodText(level) ?: stringResource(R.string.history_not_measured),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    PeriodSummary(value, level, Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+        if (values.size == 1 && suggestions != null) {
+            CompareSlot(suggestions, onCompare, onOpenAll = { onPick(1) }, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** The free place for a second value: some to pick right away, and all others behind the plus. */
+@Composable
+private fun CompareSlot(
+    suggestions: List<MeasurementType>,
+    onCompare: (MeasurementType) -> Unit,
+    onOpenAll: () -> Unit,
+    modifier: Modifier,
+) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    Surface(onClick = onOpenAll, shape = RoundedCornerShape(20.dp), color = Color.Transparent, modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .drawBehind {
+                    drawRoundRect(
+                        color = outline,
+                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                        cornerRadius = CornerRadius(19.dp.toPx()),
+                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))),
+                    )
+                }
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            Text(
+                text = stringResource(R.string.history_compare),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            (suggestions + null).chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { type ->
+                        if (type != null) {
+                            val name = type.getDisplayName(LocalContext.current)
+                            Box(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) { onCompare(type) }
+                                    .semantics { contentDescription = name }
+                            ) { TypeIcon(type, size = 48.dp) }
+                        } else {
+                            Box(
+                                modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
                         }
                     }
                 }
