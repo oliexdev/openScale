@@ -96,8 +96,6 @@ import com.health.openscale.ui.screen.components.PageColumn
 import com.health.openscale.ui.screen.components.PagePadding
 import com.health.openscale.ui.screen.components.PrimaryButton
 import com.health.openscale.ui.screen.components.RowGroup
-import com.health.openscale.ui.screen.components.SectionTitle
-import com.health.openscale.ui.screen.components.SectionTitleStyle
 import com.health.openscale.ui.screen.components.TonalButton
 import com.health.openscale.ui.screen.components.TypeIcon
 import com.health.openscale.ui.screen.components.ValueWithMark
@@ -206,11 +204,11 @@ private fun Overview(
                 RecentChart(mainType, points, pickedTime, onPick = { pickedTime = it })
             }
         }
+        val progress = (goals as? UiState.Success)?.data.orEmpty()
+        if (progress.isNotEmpty()) GoalList(progress) { navController.navigate(Routes.userDetail(user.id)) }
     }
     val details: @Composable () -> Unit = {
         ValueList(shown, mainType, pointsByType, userContext, sharedViewModel, openedTypeId, onOpenHistory)
-        val progress = (goals as? UiState.Success)?.data.orEmpty()
-        if (progress.isNotEmpty()) GoalList(progress) { navController.navigate(Routes.userDetail(user.id)) }
     }
 
     if (layout == WindowLayout.TWO_COLUMNS) {
@@ -401,13 +399,9 @@ private fun MeasurementValueWithType.isShownInOverview(): Boolean =
 
 @Composable
 private fun GoalList(goals: List<GoalProgress>, onClick: () -> Unit) {
-    SectionTitle(
-        text = stringResource(R.string.overview_goals),
-        style = SectionTitleStyle.LARGE,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-    )
     Column(
         Modifier
+            .padding(vertical = 8.dp)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .clickable(onClickLabel = stringResource(R.string.user_detail_edit_user_title), onClick = onClick)
