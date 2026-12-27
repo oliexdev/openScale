@@ -115,8 +115,7 @@ android {
         }
 
         create("beta") {
-            initWith(getByName("debug"))
-            signingConfig = signingConfigs.getByName("debug")
+            initWith(getByName("release"))
             applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
             manifestPlaceholders["appName"] = "openScale beta"
