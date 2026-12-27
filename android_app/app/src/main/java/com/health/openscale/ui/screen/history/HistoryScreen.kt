@@ -17,19 +17,17 @@
  */
 package com.health.openscale.ui.screen.history
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,13 +42,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,11 +59,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,12 +86,10 @@ import com.health.openscale.ui.navigation.Routes
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.ChartSeries
 import com.health.openscale.ui.screen.components.DisplayOption
-import com.health.openscale.ui.screen.components.DisplayOptionsInset
-import com.health.openscale.ui.screen.components.DisplayOptionsSheet
+import com.health.openscale.ui.screen.components.DisplayOptionsAction
 import com.health.openscale.ui.screen.components.EmptyMessage
 import com.health.openscale.ui.screen.components.GroupRow
 import com.health.openscale.ui.screen.components.GroupedRowSpacing
-import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.LineChart
 import com.health.openscale.ui.screen.components.OptionSheet
@@ -122,6 +115,11 @@ private class HistoryValue(val type: MeasurementType, items: List<AggregatedMeas
         item.numberOf(type)?.let { TrendPoint(item.measurement.timestamp, it) }
     }.sortedBy { it.time }
     val change: Float? = if (points.size > 1) points.last().value - points.first().value else null
+
+    /** An average counts as often as it has measurements, so that grouping hardly changes the result. */
+    val average: Float? = items.filter { it.numberOf(type) != null }.takeIf { it.isNotEmpty() }?.let { measured ->
+        (measured.sumOf { it.numberOf(type)!!.toDouble() * it.aggregatedFromCount } / measured.sumOf { it.aggregatedFromCount }).toFloat()
+    }
 }
 
 private fun AggregatedMeasurement.numberOf(type: MeasurementType): Float? =
@@ -163,7 +161,6 @@ fun HistoryScreen(
     var typeId by rememberSaveable { mutableStateOf(initialTypeId) }
     var comparedTypeId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pickedSlot by remember { mutableStateOf<Int?>(null) }
-    var isOptionsOpen by remember { mutableStateOf(false) }
     var selectedTime by rememberSaveable(filter) { mutableStateOf<Long?>(null) }
 
     val type = selectableTypes.find { it.id == typeId }
@@ -176,10 +173,9 @@ fun HistoryScreen(
 
     AppPage(
         title = stringResource(R.string.route_title_history),
-        subtitle = {
-            HistorySubtitle(filter.rangeTitle(), values)
-        },
+        subtitle = { HeaderSubtitle(filter.rangeTitle()) },
         onBack = onBack,
+        actions = { if (!isFixedPeriod) HistoryOptions(sharedViewModel, isComparing = values.size > 1) },
     ) {
         if (state is UiState.Loading || type == null) return@AppPage
         val shownItems = remember(items, values) {
@@ -187,7 +183,6 @@ fun HistoryScreen(
         }
         val selected = shownItems.find { it.measurement.timestamp == selectedTime }
 
-        val openOptions = if (isFixedPeriod) null else ({ isOptionsOpen = true })
         val layout = windowLayout()
         val cards = @Composable {
             ValueCards(
@@ -222,7 +217,6 @@ fun HistoryScreen(
                 selected = selected,
                 userContext = userContext,
                 sharedViewModel = sharedViewModel,
-                onOpenOptions = openOptions,
                 onOpen = { item ->
                     if (filter.level == AggregationLevel.NONE) {
                         navController.navigate(Routes.measurement(item.measurement.id))
@@ -238,10 +232,6 @@ fun HistoryScreen(
             HistoryList(Modifier.fillMaxSize()) {
                 item(key = "values") { HistoryItem(cards) }
                 if (shownItems.isEmpty()) {
-                    // Without it there would be no way back to a period with measurements.
-                    item(key = "header-0") {
-                        HistoryItem { GroupHeader(shownItems, values, filter.level, showNames = false, openOptions) }
-                    }
                     item(key = "empty") { EmptyMessage(stringResource(R.string.history_no_data)) }
                 } else {
                     item(key = "chart") { HistoryItem(chart) }
@@ -264,7 +254,6 @@ fun HistoryScreen(
         }
     }
 
-    HistoryOptions(isOptionsOpen, onClose = { isOptionsOpen = false }, sharedViewModel, isComparing = values.size > 1)
     pickedSlot?.let { slot ->
         OptionSheet(
             title = stringResource(if (slot == 0) R.string.history_choose_value else R.string.history_choose_second_value),
@@ -288,26 +277,10 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistorySubtitle(period: String, values: List<HistoryValue>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HeaderSubtitle(period)
-        values.forEach { value ->
-            if (value.change != null) {
-                HeaderSubtitle(
-                    text = LocaleUtils.formatChange(value.change, value.type.unit),
-                    color = if (values.size > 1) MaterialTheme.colorScheme.lineColor(value.type.color)
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistoryOptions(isOpen: Boolean, onClose: () -> Unit, sharedViewModel: SharedViewModel, isComparing: Boolean) {
+private fun RowScope.HistoryOptions(sharedViewModel: SharedViewModel, isComparing: Boolean) {
     val scope = rememberCoroutineScope()
     val options = rememberChartOptions(sharedViewModel)
-    DisplayOptionsSheet(isOpen, onClose, HISTORY_SCREEN_CONTEXT, sharedViewModel) {
+    DisplayOptionsAction(HISTORY_SCREEN_CONTEXT, sharedViewModel) {
         DisplayOption(stringResource(R.string.display_in_chart)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChartChip(R.string.display_data_points, options.showDots) {
@@ -400,6 +373,7 @@ private fun ValueCards(
     onPick: (slot: Int) -> Unit,
     onEndComparison: () -> Unit,
 ) {
+    val isComparing = values.size > 1
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -414,61 +388,91 @@ private fun ValueCards(
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TypeIcon(value.type, size = 36.dp)
-                        Text(
-                            text = value.type.getDisplayName(LocalContext.current),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
-                        )
-                        if (slot == 0) {
-                            Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
-                        } else {
-                            IconButton(onClick = onEndComparison, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.Close, stringResource(R.string.history_end_comparison), Modifier.size(20.dp))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            TypeIcon(value.type, size = 36.dp)
+                            Text(
+                                text = value.type.getDisplayName(LocalContext.current),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                            )
+                            if (slot == 0) {
+                                Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
+                            } else {
+                                IconButton(onClick = onEndComparison, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.Close, stringResource(R.string.history_end_comparison), Modifier.size(20.dp))
+                                }
                             }
                         }
+                        if (!isComparing && canCompare) {
+                            TextButton(
+                                onClick = { onPick(1) },
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.height(36.dp),
+                            ) { Text(stringResource(R.string.history_compare)) }
+                        }
                     }
-                    ValueWithMark(
-                        text = shownValue?.number?.let {
-                            LocaleUtils.formatMeasurement(it, value.type.unit, computed = shown.isAggregated)
-                        } ?: "–",
-                        check = shownValue?.let {
-                            sharedViewModel.checkValue(it, shown.enriched.measurementWithValues, userContext)
-                        },
-                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (values.size > 1) 28.sp else 32.sp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Text(
-                        text = shown?.periodText(level) ?: stringResource(R.string.history_not_measured),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val reading = @Composable {
+                        ValueWithMark(
+                            text = shownValue?.number?.let {
+                                LocaleUtils.formatMeasurement(it, value.type.unit, computed = shown.isAggregated)
+                            } ?: "–",
+                            check = shownValue?.let {
+                                sharedViewModel.checkValue(it, shown.enriched.measurementWithValues, userContext)
+                            },
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (isComparing) 28.sp else 32.sp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        Text(
+                            text = shown?.periodText(level) ?: stringResource(R.string.history_not_measured),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isComparing || LocalDensity.current.fontScale > 1.3f) {
+                        reading()
+                        PeriodSummary(value, level, Modifier.padding(top = 8.dp))
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+                            Column(Modifier.weight(1f)) { reading() }
+                            PeriodSummary(value, level, Modifier.weight(1f).padding(end = 8.dp))
+                        }
+                    }
                 }
             }
         }
-        if (values.size == 1 && canCompare) CompareSlot(Modifier.weight(1f).fillMaxHeight()) { onPick(1) }
     }
 }
 
+/** What the shown period tells about a value; a single reading has nothing to add. */
 @Composable
-private fun CompareSlot(modifier: Modifier, onClick: () -> Unit) {
-    val outline = MaterialTheme.colorScheme.outline
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Color.Transparent, modifier = modifier) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(1.dp)) {
-                drawRoundRect(
-                    color = outline,
-                    cornerRadius = CornerRadius(20.dp.toPx()),
-                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
+private fun PeriodSummary(value: HistoryValue, level: AggregationLevel, modifier: Modifier) {
+    val change = value.change ?: return
+    val average = value.average ?: return
+    val unit = value.type.unit
+    val isAverage = level != AggregationLevel.NONE
+    Column(modifier) {
+        listOf(
+            R.string.history_change to LocaleUtils.formatChange(change, unit, computed = isAverage),
+            R.string.statistics_label_average to LocaleUtils.formatMeasurement(average, unit, computed = true),
+            R.string.statistics_label_min to LocaleUtils.formatMeasurement(value.points.minOf { it.value }, unit, computed = isAverage),
+            R.string.statistics_label_max to LocaleUtils.formatMeasurement(value.points.maxOf { it.value }, unit, computed = isAverage),
+        ).forEach { (labelResId, text) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(labelResId),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            Text(
-                text = stringResource(R.string.history_compare),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -562,7 +566,6 @@ private fun LazyListScope.historyRows(
     selected: AggregatedMeasurement?,
     userContext: UserEvaluationContext?,
     sharedViewModel: SharedViewModel,
-    onOpenOptions: (() -> Unit)?,
     onOpen: (AggregatedMeasurement) -> Unit,
 ) {
     val groups = if (level == AggregationLevel.NONE) {
@@ -572,7 +575,7 @@ private fun LazyListScope.historyRows(
     }
     groups.forEachIndexed { groupIndex, group ->
         item(key = "header-$groupIndex") {
-            HistoryItem { GroupHeader(group, values, level, showNames = groupIndex == 0, onOpenOptions.takeIf { groupIndex == 0 }) }
+            HistoryItem { GroupHeader(group, values, level, showNames = groupIndex == 0) }
         }
         itemsIndexed(group, key = { _, item -> "${item.measurement.id}-${item.periodKey}" }) { index, item ->
             HistoryItem {
@@ -598,65 +601,48 @@ private fun GroupHeader(
     values: List<HistoryValue>,
     level: AggregationLevel,
     showNames: Boolean,
-    onOpenOptions: (() -> Unit)?,
 ) {
     val single = values.singleOrNull()?.type
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SectionTitle(
-                text = if (level == AggregationLevel.NONE) {
-                    group.firstOrNull()?.let { LocaleUtils.toLocalDate(it.measurement.timestamp).format(LocaleUtils.dateFormatter("MMMy")) }.orEmpty()
-                } else {
-                    stringResource(level.displayNameResId)
-                },
-                style = SectionTitleStyle.LARGE,
-                modifier = Modifier.weight(1f),
-            )
-            val style = MaterialTheme.typography.bodyMedium
-            val color = MaterialTheme.colorScheme.onSurfaceVariant
-            if (single == null) {
-                if (showNames) values.forEach {
-                    Text(
-                        text = it.type.getDisplayName(LocalContext.current),
-                        style = style,
-                        color = color,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(ComparedValueWidth).padding(end = 18.dp),
-                    )
-                }
-            } else if (level == AggregationLevel.NONE && group.size > 1) {
-                val average = remember(group, single) { group.mapNotNull { it.numberOf(single) }.average().toFloat() }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionTitle(
+            text = if (level == AggregationLevel.NONE) {
+                LocaleUtils.toLocalDate(group.first().measurement.timestamp).format(LocaleUtils.dateFormatter("MMMy"))
+            } else {
+                stringResource(level.displayNameResId)
+            },
+            style = SectionTitleStyle.LARGE,
+            modifier = Modifier.weight(1f),
+        )
+        val style = MaterialTheme.typography.bodyMedium
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (single == null) {
+            if (showNames) values.forEach {
                 Text(
-                    text = stringResource(R.string.history_average, LocaleUtils.formatMeasurement(average, single.unit, computed = true)),
+                    text = it.type.getDisplayName(LocalContext.current),
                     style = style,
                     color = color,
-                    // Ends above the values, or leaves that place to the button.
-                    modifier = Modifier.padding(end = if (onOpenOptions == null) 18.dp else 48.dp),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(ComparedValueWidth).padding(end = 18.dp),
                 )
             }
-        }
-        // Ends above the values. With two columns their names are there, so it moves to the edge.
-        val inset = if (single == null || group.isEmpty()) 0.dp else ValueEndInset
-        if (onOpenOptions != null) Box(Modifier.offset(x = DisplayOptionsInset - inset)) {
-            HeaderAction(
-                icon = Icons.Outlined.Tune,
-                description = stringResource(R.string.display_options),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = onOpenOptions,
+        } else if (level == AggregationLevel.NONE && group.size > 1) {
+            val average = remember(group, single) { group.mapNotNull { it.numberOf(single) }.average().toFloat() }
+            Text(
+                text = stringResource(R.string.history_average, LocaleUtils.formatMeasurement(average, single.unit, computed = true)),
+                style = style,
+                color = color,
+                modifier = Modifier.padding(end = 18.dp),
             )
         }
     }
 }
 
 private val ComparedValueWidth = 116.dp
-
-/** From the edge of a row to the last digit or unit of its value. */
-private val ValueEndInset = 35.dp
 
 @Composable
 private fun HistoryRow(

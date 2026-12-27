@@ -744,6 +744,7 @@
     <string name="history_choose_second_value">Compare with</string>
     <string name="history_no_data">No measurement in this period</string>
     <string name="history_average">Average %1$s</string>
+    <string name="history_change">Change</string>
     <string name="history_chart_desc">History of %1$s, tap for single measurements</string>
     <string name="history_not_measured">Not measured</string>
     <string name="display_options">Display options</string>
