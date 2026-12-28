@@ -30,9 +30,9 @@ import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
- * Tests for [RunstarR5Handler]. The frames are real captures: variant B from the FG2431WB
- * log in issue #1443 and from a 76.90 kg weigh-in, variant A synthesised in the layout
- * documented in PR #1337.
+ * Tests for [RunstarR5Handler]. The `AC 27` frames are real captures from the FG2431WB logs in
+ * issue #1443; the locked frame and the stored record use the same 20-byte layout documented in
+ * [TaylorBIAHandler]. Variant A is synthesised in the layout documented in PR #1337.
  */
 class RunstarR5HandlerTest {
 
@@ -41,22 +41,26 @@ class RunstarR5HandlerTest {
 
     private val notify = uuid16(0xFFB2)
 
-    // AC 27 00 69 2C 8C …: 0x692C8C - 0x680000 = 76940 g = 76.94 kg.
-    private val variantB = hex("AC 27 00 69 2C 8C 02 00 00 01 00 00 00 00 00 00 02 D5 1B")
+    // AC 27 00 69 2C 8C … D5 1B: 0x692C8C - 0x680000 = 76940 g = 76.94 kg, display not locked.
+    private val unlocked = hex("AC 27 00 69 2C 8C 02 00 00 01 00 00 00 00 00 00 00 02 D5 1B")
     // Empty scale from the issue #1443 log: weight 0x680000 = 0 kg.
-    private val variantBEmpty = hex("AC 27 00 68 00 00 02 00 00 01 00 00 00 00 00 00 00 02 D5 02")
+    private val empty = hex("AC 27 00 68 00 00 02 00 00 01 00 00 00 00 00 00 00 02 D5 02")
+    // Byte 2 bit 7 set: the display has locked at 81.96 kg.
+    private val locked = hex("AC 27 80 69 40 28 02 00 00 01 00 00 00 00 00 00 00 02 D5 0B")
+    // Stored record (type 0xD8): shares the header, but bytes 3..5 hold a timestamp.
+    private val storedRecord = hex("AC 27 00 6A B0 4E E1 80 68 18 F6 00 00 00 01 00 00 24 D8 1C")
 
-    // Variant A: 20 bytes, 0xA2 marker in byte 3, mode in byte 4, weight in bytes 6..8.
+    // Variant A: 0xA2 marker in byte 3, mode in byte 4, weight in bytes 6..8.
     private val variantA = hex("AC 27 00 A2 02 00 69 2C 8C 00 00 00 00 00 00 00 00 00 00 00")
 
     @Test
     fun `publishes the final weight from an FG2431WB frame after it repeats`() {
         val (handler, callbacks) = connected()
 
-        repeat(4) { handler.handleNotification(notify, variantB) }
+        repeat(4) { handler.handleNotification(notify, unlocked) }
         assertThat(callbacks.published).isEmpty() // still settling
 
-        handler.handleNotification(notify, variantB)
+        handler.handleNotification(notify, unlocked)
 
         val measurement = callbacks.published.single()
         assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-3f).of(76.94f)
@@ -64,12 +68,40 @@ class RunstarR5HandlerTest {
     }
 
     @Test
+    fun `publishes a locked frame right away`() {
+        val (handler, callbacks) = connected()
+
+        handler.handleNotification(notify, locked)
+
+        val measurement = callbacks.published.single()
+        assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-3f).of(81.96f)
+    }
+
+    @Test
     fun `ignores empty-scale frames and intermediate weights`() {
         val (handler, callbacks) = connected()
 
-        repeat(10) { handler.handleNotification(notify, variantBEmpty) }
-        // Same layout with 76.94 kg repeated only twice, as the ramping values in #1443 were.
-        repeat(2) { handler.handleNotification(notify, variantB) }
+        repeat(10) { handler.handleNotification(notify, empty) }
+        repeat(2) { handler.handleNotification(notify, unlocked) }
+
+        assertThat(callbacks.published).isEmpty()
+    }
+
+    @Test
+    fun `ignores stored records even when repeated`() {
+        val (handler, callbacks) = connected()
+
+        repeat(10) { handler.handleNotification(notify, storedRecord) }
+
+        assertThat(callbacks.published).isEmpty()
+    }
+
+    @Test
+    fun `rejects a live-weight frame with a bad checksum`() {
+        val (handler, callbacks) = connected()
+        val corrupt = unlocked.copyOf().also { it[19] = (it[19] + 1).toByte() }
+
+        repeat(10) { handler.handleNotification(notify, corrupt) }
 
         assertThat(callbacks.published).isEmpty()
     }
@@ -89,7 +121,7 @@ class RunstarR5HandlerTest {
         val (handler, callbacks) = connected()
         val writeChar = uuid16(0xFFB1)
 
-        repeat(6) { handler.handleNotification(writeChar, variantB) }
+        repeat(6) { handler.handleNotification(writeChar, unlocked) }
 
         assertThat(callbacks.published).isEmpty()
     }

@@ -39,9 +39,13 @@ import com.health.openscale.core.data.Kg
  * - Initialization sequence matches the observed Runstar session exactly
  * - Variant A: 20-byte frames with a 0xA2 marker in byte 3, weight in bytes 6..8 and a
  *   mode in byte 4 (0x01 measuring, 0x02 stable). See PR #1337.
- * - Variant B (FG2431WB and others): 19- or 20-byte frames `AC 27 00 <weight 3 bytes> 02 …`,
- *   weight 24-bit big-endian in bytes 3..5, byte 6 is always 0x02 and is not a stability
- *   flag. The measurement is stable once the same raw weight is repeated (issue #1443).
+ * - The 20-byte `AC 27` protocol documented in [TaylorBIAHandler] is used by the FG2431WB
+ *   and other units (issue #1443): `AC 27 <status> <weight:3> … <type @18> <checksum @19>`.
+ *   Byte 2 bit 7 is set once the display locks, the weight is the 24-bit big-endian word in
+ *   bytes 3..5 (minus 0x680000, grams). Byte 18 is the frame type: only 0xD5 is a live weight,
+ *   a stored record (0xD8) shares the header but carries a timestamp there. Byte 19 holds the
+ *   low five bits of the sum over bytes 2..18. Units that never lock their display are
+ *   published once the same weight has repeated a few frames in a row.
  * - Captured BLE traffic exposed weight only; body-composition values were not observed on the
  *   accessible characteristics, so this handler intentionally implements weight-only support
  *
@@ -70,8 +74,10 @@ class RunstarR5Handler : ScaleDeviceHandler() {
         )
 
         private const val WEIGHT_RAW_BASE = 0x680000
-        // Variant B frames arrive roughly four times a second. Intermediate values repeat
-        // fewer times (capture in issue #1443: 4, 2, 2, then 26 frames at the final weight).
+        // Frames of the AC 27 layout arrive roughly four times a second, and the log prints
+        // every frame twice (adapter + handler). In the #1443 capture the final weight
+        // arrived 13 times in a row; no intermediate value repeated back to back. Units that
+        // never lock their display are published once the same weight repeated this often.
         private const val CLASSIC_STABLE_REPEATS = 5
     }
 
@@ -136,18 +142,24 @@ class RunstarR5Handler : ScaleDeviceHandler() {
             return
         }
 
-        // Variant B: AC 27 00 header, weight at bytes 3..5 (FG2431WB, issue #1443).
-        if (data.size >= 7 &&
+        // AC 27 layout (FG2431WB, issue #1443): live weight only (type 0xD5), checksum over
+        // bytes 2..18 in the low five bits of byte 19.
+        if (data.size == 20 &&
             data[0] == 0xAC.toByte() &&
             data[1] == 0x27.toByte() &&
-            data[2] == 0x00.toByte()
+            data[18] == 0xD5.toByte() &&
+            isChecksumValid(data)
         ) {
-            onClassicFrame(data, user)
+            onClassicFrame(data, locked = (data[2].toInt() and 0x80) != 0, user)
             return
         }
 
         logD("Unhandled Runstar frame ${data.toHexPreview(20)}")
     }
+
+    /** The scale keeps only the low five bits of the sum over bytes 2..18. */
+    private fun isChecksumValid(data: ByteArray): Boolean =
+        ((2..18).sumOf { data[it].toInt() and 0xFF } and 0x1F) == (data[19].toInt() and 0x1F)
 
     override fun onDisconnected() {
         lastClassicRaw = null
@@ -174,7 +186,7 @@ class RunstarR5Handler : ScaleDeviceHandler() {
         }
     }
 
-    private fun onClassicFrame(data: ByteArray, user: ScaleUser) {
+    private fun onClassicFrame(data: ByteArray, locked: Boolean, user: ScaleUser) {
         val rawWeight = u24be(data, 3)
         // 0 kg means the scale is empty or still settling.
         if (rawWeight <= WEIGHT_RAW_BASE) {
@@ -191,7 +203,7 @@ class RunstarR5Handler : ScaleDeviceHandler() {
         }
 
         val weightKg = decodeWeightKg(rawWeight)
-        if (classicRepeatCount < CLASSIC_STABLE_REPEATS) {
+        if (!locked && classicRepeatCount < CLASSIC_STABLE_REPEATS) {
             if (kotlin.math.abs(weightKg - lastPreviewWeightKg) >= 0.05f) {
                 userInfo(R.string.bluetooth_scale_info_measuring_weight, weightKg)
                 lastPreviewWeightKg = weightKg
