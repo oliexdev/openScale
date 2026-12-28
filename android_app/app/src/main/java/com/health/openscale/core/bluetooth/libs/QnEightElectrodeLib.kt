@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.bluetooth.libs
 
+import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -44,6 +45,9 @@ object QnEightElectrodeLib {
 
     data class Composition(val fatKg: Segments, val muscleKg: Segments)
 
+    /** Resistances averaged over the weigh-ins so far; [history] is the input for the next one. */
+    data class Average(val ohm20kHz: Segments, val ohm100kHz: Segments, val history: String)
+
     /**
      * [payload] is the record without header and checksum, little-endian: user index, weight
      * (0.01 kg), then a 20 kHz / 100 kHz pair (0.1 ohm) for each arm, each leg and the trunk.
@@ -69,13 +73,66 @@ object QnEightElectrodeLib {
     }
 
     /**
-     * Segment masses for the whole-body [fatPercent] (above 0), ported from the GE app's
-     * `libyolanda_calc.so` (`calcEightCommonScaleBodyData`, `calcSpecialtyCutMuscle`,
-     * `calcSpecialtyCutFat`), including its rounding of intermediate values. Null, as in the app,
-     * when a resistance is above 700 ohms.
+     * The GE app calculates with averaged resistances, because a single reading varies a lot over the
+     * day. Ported from its `libyolanda_calc.so` (`FilterImpedanceWithModel`): a Kalman filter per
+     * resistance. The second weigh-in counts about half, the tenth 10 %, and later ones down to 3 %.
      *
-     * The app's screen differs by some percent, because it also smooths the resistances over
-     * earlier weigh-ins.
+     * [history] holds a value and its variance for each resistance, then the BMI; null at first.
+     * shortcut: a weigh-in later deleted or given to another user stays in the average, store the
+     * history per weigh-in to undo it.
+     */
+    fun average(
+        history: String?, weightKg: Float, heightCm: Float, age: Int, isMale: Boolean,
+        ohm20kHz: Segments, ohm100kHz: Segments,
+    ): Average {
+        val weight = weightKg.toDouble()
+        val height = heightCm.toDouble()
+        val bmi = weight / (height * height) * 10000
+        val ohm = ohm20kHz.toArray() + ohm100kHz.toArray()
+        val torsoTrust = correctTorso(ohm, weight, height, age, isMale)
+
+        val old = history?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 21 }
+        val variances = ohm.indices.map { i ->
+            if (old == null) return@map 1.0
+            val expected = old[2 * i] + OHM_PER_BMI[i] * (bmi - old.last())
+            val variance = old[2 * i + 1] + 0.001
+            val gain = variance / (variance + 1 / (torsoTrust[i] ?: 0.9))
+            ohm[i] = expected + gain * (ohm[i] - expected)
+            variance * (1 - gain)
+        }
+        fun segments(first: Int) = List(5) { tenths(ohm[first + it]).toFloat() }
+            .let { (leftArm, rightArm, torso, leftLeg, rightLeg) -> Segments(leftArm, rightArm, torso, leftLeg, rightLeg) }
+        return Average(
+            segments(0), segments(5),
+            ohm.indices.joinToString("") { "%.2f,%.5f,".format(Locale.ROOT, ohm[it], variances[it]) } +
+                "%.2f".format(Locale.ROOT, bmi)
+        )
+    }
+
+    /**
+     * Pulls implausible torso resistances in [ohm] (20 kHz, then 100 kHz) towards the ones expected
+     * from the other segments. Returns by index how far the measured ones are trusted, from 0.05 to 1.
+     */
+    private fun correctTorso(ohm: DoubleArray, weight: Double, height: Double, age: Int, isMale: Boolean): Map<Int, Double> {
+        val armsToLegs = (ohm[0] + ohm[1]) / (ohm[3] + ohm[4])
+        val expectedLow =
+            if (isMale) 11.9499635 + 0.0381961417 * (ohm[0] + armsToLegs) + 0.0392096129 * age
+            else 29.045139 + 0.0298872628 * ohm[0] - 0.067983829 * height - 2.84880707 * armsToLegs
+        val expectedHigh =
+            if (isMale) 0.91968298 * expectedLow + 0.015478 * weight - 2.54458094
+            else 0.987635016 * expectedLow + 0.023612 * weight - 3.67808294
+        return mapOf(2 to expectedLow, 7 to expectedHigh).mapValues { (i, expected) ->
+            val trust = exp(-((expected - ohm[i]) / 6).pow(2) / 2).coerceAtLeast(0.05)
+            ohm[i] = trust * ohm[i] + (1 - trust) * expected
+            trust
+        }
+    }
+
+    /**
+     * Segment masses for the whole-body [fatPercent] (above 0) and the resistances from [average],
+     * ported from the GE app's `libyolanda_calc.so` (`calcEightCommonScaleBodyData`,
+     * `calcSpecialtyCutMuscle`, `calcSpecialtyCutFat`), including its rounding of intermediate
+     * values. Null, as in the app, when a resistance is above 700 ohms.
      */
     fun composition(
         weightKg: Float, heightCm: Float, age: Int, isMale: Boolean, fatPercent: Float,
@@ -84,26 +141,9 @@ object QnEightElectrodeLib {
         val weight = weightKg.toDouble()
         val height = heightCm.toDouble()
         val bmi = weight / (height * height) * 10000
-        val low = ohm20kHz.toArray()
-        val high = ohm100kHz.toArray()
-        if ((low + high).any { it > 700 }) return null
+        val ohm = ohm20kHz.toArray() + ohm100kHz.toArray()
+        if (ohm.any { it > 700 }) return null
 
-        // Implausible torso resistances are pulled towards the one expected from the other segments.
-        val armsToLegs = (low[0] + low[1]) / (low[3] + low[4])
-        val expectedLow =
-            if (isMale) 11.9499635 + 0.0381961417 * (low[0] + armsToLegs) + 0.0392096129 * age
-            else 29.045139 + 0.0298872628 * low[0] - 0.067983829 * height - 2.84880707 * armsToLegs
-        val expectedHigh =
-            if (isMale) 0.91968298 * expectedLow + 0.015478 * weight - 2.54458094
-            else 0.987635016 * expectedLow + 0.023612 * weight - 3.67808294
-        fun torso(measured: Double, expected: Double): Double {
-            val trust = exp(-((expected - measured) / 6).pow(2) / 2).coerceAtLeast(0.05)
-            return tenths(trust * measured + (1 - trust) * expected)
-        }
-        low[2] = torso(low[2], expectedLow)
-        high[2] = torso(high[2], expectedHigh)
-
-        val ohm = low + high
         val inputs = doubleArrayOf(1.0, height, weight, bmi) + ohm + ohm.map { height * height / it }
         fun DoubleArray.applied() = indices.sumOf { this[it] * inputs[it] }
         fun range(bmi: Double) = if (bmi < 19) 0 else if (bmi < 24) 1 else if (bmi < 31) 2 else 3
@@ -160,6 +200,9 @@ object QnEightElectrodeLib {
 
     /** Metabolic age. shortcut: linear in BMI, typically 2 years off the GE app's, at worst 10. */
     fun metabolicAge(bmi: Float, age: Int): Int = (age + 0.705f * bmi - 17.1f).roundToInt()
+
+    /** Expected change of each resistance per BMI unit. */
+    private val OHM_PER_BMI = doubleArrayOf(-7.35, -6.69, -0.41, -4.62, -4.66, -6.84, -6.17, -0.34, -4.41, -4.45)
 
     // Columns: constant, height (cm), weight (kg), BMI, then the resistances of left arm, right arm,
     // torso, left leg and right leg at 20 kHz and at 100 kHz, then height^2 / resistance likewise.

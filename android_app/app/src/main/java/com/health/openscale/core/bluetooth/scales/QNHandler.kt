@@ -152,8 +152,8 @@ class QNHandler : ScaleDeviceHandler() {
     /** Packets of the 0xB1 result received so far; small MTUs split it. */
     private val resultPackets = mutableListOf<ByteArray>()
 
-    /** Last 0xB1 result: the scale can repeat it, and stays connected for further weigh-ins. */
-    private var lastResult: ByteArray? = null
+    /** Last 0xB1 payload and its result: the scale can repeat it, and stays connected for further weigh-ins. */
+    private var lastResult: Pair<ByteArray, ScaleMeasurement>? = null
 
     /** Flag to track if we've received the protocol type from 0x12 frame. */
     private var hasReceivedProtocolType = false
@@ -498,33 +498,45 @@ class QNHandler : ScaleDeviceHandler() {
             return
         }
 
+        val heightM = user.bodyHeight / 100f
+        val bmi = if (heightM > 0f) record.weightKg / (heightM * heightM) else 0f
+        lastResult?.takeIf { it.first.contentEquals(payload) }?.let { (_, repeated) ->
+            sendResultToDisplay(repeated, record.weightKg, bmi, user.age)
+            return // neither saved nor averaged twice
+        }
+
         val m = ScaleMeasurement().apply {
             userId = user.id
             this[MeasurementType.WEIGHT] = Kg(record.weightKg)
         }
-        val heightM = user.bodyHeight / 100f
-        val bmi = if (heightM > 0f) record.weightKg / (heightM * heightM) else 0f
         if (record.ohm20kHz != null && record.ohm100kHz != null) {
             val male = user.gender.isMale()
             m[MeasurementType.IMPEDANCE] = Ohm(record.ohm100kHz.wholeBodyPath)
             m[MeasurementType.IMPEDANCE_LOW] = Ohm(record.ohm20kHz.wholeBodyPath)
             if (heightM > 0f) {
+                val historyKey = "average-resistance-user-${user.id}"
+                val average = QnEightElectrodeLib.average(
+                    settingsGetString(historyKey),
+                    record.weightKg, user.bodyHeight, user.age, male, record.ohm20kHz, record.ohm100kHz
+                )
                 // The formula expects the foot-to-foot resistance of a 4-electrode scale.
                 val fat = RenphoBodyComposition.bodyFatPercent(
                     record.weightKg, heightM, user.age, male,
-                    (record.ohm20kHz.leftLeg + record.ohm20kHz.rightLeg).toInt()
+                    (average.ohm20kHz.leftLeg + average.ohm20kHz.rightLeg).toInt()
                 )
                 addRenphoComposition(m, record.weightKg, fat, male)
                 QnEightElectrodeLib.composition(
-                    record.weightKg, user.bodyHeight, user.age, male, fat, record.ohm20kHz, record.ohm100kHz
-                )?.let { addSegments(m, it) }
+                    record.weightKg, user.bodyHeight, user.age, male, fat, average.ohm20kHz, average.ohm100kHz
+                )?.let {
+                    addSegments(m, it)
+                    settingsPutString(historyKey, average.history)
+                }
                 m[MeasurementType.VISCERAL_FAT] =
                     QnEightElectrodeLib.visceralFat(record.weightKg, bmi, fat, male).toFloat()
             }
         }
         sendResultToDisplay(m, record.weightKg, bmi, user.age)
-        if (payload.contentEquals(lastResult)) return
-        lastResult = payload
+        lastResult = payload to m
         logD("QN: publishing 8-electrode measurement $record")
         publish(m.snapshot())
         hasPublishedForThisSession = true

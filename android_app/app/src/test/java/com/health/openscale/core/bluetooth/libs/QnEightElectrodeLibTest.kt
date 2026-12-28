@@ -17,6 +17,7 @@
  */
 package com.health.openscale.core.bluetooth.libs
 
+import com.google.common.truth.Correspondence
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.libs.QnEightElectrodeLib.Segments
 import org.junit.Test
@@ -29,8 +30,9 @@ class QnEightElectrodeLibTest {
         ohm20kHz: Segments, ohm100kHz: Segments, muscleKg: Segments, fatKg: Segments, visceralFat: Int,
     ) {
         fun Segments.list() = listOf(leftArm, rightArm, torso, leftLeg, rightLeg)
+        val first = QnEightElectrodeLib.average(null, weightKg, heightCm, age, isMale, ohm20kHz, ohm100kHz)
         val result = QnEightElectrodeLib.composition(
-            weightKg, heightCm, age, isMale, fatPercent, ohm20kHz, ohm100kHz)!!
+            weightKg, heightCm, age, isMale, fatPercent, first.ohm20kHz, first.ohm100kHz)!!
         result.muscleKg.list().zip(muscleKg.list()).forEach { (a, b) -> assertThat(a).isWithin(0.03f).of(b) }
         result.fatKg.list().zip(fatKg.list()).forEach { (a, b) -> assertThat(a).isWithin(0.03f).of(b) }
         val bmi = weightKg / (heightCm * heightCm) * 10000f
@@ -76,6 +78,24 @@ class QnEightElectrodeLibTest {
         fatKg = Segments(1.25f, 1.24f, 11.37f, 3.12f, 3.15f),
         visceralFat = 10,
     )
+
+    @Test
+    fun `resistances are averaged over several weigh-ins`() {
+        fun next(history: String?, weightKg: Float, ohm20kHz: Segments, ohm100kHz: Segments) =
+            QnEightElectrodeLib.average(history, weightKg, 165f, 29, false, ohm20kHz, ohm100kHz).history
+        val first = next(null, 57.50f,
+            Segments(402.5f, 396.1f, 28.4f, 281.7f, 278.3f), Segments(357.8f, 351.9f, 24.9f, 246.6f, 243.2f))
+        val second = next(first, 59.10f,
+            Segments(381.0f, 377.4f, 27.1f, 251.9f, 249.6f), Segments(338.7f, 334.8f, 23.8f, 220.6f, 218.1f))
+        // With an implausible torso resistance, which counts less.
+        val third = next(second, 58.20f,
+            Segments(411.3f, 402.8f, 44.0f, 296.2f, 291.5f), Segments(365.6f, 357.9f, 38.7f, 259.3f, 254.8f))
+        val geApp = "398.54,0.35773,392.35,0.35773,27.58,0.50488,276.87,0.35773,273.40,0.35773," +
+            "354.28,0.35773,348.44,0.35773,24.31,0.49627,242.40,0.35773,238.94,0.35773,21.38"
+        assertThat(third.split(",").map { it.toDouble() })
+            .comparingElementsUsing(Correspondence.tolerance(0.02))
+            .containsExactlyElementsIn(geApp.split(",").map { it.toDouble() }).inOrder()
+    }
 
     @Test
     fun `no segments when a resistance is above 700 ohms`() {

@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import com.google.common.collect.Range
+import com.google.common.truth.Correspondence
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
@@ -558,10 +559,12 @@ class QNHandlerProtocolTest {
         hex("B1 77 01 01 FE 4C 1D") + ByteArray(110) + hex("02 93")
 
     /** Handshake with the made-up person: male, 175 cm, 40 years, 75 kg. */
-    private fun eightElectrodeSession(): Triple<QNHandler, CapturingTransport, CapturingCallbacks> {
+    private fun eightElectrodeSession(
+        settings: InMemorySettings = InMemorySettings(), userId: Int = 1,
+    ): Triple<QNHandler, CapturingTransport, CapturingCallbacks> {
         val birthday = LocalDate.now().minusYears(40).minusDays(40).atStartOfDay(ZoneId.systemDefault())
-        val user = testUser().copy(birthday = Date.from(birthday.toInstant()), bodyHeight = 175f)
-        return newHandler(user, device = advertisement(null, "Fit Plus")).also { (handler, _, _) ->
+        val user = testUser().copy(id = userId, birthday = Date.from(birthday.toInstant()), bodyHeight = 175f)
+        return newHandler(user, device = advertisement(null, "Fit Plus"), settings = settings).also { (handler, _, _) ->
             handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeInfo)
             handler.handleNotification(CHR_T2_NOTIFY, hex("14 0C FF 01 00 01 00 00 07 01 FD 26"))
             handler.handleNotification(CHR_T2_NOTIFY, hex("21 07 FF 01 64 2F BB"))
@@ -620,6 +623,24 @@ class QNHandlerProtocolTest {
         // Each frame is answered, also the repeated one.
         assertThat(transport.writes.map { it.payload[0].toInt() })
             .containsExactly(0x1F, 0x1C, 0x1F, 0x1C, 0x1F, 0x1C).inOrder()
+    }
+
+    @Test
+    fun `8-electrode averages the weigh-ins of each user across connections as the GE app does`() {
+        val settings = InMemorySettings()
+        val secondResult = hex("B1 77 01 01 FE 88 1D 48 0D E0 0B 02 0D 9F 0B 54 0B 00 0A 90 0B 2D 0A 04 01 E0 00") + ByteArray(90) + hex("01 E7")
+        fun muscleKg(userId: Int, result: ByteArray): List<Float> {
+            val (handler, _, callbacks) = eightElectrodeSession(settings, userId)
+            repeat(2) { handler.handleNotification(CHR_T2_NOTIFY, result) } // a repeated result counts once
+            val m = callbacks.published.single()
+            return listOf(QNHandler.MUSCLE_MASS_LEFT_ARM, QNHandler.MUSCLE_MASS_TORSO, QNHandler.MUSCLE_MASS_LEFT_LEG)
+                .map { m[it]!!.value }
+        }
+        fun assertClose(actual: List<Float>, vararg geApp: Float) = assertThat(actual)
+            .comparingElementsUsing(Correspondence.tolerance(0.03)).containsExactlyElementsIn(geApp.toList()).inOrder()
+        assertClose(muscleKg(1, eightElectrodeResult), 3.37f, 27.40f, 10.12f)
+        assertClose(muscleKg(1, secondResult), 3.47f, 28.09f, 9.93f)
+        assertClose(muscleKg(2, secondResult), 3.52f, 28.48f, 9.68f)
     }
 
     @Test
