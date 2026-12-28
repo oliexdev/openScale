@@ -126,7 +126,8 @@ class ScaleMeasurement(
     /**
      * The values as rows, each converted from the key's wire unit into the unit its
      * [MeasurementType] is configured for; the inverse of [fromStored]. [typeFor] returns null
-     * for a key that has no type, which skips the value. `measurementId` is set on insert.
+     * for a key that has no type, which skips the value. So does a percentage the user keeps as a
+     * mass when the scale reported no weight. `measurementId` is set on insert.
      */
     suspend fun toStored(typeFor: suspend (MeasurementType.Key<*>) -> MeasurementType?): List<MeasurementValue> =
         values.mapNotNull { (key, raw) ->
@@ -134,9 +135,10 @@ class ScaleMeasurement(
             when (key.inputType) {
                 InputFieldType.FLOAT -> MeasurementValue(
                     measurementId = 0, typeId = type.id,
-                    floatValue = ConverterUtils.convertFloatValueUnit(
-                        if (raw is UnitValue) raw.value else raw as Float, key.wireUnit, type.unit
-                    )
+                    floatValue = ConverterUtils.convertCompositionValueUnit(
+                        if (raw is UnitValue) raw.value else raw as Float, key.wireUnit, type.unit,
+                        weightKg = this[MeasurementType.WEIGHT]?.value
+                    ) ?: return@mapNotNull null
                 )
                 InputFieldType.INT -> MeasurementValue(
                     measurementId = 0, typeId = type.id, intValue = if (raw is Bpm) raw.value else raw as Int
@@ -160,13 +162,17 @@ class ScaleMeasurement(
          */
         fun fromStored(stored: MeasurementWithValues): ScaleMeasurement {
             val m = ScaleMeasurement(stored.measurement.userId, Date(stored.measurement.timestamp))
+            val weightKg = stored.values.firstOrNull { it.type.key == MeasurementType.WEIGHT }
+                ?.let { (value, type) ->
+                    value.floatValue?.let { ConverterUtils.convertFloatValueUnit(it, type.unit, UnitType.KG) }
+                }
             for ((value, type) in stored.values) {
                 val key = type.key ?: continue
                 val raw: Any = when (key.inputType) {
                     InputFieldType.FLOAT -> {
-                        val wire = ConverterUtils.convertFloatValueUnit(
-                            value.floatValue ?: continue, type.unit, key.wireUnit
-                        )
+                        val wire = ConverterUtils.convertCompositionValueUnit(
+                            value.floatValue ?: continue, type.unit, key.wireUnit, weightKg
+                        ) ?: continue
                         when (key.wireUnit) {
                             UnitType.KG -> Kg(wire)
                             UnitType.PERCENT -> Percent(wire)
