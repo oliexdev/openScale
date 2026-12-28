@@ -27,10 +27,12 @@ import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.LbmFormulaOption
 import com.health.openscale.core.data.Limb
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.data.User
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
@@ -167,6 +169,37 @@ class MeasurementCrudUseCasesTest {
     fun saveMeasurement_gallagherNonAsian_leavesThemOutForWomen() = runBlocking {
         // 64.5 - 848 / 22.86 + 0.079 * 53
         assertThat(gallagherBodyFat(GenderType.FEMALE)).isWithin(0.05f).of(31.58f)
+    }
+
+    private suspend fun keepBodyFatIn(unit: UnitType): Int {
+        val fat = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.BODY_FAT }
+        repo.updateMeasurementType(fat.copy(unit = unit))
+        return fat.id
+    }
+
+    @Test
+    fun saveMeasurement_bodyFatFormula_isStoredInTheUnitOfTheType() = runBlocking {
+        keepBodyFatIn(UnitType.KG)
+
+        // 19.54 % of 70 kg
+        assertThat(gallagherBodyFat(GenderType.MALE)).isWithin(0.05f).of(13.68f)
+    }
+
+    @Test
+    fun saveMeasurement_lbmFromBodyFat_subtractsBodyFatKeptAsMass() = runBlocking {
+        settings.setSelectedLbmFormula(LbmFormulaOption.WEIGHT_MINUS_BODY_FAT)
+        val fatId = keepBodyFatIn(UnitType.KG)
+
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 1_700_000_000_000L),
+            listOf(
+                MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 80f),
+                MeasurementValue(measurementId = 0, typeId = fatId, floatValue = 17.6f),
+            ),
+        ).getOrThrow()
+
+        // 80 kg - 17.6 kg
+        assertThat(valuesOf(id, typeId(MeasurementType.LBM)).single().floatValue!!).isWithin(0.05f).of(62.4f)
     }
 
     /** Saves 32.5 kg for a 10-year-old (140 cm) as [gender] and returns the Deurenberg (1991) body fat. */
