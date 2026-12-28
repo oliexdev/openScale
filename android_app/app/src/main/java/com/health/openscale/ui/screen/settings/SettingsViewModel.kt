@@ -354,6 +354,9 @@ class SettingsViewModel @Inject constructor(
                     if (report.ignoredMeasurementsCount > 0) {
                         parts.add(context.getString(R.string.import_summary_ignored_duplicated_timestamp, report.ignoredMeasurementsCount).removeSuffix("."))
                     }
+                    if (report.failedMeasurementsCount > 0) {
+                        parts.add(context.getString(R.string.import_summary_failed_to_save, report.failedMeasurementsCount).removeSuffix("."))
+                    }
                     if (report.linesSkippedMissingDate > 0) {
                         parts.add(context.getString(R.string.import_summary_skipped_missing_dates, report.linesSkippedMissingDate).removeSuffix("."))
                     }

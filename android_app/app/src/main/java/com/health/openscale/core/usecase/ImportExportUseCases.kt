@@ -64,6 +64,8 @@ import javax.inject.Singleton
 data class ImportReport(
     val importedMeasurementsCount: Int,
     val ignoredMeasurementsCount: Int,
+    /** Rows the database refused; the reason is in the log. */
+    val failedMeasurementsCount: Int,
     val linesSkippedMissingDate: Int,
     val linesSkippedDateParseError: Int,
     val valuesSkippedParseError: Int,
@@ -326,6 +328,7 @@ class ImportExportUseCases @Inject constructor(
         val skippedColumns = mutableListOf<String>()
         var importedMeasurementsCount = 0
         var ignoredMeasurementsCount = 0
+        var failedMeasurementsCount = 0
 
         val toInsert = mutableListOf<Pair<Measurement, List<MeasurementValue>>>()
         val importedPhotosByTimestamp = mutableMapOf<Long, MutableList<String>>()
@@ -539,6 +542,7 @@ class ImportExportUseCases @Inject constructor(
                 val ids = repository.insertMeasurementsWithValues(toInsert)
                 importedMeasurementsCount = ids.first.size
                 ignoredMeasurementsCount = ids.second.size
+                failedMeasurementsCount = toInsert.size - importedMeasurementsCount - ignoredMeasurementsCount
 
                 // Photos copied for measurements dropped as duplicates would otherwise be orphans.
                 MeasurementCrudUseCases.deleteImageFiles(
@@ -564,6 +568,7 @@ class ImportExportUseCases @Inject constructor(
         ImportReport(
             importedMeasurementsCount = importedMeasurementsCount,
             ignoredMeasurementsCount = ignoredMeasurementsCount,
+            failedMeasurementsCount = failedMeasurementsCount,
             linesSkippedMissingDate = linesSkippedMissingDate,
             linesSkippedDateParseError = linesSkippedDateParseError,
             valuesSkippedParseError = valuesSkippedParseError,
