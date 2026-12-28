@@ -171,14 +171,12 @@ class MeasurementEvaluationUseCases @Inject constructor(
          * Converts [value] between units; percent and mass via [weightKg]. Null if the units
          * do not convert or the weight is missing.
          */
-        fun convert(value: Float, from: UnitType, to: UnitType, weightKg: Float?): Float? = when {
-            from == to -> value
-            from == UnitType.PERCENT && to.isWeightUnit() ->
-                weightKg?.takeIf { it > 0f }?.let { ConverterUtils.convertFloatValueUnit(value / 100f * it, UnitType.KG, to) }
-            from.isWeightUnit() && to == UnitType.PERCENT ->
-                weightKg?.takeIf { it > 0f }?.let { ConverterUtils.convertFloatValueUnit(value, from, UnitType.KG) / it * 100f }
-            to in from.convertibleUnits() -> ConverterUtils.convertFloatValueUnit(value, from, to)
-            else -> null
+        fun convert(value: Float, from: UnitType, to: UnitType, weightKg: Float?): Float? {
+            val betweenPercentAndMass =
+                (from == UnitType.PERCENT && to.isWeightUnit()) || (from.isWeightUnit() && to == UnitType.PERCENT)
+            return if (betweenPercentAndMass || to in from.convertibleUnits()) {
+                ConverterUtils.convertCompositionValueUnit(value, from, to, weightKg)
+            } else null
         }
     }
 }

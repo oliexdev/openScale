@@ -133,6 +133,30 @@ class MeasurementTypeCrudUseCasesTest {
         assertThat(valueOf(bodyFat.id)).isWithin(1e-3f).of(20f) // unchanged
     }
 
+    @Test
+    fun compositionConversion_convertsProteinToo() = runBlocking {
+        val weight = type(MeasurementType.WEIGHT)
+        val protein = type(MeasurementType.PROTEIN)
+        val mId = newMeasurement(1_000L)
+        repo.insertMeasurementValue(MeasurementValue(measurementId = mId, typeId = weight.id, floatValue = 80f))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = mId, typeId = protein.id, floatValue = 18f))
+
+        useCase.updateTypeAndConvertValues(protein, protein.copy(unit = UnitType.KG)).getOrThrow()
+
+        assertThat(valueOf(protein.id)).isWithin(1e-2f).of(14.4f) // 18% of 80kg
+    }
+
+    @Test
+    fun compositionConversion_kgToLb_needsNoWeight() = runBlocking {
+        val bodyFat = type(MeasurementType.BODY_FAT).copy(unit = UnitType.KG)
+        val mId = newMeasurement(1_000L)
+        repo.insertMeasurementValue(MeasurementValue(measurementId = mId, typeId = bodyFat.id, floatValue = 16f))
+
+        useCase.updateTypeAndConvertValues(bodyFat, bodyFat.copy(unit = UnitType.LB)).getOrThrow()
+
+        assertThat(valueOf(bodyFat.id)).isWithin(1e-2f).of(35.27f)
+    }
+
     // --- device-contributed types ----------------------------------------------
 
     private val leftArmFat = MeasurementType.deviceFloat(

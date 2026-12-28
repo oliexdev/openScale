@@ -217,7 +217,7 @@ class MeasurementTransformationUseCase @Inject constructor(
             }
         }
 
-        // --- BODY FAT (%)
+        // --- BODY FAT (calculated as %, stored in type.unit)
         byKey[MeasurementType.BODY_FAT]?.let { type ->
             if (bfOpt != BodyFatFormulaOption.OFF) {
                 val bf = when (bfOpt) {
@@ -273,6 +273,7 @@ class MeasurementTransformationUseCase @Inject constructor(
 
                 val newVal = bf?.toFloat()
                     ?.coerceIn(1.0f, 70.0f)
+                    ?.let { ConverterUtils.convertCompositionValueUnit(it, UnitType.PERCENT, type.unit, weightKg) }
                     ?.let { CalculationUtils.roundTo(it) }
 
                 upsertFloat(type, newVal)
@@ -328,8 +329,11 @@ class MeasurementTransformationUseCase @Inject constructor(
                     LbmFormulaOption.WEIGHT_MINUS_BODY_FAT -> {
                         val bfType = byKey[MeasurementType.BODY_FAT]
                         // Prefer freshly computed BF in 'out', fallback to original list
-                        val bfPercent = out.firstOrNull { it.typeId == bfType?.id }?.floatValue
+                        val bodyFat = out.firstOrNull { it.typeId == bfType?.id }?.floatValue
                             ?: values.firstOrNull { it.typeId == bfType?.id }?.floatValue
+                        val bfPercent = bodyFat?.let {
+                            ConverterUtils.convertCompositionValueUnit(it, bfType!!.unit, UnitType.PERCENT, weightKg)
+                        }
                         bfPercent?.let { weightKg * (1f - it / 100f) }?.toDouble()
                     }
                     LbmFormulaOption.BOER_1984 ->
