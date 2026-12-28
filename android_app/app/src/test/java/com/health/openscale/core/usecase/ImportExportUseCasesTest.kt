@@ -124,6 +124,25 @@ class ImportExportUseCasesTest {
     }
 
     @Test
+    fun csvImport_countsRowsTheDatabaseRefused() = runBlocking {
+        val file = File(context.cacheDir, "refused-${System.nanoTime()}.csv")
+        val cr = context.contentResolver
+        useCases.exportUserToCsv(userId, Uri.fromFile(file), cr).getOrThrow()
+        repo.deleteAllMeasurementsForUser(userId)
+
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_row BEFORE INSERT ON MeasurementValue WHEN NEW.floatValue = 71.0 " +
+                "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )
+
+        val report = useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()
+
+        assertThat(report.importedMeasurementsCount).isEqualTo(1)
+        assertThat(report.ignoredMeasurementsCount).isEqualTo(0)
+        assertThat(report.failedMeasurementsCount).isEqualTo(1)
+    }
+
+    @Test
     fun csvRoundTrip_keepsTheSource_andAFileWithoutOneImportsAsCsv() = runBlocking {
         val measurement = repo.getMeasurementsWithValuesForUser(userId).first().first().measurement
         db.measurementDao().update(measurement.copy(source = MeasurementSource.Ble("beurer.bf710")))
