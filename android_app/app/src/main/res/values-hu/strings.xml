@@ -1013,4 +1013,5 @@
     <string name="tuya_ble_config_missing">A Device ID, az UUID és a Local Key nincs beállítva. Nyissa meg a mérleg illesztőprogramjának beállításait, és először adja meg a Tuya hozzáférési adatokat.</string>
     <string name="tuya_ble_config_invalid">Érvénytelen Tuya hitelesítő adatok: %1$s</string>
     <string name="tuya_ble_handshake_failed">A kapcsolatfelvétel a mérleggel sikertelen volt: %1$s</string>
+    <string name="import_summary_failed_to_save">%1$d sor mentése nem sikerült.</string>
 </resources>
