@@ -100,6 +100,20 @@ class ConverterUtilsTest {
         assertThat(ConverterUtils.convertFloatValueUnit(42f, UnitType.PERCENT, UnitType.KG)).isEqualTo(42f)
     }
 
+    @Test
+    fun convertCompositionValueUnit_convertsBetweenPercentAndMass() {
+        assertThat(ConverterUtils.convertCompositionValueUnit(20f, UnitType.PERCENT, UnitType.KG, 80f)!!).isWithin(EPS).of(16f)
+        assertThat(ConverterUtils.convertCompositionValueUnit(16f, UnitType.KG, UnitType.PERCENT, 80f)!!).isWithin(EPS).of(20f)
+        assertThat(ConverterUtils.convertCompositionValueUnit(20f, UnitType.PERCENT, UnitType.LB, 80f)!!).isWithin(EPS).of(35.27f)
+    }
+
+    @Test
+    fun convertCompositionValueUnit_needsTheWeightOnlyBetweenPercentAndMass() {
+        assertThat(ConverterUtils.convertCompositionValueUnit(20f, UnitType.PERCENT, UnitType.KG, null)).isNull()
+        assertThat(ConverterUtils.convertCompositionValueUnit(20f, UnitType.PERCENT, UnitType.PERCENT, null)).isEqualTo(20f)
+        assertThat(ConverterUtils.convertCompositionValueUnit(100f, UnitType.KG, UnitType.LB, null)!!).isWithin(EPS).of(220.462f)
+    }
+
     // ---- sanitizeDigits -------------------------------------------------------------------------
 
     @Test
