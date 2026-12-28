@@ -74,8 +74,9 @@ object QnEightElectrodeLib {
 
     /**
      * The GE app calculates with averaged resistances, because a single reading varies a lot over the
-     * day. Ported from its `libyolanda_calc.so` (`FilterImpedanceWithModel`): a Kalman filter per
-     * resistance. The second weigh-in counts about half, the tenth 10 %, and later ones down to 3 %.
+     * day. A Kalman filter per resistance: the second weigh-in counts about half, the tenth 10 %, and
+     * later ones down to 3 %. Steps and constants were worked out from the disassembly of
+     * `FilterImpedanceWithModel` in the app's `libyolanda_calc.so` and checked against its results.
      *
      * [history] holds a value and its variance for each resistance, then the BMI; null at first.
      * shortcut: a weigh-in later deleted or given to another user stays in the average, store the
@@ -129,10 +130,10 @@ object QnEightElectrodeLib {
     }
 
     /**
-     * Segment masses for the whole-body [fatPercent] (above 0) and the resistances from [average],
-     * ported from the GE app's `libyolanda_calc.so` (`calcEightCommonScaleBodyData`,
-     * `calcSpecialtyCutMuscle`, `calcSpecialtyCutFat`), including its rounding of intermediate
-     * values. Null, as in the app, when a resistance is above 700 ohms.
+     * Segment masses for the whole-body [fatPercent] (above 0) and the resistances from [average], as
+     * the GE app calculates them, including its rounding of intermediate values. The formulas and
+     * coefficients were determined by tracing the app's `libyolanda_calc.so` in an emulator, a few
+     * limits from its disassembly. Null, as in the app, when a resistance is above 700 ohms.
      */
     fun composition(
         weightKg: Float, heightCm: Float, age: Int, isMale: Boolean, fatPercent: Float,
