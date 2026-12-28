@@ -20,7 +20,6 @@ package com.health.openscale.core.usecase
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.UnitType
-import com.health.openscale.core.data.WeightUnit
 import android.content.Context
 import com.health.openscale.core.database.DatabaseRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -183,9 +182,8 @@ class MeasurementTypeCrudUseCases @Inject constructor(
      * Updates a type (e.g., name, flags, **unit**) and, if its unit changed, converts
      * all existing values of that type to the new unit.
      *
-     * Special handling: BODY_FAT, WATER, MUSCLE may switch between PERCENT and absolute
-     * weight units (KG/LB/ST). Conversion uses the WEIGHT value from the *same measurement*.
-     * If the required weight value is missing for a row, that row is skipped.
+     * Between percent and mass the conversion uses the WEIGHT value from the *same measurement*.
+     * If it is missing for a row, that row is skipped.
      *
      * Note: repository.updateMeasurementValue(...) is assumed to trigger derived-value
      * recalculation. If not, add explicit recalculation here after updates.
@@ -194,7 +192,6 @@ class MeasurementTypeCrudUseCases @Inject constructor(
         originalType: MeasurementType,
         updatedType: MeasurementType
     ): Result<UnitConversionReport> = runCatching {
-        val typeKey = originalType.key
         val oldUnit = originalType.unit
         val newUnit = updatedType.unit
 
@@ -231,70 +228,20 @@ class MeasurementTypeCrudUseCases @Inject constructor(
             return@runCatching UnitConversionReport(attempted = true, updatedCount = 0)
         }
 
-        // Resolve the global WEIGHT type (needed for percent<->absolute conversions)
-        val weightType = repository.getAllMeasurementTypes().first().find { it.identity == MeasurementType.WEIGHT.identity }
+        // Only a change between percent and mass depends on the body weight.
+        val weightType = if ((oldUnit == UnitType.PERCENT) != (newUnit == UnitType.PERCENT)) {
+            repository.getAllMeasurementTypes().first().find { it.key == MeasurementType.WEIGHT }
+        } else null
 
         var updatedCount = 0
         for (mv in allValuesForType) {
             val current = mv.floatValue ?: continue
-            var converted: Float?
-
-            // Percent <-> absolute conversions for composition-like metrics
-            if (typeKey == MeasurementType.BODY_FAT ||
-                typeKey == MeasurementType.WATER ||
-                typeKey == MeasurementType.MUSCLE
-            ) {
-                if (weightType == null) {
-                    // No weight type found; cannot compute percent-based conversions.
-                    continue
-                }
-
-                val weightOnThisMeasurement = repository
-                    .getValuesForMeasurement(mv.measurementId)
-                    .first()
-                    .find { it.typeId == weightType.id }?.floatValue
-
-                if (weightOnThisMeasurement == null) {
-                    // Missing WEIGHT value for this measurement row; skip.
-                    continue
-                }
-
-                // Normalize the total weight to KG for math, then convert to target at the end
-                val weightInKg = when (weightType.unit) {
-                    UnitType.KG -> weightOnThisMeasurement
-                    UnitType.LB -> ConverterUtils.toKilogram(weightOnThisMeasurement, WeightUnit.LB)
-                    UnitType.ST -> ConverterUtils.toKilogram(weightOnThisMeasurement, WeightUnit.ST)
-                    else -> null
-                } ?: continue
-
-                when {
-                    // PERCENT -> absolute (kg/lb/st)
-                    oldUnit == UnitType.PERCENT && newUnit.isWeightUnit() -> {
-                        val absoluteInKg = (current / 100f) * weightInKg
-                        converted = ConverterUtils.convertFloatValueUnit(absoluteInKg, UnitType.KG, newUnit)
-                    }
-                    // absolute (kg/lb/st) -> PERCENT
-                    oldUnit.isWeightUnit() && newUnit == UnitType.PERCENT -> {
-                        val currentInKg = ConverterUtils.convertFloatValueUnit(current, oldUnit, UnitType.KG)
-                        if (weightInKg != 0f) {
-                            converted = currentInKg / weightInKg * 100f
-                        } else {
-                            converted = 0f
-                        }
-                    }
-                    // absolute <-> absolute
-                    oldUnit.isWeightUnit() && newUnit.isWeightUnit() -> {
-                        converted = ConverterUtils.convertFloatValueUnit(current, oldUnit, newUnit)
-                    }
-                    else -> {
-                        // Unsupported path, keep original
-                        converted = current
-                    }
-                }
-            } else {
-                // Generic unit conversion
-                converted = ConverterUtils.convertFloatValueUnit(current, oldUnit, newUnit)
+            val weightKg = weightType?.let { type ->
+                repository.getValuesForMeasurement(mv.measurementId).first()
+                    .find { it.typeId == type.id }?.floatValue
+                    ?.let { ConverterUtils.convertFloatValueUnit(it, type.unit, UnitType.KG) }
             }
+            val converted = ConverterUtils.convertCompositionValueUnit(current, oldUnit, newUnit, weightKg) ?: continue
 
             repository.updateMeasurementValue(mv.copy(floatValue = converted))
             updatedCount++
