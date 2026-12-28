@@ -95,6 +95,45 @@ class ScaleMeasurementTest {
     }
 
     @Test
+    fun `percentages are stored as the mass the user configured and read back as percentages`() = runBlocking {
+        val weightLb = type(MeasurementType.WEIGHT, UnitType.LB, 1)
+        val fatKg = type(MeasurementType.BODY_FAT, UnitType.KG, 2)
+        val waterLb = type(MeasurementType.WATER, UnitType.LB, 3)
+        val musclePercent = type(MeasurementType.MUSCLE, UnitType.PERCENT, 4)
+        val original = ScaleMeasurement(userId = 3, dateTime = Date(1_700_000_000_000L)).apply {
+            this[MeasurementType.BODY_FAT] = Percent(22f)
+            this[MeasurementType.WATER] = Percent(55f)
+            this[MeasurementType.MUSCLE] = Percent(40f)
+            this[MeasurementType.WEIGHT] = Kg(80f)
+        }
+        val byKey = mapOf<MeasurementType.Key<*>, MeasurementType>(
+            MeasurementType.WEIGHT to weightLb, MeasurementType.BODY_FAT to fatKg,
+            MeasurementType.WATER to waterLb, MeasurementType.MUSCLE to musclePercent,
+        )
+
+        val rows = original.toStored { byKey[it] }
+        // 22 % of 80 kg, 55 % of 80 kg = 44 kg in lb
+        assertThat(rows.single { it.typeId == 2 }.floatValue!!).isWithin(0.01f).of(17.6f)
+        assertThat(rows.single { it.typeId == 3 }.floatValue!!).isWithin(0.01f).of(97.00f)
+        assertThat(rows.single { it.typeId == 4 }.floatValue!!).isEqualTo(40f)
+
+        val back = ScaleMeasurement.fromStored(
+            stored(*rows.map { row -> byKey.values.single { it.id == row.typeId } to row }.toTypedArray())
+        )
+        assertThat(back[MeasurementType.BODY_FAT]!!.value).isWithin(0.01f).of(22f)
+        assertThat(back[MeasurementType.WATER]!!.value).isWithin(0.01f).of(55f)
+        assertThat(back[MeasurementType.MUSCLE]!!.value).isEqualTo(40f)
+    }
+
+    @Test
+    fun `toStored skips a percentage kept as a mass when there is no weight`() = runBlocking {
+        val fatKg = type(MeasurementType.BODY_FAT, UnitType.KG, 2)
+        val m = ScaleMeasurement().apply { this[MeasurementType.BODY_FAT] = Percent(22f) }
+
+        assertThat(m.toStored { fatKg }).isEmpty()
+    }
+
+    @Test
     fun `fromStored skips types without a predefined key and empty values`() {
         val custom = MeasurementType(id = 7, identity = "user.waist_custom", unit = UnitType.CM, inputType = InputFieldType.FLOAT)
         val m = ScaleMeasurement.fromStored(
