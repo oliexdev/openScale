@@ -253,6 +253,22 @@ object ConverterUtils {
     }
 
     /**
+     * Like [convertFloatValueUnit], but also converts between a percentage of the body weight and
+     * a mass, which depends on [weightKg]. Returns null if that weight is needed but missing.
+     */
+    @JvmStatic
+    fun convertCompositionValueUnit(value: Float, fromUnit: UnitType, toUnit: UnitType, weightKg: Float?): Float? {
+        val weight = weightKg?.takeIf { it > 0f }
+        return when {
+            fromUnit == UnitType.PERCENT && toUnit.isWeightUnit() ->
+                weight?.let { convertFloatValueUnit(value / 100f * it, UnitType.KG, toUnit) }
+            fromUnit.isWeightUnit() && toUnit == UnitType.PERCENT ->
+                weight?.let { convertFloatValueUnit(value, fromUnit, UnitType.KG) / it * 100f }
+            else -> convertFloatValueUnit(value, fromUnit, toUnit)
+        }
+    }
+
+    /**
      * Removes all non-digit characters from [input] and truncates the result to [maxLen] characters.
      *
      * @param input  The raw string to sanitize.
