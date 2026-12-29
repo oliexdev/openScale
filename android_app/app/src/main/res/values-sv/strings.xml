@@ -1032,4 +1032,5 @@
     <string name="tuya_ble_config_missing">Enhets-ID, UUID och lokal nyckel har inte konfigurerats. Öppna vågens drivrutinsinställningar och ange dina Tuya-uppgifter först.</string>
     <string name="tuya_ble_config_invalid">Ogiltiga Tuya-uppgifter: %1$s</string>
     <string name="tuya_ble_handshake_failed">Handskakningen med vågen misslyckades: %1$s</string>
+    <string name="import_summary_failed_to_save">%1$d rader kunde inte sparas.</string>
 </resources>
