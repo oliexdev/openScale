@@ -23,11 +23,17 @@ import android.util.SparseArray
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import com.google.common.collect.Range
+import com.google.common.truth.Correspondence
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
+import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +43,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBluetoothDevice
 import java.util.Date
+import java.util.TimeZone
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
+import com.health.openscale.core.bluetooth.ScaleCatalog.hex
 import com.health.openscale.core.bluetooth.ScaleCatalog.uuid16
 
 /**
@@ -537,6 +545,180 @@ class QNHandlerProtocolTest {
         val expectedAck = byteArrayOf(0x1F, 0x05, 0xFF.toByte(), 0x10, 0x00)
         expectedAck[4] = checksum(expectedAck, 0, 3)
         assertThat(transport.writes.map { it.payload.toList() }).contains(expectedAck.toList())
+    }
+
+    // --- GE CS 10 G with handlebar (8 electrodes) ---
+    // Frame layouts from a BTSnoop capture of the GE app. The person is made up, so weight,
+    // resistances, profile and checksums are not the captured ones, nor is the BD_ADDR in bytes[3..8]
+    // of the 0x12 frame. Trailing zeros of the 0xB1 frames are padded here.
+
+    private val eightElectrodeInfo = hex("12 14 FF 11 22 33 44 55 66 14 0F 42 00 00 05 03 E0 6F 2B 71")
+    private val eightElectrodeResult =
+        hex("B1 77 01 01 FE 4C 1D F0 0C 94 0B AD 0C 55 0B D1 09 AC 08 FE 09 C9 08 12 01 EC 00") + ByteArray(90) + hex("01 AB")
+    private val eightElectrodeResultWithoutBar =
+        hex("B1 77 01 01 FE 4C 1D") + ByteArray(110) + hex("02 93")
+
+    /** Handshake with the made-up person: male, 175 cm, 40 years, 75 kg. */
+    private fun eightElectrodeSession(
+        settings: InMemorySettings = InMemorySettings(), userId: Int = 1,
+    ): Triple<QNHandler, CapturingTransport, CapturingCallbacks> {
+        val birthday = LocalDate.now().minusYears(40).minusDays(40).atStartOfDay(ZoneId.systemDefault())
+        val user = testUser().copy(id = userId, birthday = Date.from(birthday.toInstant()), bodyHeight = 175f)
+        return newHandler(user, device = advertisement(null, "Fit Plus"), settings = settings).also { (handler, _, _) ->
+            handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeInfo)
+            handler.handleNotification(CHR_T2_NOTIFY, hex("14 0C FF 01 00 01 00 00 07 01 FD 26"))
+            handler.handleNotification(CHR_T2_NOTIFY, hex("21 07 FF 01 64 2F BB"))
+            handler.handleNotification(CHR_T2_NOTIFY, hex("A1 06 02 FE 01 A8"))
+        }
+    }
+
+    @Test
+    fun `8-electrode replay publishes the composition and segments of the GE app`() {
+        val (handler, transport, callbacks) = eightElectrodeSession()
+        handler.handleNotification(CHR_T2_NOTIFY,
+            hex("10 14 FE 01 11 1D 4C") + ByteArray(12) + hex("9D"))
+        assertThat(callbacks.published).isEmpty()
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResult)
+
+        val m = callbacks.published.single()
+        // Expected composition: the GE app's calculation for a single weigh-in.
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(75.00f)
+        assertThat(m[MeasurementType.BODY_FAT]!!.value).isWithin(0.1f).of(18.5f)
+        assertThat(m[MeasurementType.WATER]!!.value).isWithin(0.1f).of(58.8f)
+        assertThat(m[MeasurementType.MUSCLE]!!.value).isWithin(0.1f).of(52.6f)
+        assertThat(m[MeasurementType.BONE]!!.value).isWithin(0.05f).of(3.06f)
+        assertThat(m[MeasurementType.VISCERAL_FAT]).isEqualTo(7f)
+        fun segment(key: MeasurementType.Key<Kg>, geApp: Float) =
+            assertThat(m[key]!!.value).isWithin(0.03f).of(geApp)
+        segment(QNHandler.MUSCLE_MASS_LEFT_ARM, 3.37f)
+        segment(QNHandler.MUSCLE_MASS_RIGHT_ARM, 3.30f)
+        segment(QNHandler.MUSCLE_MASS_TORSO, 27.40f)
+        segment(QNHandler.MUSCLE_MASS_LEFT_LEG, 10.12f)
+        segment(QNHandler.MUSCLE_MASS_RIGHT_LEG, 10.09f)
+        segment(QNHandler.FAT_MASS_LEFT_ARM, 0.81f)
+        segment(QNHandler.FAT_MASS_RIGHT_ARM, 0.85f)
+        segment(QNHandler.FAT_MASS_TORSO, 7.10f)
+        segment(QNHandler.FAT_MASS_LEFT_LEG, 2.11f)
+        segment(QNHandler.FAT_MASS_RIGHT_LEG, 2.11f)
+        // The first arm in the frame is the right one, as in the GE app.
+        assertThat(m[QNHandler.MUSCLE_MASS_LEFT_ARM]!!.value)
+            .isGreaterThan(m[QNHandler.MUSCLE_MASS_RIGHT_ARM]!!.value)
+        assertThat(m[QNHandler.FAT_MASS_LEFT_ARM]!!.value)
+            .isLessThan(m[QNHandler.FAT_MASS_RIGHT_ARM]!!.value)
+        assertThat(m[MeasurementType.IMPEDANCE_LOW]!!.value).isWithin(0.01f).of(608.8f)
+        assertThat(transport.writes.takeLast(2).map { it.payload.toList() }).containsExactly(
+            hex("1F 05 FF 10 33").toList(),
+            hex("1C 13 FF 10 00 B9 00 F5 02 0E 02 4D 16 B1 01 32 07 28 74").toList()).inOrder()
+    }
+
+    @Test
+    fun `8-electrode saves every weigh-in of a connection and a repeated result once`() {
+        val (handler, transport, callbacks) = eightElectrodeSession()
+        transport.writes.clear()
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResult)
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResult)
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResultWithoutBar)
+        assertThat(callbacks.published.map { it[MeasurementType.BODY_FAT] != null })
+            .containsExactly(true, false).inOrder()
+        // Each frame is answered, also the repeated one.
+        assertThat(transport.writes.map { it.payload[0].toInt() })
+            .containsExactly(0x1F, 0x1C, 0x1F, 0x1C, 0x1F, 0x1C).inOrder()
+    }
+
+    @Test
+    fun `8-electrode averages the weigh-ins of each user across connections as the GE app does`() {
+        val settings = InMemorySettings()
+        val secondResult = hex("B1 77 01 01 FE 88 1D 48 0D E0 0B 02 0D 9F 0B 54 0B 00 0A 90 0B 2D 0A 04 01 E0 00") + ByteArray(90) + hex("01 E7")
+        fun muscleKg(userId: Int, result: ByteArray): List<Float> {
+            val (handler, _, callbacks) = eightElectrodeSession(settings, userId)
+            repeat(2) { handler.handleNotification(CHR_T2_NOTIFY, result) } // a repeated result counts once
+            val m = callbacks.published.single()
+            return listOf(QNHandler.MUSCLE_MASS_LEFT_ARM, QNHandler.MUSCLE_MASS_TORSO, QNHandler.MUSCLE_MASS_LEFT_LEG)
+                .map { m[it]!!.value }
+        }
+        fun assertClose(actual: List<Float>, vararg geApp: Float) = assertThat(actual)
+            .comparingElementsUsing(Correspondence.tolerance(0.03)).containsExactlyElementsIn(geApp.toList()).inOrder()
+        assertClose(muscleKg(1, eightElectrodeResult), 3.37f, 27.40f, 10.12f)
+        assertClose(muscleKg(1, secondResult), 3.47f, 28.09f, 9.93f)
+        assertClose(muscleKg(2, secondResult), 3.52f, 28.48f, 9.68f)
+    }
+
+    @Test
+    fun `8-electrode handshake matches the GE app and never deletes scale users`() {
+        val defaultZone = TimeZone.getDefault()
+        try {
+            for ((zone, zoneByte) in listOf("GMT+01:00" to 0x04, "GMT-03:30" to 0x8E)) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                val writes = eightElectrodeSession().second.writes.map { it.payload }
+                assertThat(writes).hasSize(4)
+                assertThat(writes[0]).isEqualTo(hex("13 0A FF 01 10 00 00 00 FA 27"))
+                assertThat(writes[2]).isEqualTo(hex("A0 0D 02 FE FF EE 00 28 06 D6 04 02 A4"))
+                assertThat(writes[3]).isEqualTo(hex("22 06 FF 00 01 28"))
+
+                val time = writes[1]
+                assertThat(time.copyOf(3)).isEqualTo(hex("20 09 FF"))
+                val seconds = (3..6).sumOf { (time[it].toLong() and 0xFF) shl (8 * (it - 3)) }
+                val expected = System.currentTimeMillis() / 1000 - Instant.parse("2000-01-01T00:00:00Z").epochSecond
+                assertThat(expected - seconds).isIn(Range.closed(0L, 5L))
+                assertThat(time[7]).isEqualTo(zoneByte.toByte())
+                assertThat(time[8]).isEqualTo(checksum(time, 0, 7))
+            }
+        } finally {
+            TimeZone.setDefault(defaultZone)
+        }
+    }
+
+    @Test
+    fun `8-electrode scale ignores 0x23 because its stored layout differs`() {
+        val (handler, _, callbacks) = eightElectrodeSession()
+        // Synthetic: would pass for a fresh 70 kg record in the 4-electrode layout.
+        val record = ByteArray(20).also { it[0] = 0x23; it[10] = 0x1B; it[11] = 0x58; it[9] = 0x7F }
+        handler.handleNotification(CHR_T2_NOTIFY, record)
+        assertThat(callbacks.published).isEmpty()
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResult)
+        assertThat(callbacks.published).hasSize(1)
+    }
+
+    @Test
+    fun `8-electrode weigh-in without the bar publishes the weight only`() {
+        val (handler, transport, callbacks) = eightElectrodeSession()
+        handler.handleNotification(CHR_T2_NOTIFY, eightElectrodeResultWithoutBar)
+        // Only the BMI, as the GE app does.
+        assertThat(transport.writes.last().payload)
+            .isEqualTo(hex("1C 13 FF 10 00 00 00 F5 00 00 00 00 00 00 00 00 00 00 33"))
+        val m = callbacks.published.single()
+        assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(0.001f).of(75.00f)
+        assertThat(m[MeasurementType.IMPEDANCE]).isNull()
+        assertThat(m[MeasurementType.BODY_FAT]).isNull()
+        assertThat(m[QNHandler.FAT_MASS_TORSO]).isNull()
+    }
+
+    @Test
+    fun `8-electrode live weight with a high byte of 1 is not taken for a stable reading`() {
+        val (handler, _, callbacks) = eightElectrodeSession()
+        // Synthetic: 3.00 kg while stepping on.
+        handler.handleNotification(CHR_T2_NOTIFY,
+            hex("10 14 FE 00 11 01 2C") + ByteArray(12) + hex("60"))
+        assertThat(callbacks.published).isEmpty()
+    }
+
+    @Test
+    fun `8-electrode result is joined from split packets and rejected when corrupt`() {
+        val (handler, _, callbacks) = eightElectrodeSession()
+        val corrupt = eightElectrodeResult.copyOf().also { it[7] = 0 }
+        handler.handleNotification(CHR_T2_NOTIFY, corrupt)
+        assertThat(callbacks.published).isEmpty()
+
+        // The payload above, split as for a small MTU.
+        val parts = eightElectrodeResult.copyOfRange(4, 118).toList().chunked(15)
+        parts.forEachIndexed { i, part ->
+            val packet = byteArrayOf(0xB1.toByte(), (part.size + 5).toByte(), parts.size.toByte(), (i + 1).toByte()) +
+                part.toByteArray() + 0
+            packet[packet.lastIndex] = checksum(packet, 0, packet.lastIndex - 1)
+            assertThat(callbacks.published).isEmpty()
+            handler.handleNotification(CHR_T2_NOTIFY, packet)
+        }
+        assertThat(callbacks.published.single()[QNHandler.MUSCLE_MASS_TORSO]).isNotNull()
     }
 
     private class CapturingCallbacks : ScaleDeviceHandler.Callbacks {

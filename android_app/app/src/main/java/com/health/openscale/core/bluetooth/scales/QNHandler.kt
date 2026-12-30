@@ -23,14 +23,17 @@ import com.health.openscale.R
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
+import com.health.openscale.core.bluetooth.libs.QnEightElectrodeLib
 import com.health.openscale.core.bluetooth.libs.TrisaBodyAnalyzeLib
 import com.health.openscale.core.bluetooth.libs.RenphoBodyComposition
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.WeightUnit
 import com.health.openscale.core.service.ScannedDeviceInfo
+import java.util.TimeZone
 import java.util.UUID
 import kotlin.experimental.and
+import kotlin.math.roundToInt
 import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.Ohm
@@ -54,6 +57,23 @@ class QNHandler : ScaleDeviceHandler() {
             "total_muscle", R.string.measurement_type_total_muscle,
             icon = MeasurementTypeIcon.IC_M_WORKOUT, color = 0xFF2E7D32.toInt()
         )
+
+        // Mass of the tissue in each segment. Not the BF1000's segmental.fat/muscle types: those
+        // are percentages of the segment itself, so sharing them would mix two quantities.
+        val FAT_MASS_LEFT_ARM     = segmentMass("fat_mass.left_arm",     R.string.measurement_type_segmental_fat_mass_left_arm,     MeasurementTypeIcon.IC_BICEPS, 0xFFE57373)
+        val FAT_MASS_RIGHT_ARM    = segmentMass("fat_mass.right_arm",    R.string.measurement_type_segmental_fat_mass_right_arm,    MeasurementTypeIcon.IC_BICEPS, 0xFFF44336)
+        val FAT_MASS_TORSO        = segmentMass("fat_mass.torso",        R.string.measurement_type_segmental_fat_mass_torso,        MeasurementTypeIcon.IC_CHEST,  0xFFE53935)
+        val FAT_MASS_LEFT_LEG     = segmentMass("fat_mass.left_leg",     R.string.measurement_type_segmental_fat_mass_left_leg,     MeasurementTypeIcon.IC_THIGH,  0xFFD32F2F)
+        val FAT_MASS_RIGHT_LEG    = segmentMass("fat_mass.right_leg",    R.string.measurement_type_segmental_fat_mass_right_leg,    MeasurementTypeIcon.IC_THIGH,  0xFFC62828)
+        val MUSCLE_MASS_LEFT_ARM  = segmentMass("muscle_mass.left_arm",  R.string.measurement_type_segmental_muscle_mass_left_arm,  MeasurementTypeIcon.IC_BICEPS, 0xFF81C784)
+        val MUSCLE_MASS_RIGHT_ARM = segmentMass("muscle_mass.right_arm", R.string.measurement_type_segmental_muscle_mass_right_arm, MeasurementTypeIcon.IC_BICEPS, 0xFF4CAF50)
+        val MUSCLE_MASS_TORSO     = segmentMass("muscle_mass.torso",     R.string.measurement_type_segmental_muscle_mass_torso,     MeasurementTypeIcon.IC_CHEST,  0xFF43A047)
+        val MUSCLE_MASS_LEFT_LEG  = segmentMass("muscle_mass.left_leg",  R.string.measurement_type_segmental_muscle_mass_left_leg,  MeasurementTypeIcon.IC_THIGH,  0xFF388E3C)
+        val MUSCLE_MASS_RIGHT_LEG = segmentMass("muscle_mass.right_leg", R.string.measurement_type_segmental_muscle_mass_right_leg, MeasurementTypeIcon.IC_THIGH,  0xFF2E7D32)
+
+        private fun segmentMass(path: String, nameResId: Int, icon: MeasurementTypeIcon, color: Long) =
+            MeasurementType.deviceKg("segmental.$path", nameResId, icon, color.toInt())
+
         private val CAPABILITIES = setOf(
             DeviceCapability.TIME_SYNC,
             DeviceCapability.LIVE_WEIGHT_STREAM,
@@ -64,7 +84,12 @@ class QNHandler : ScaleDeviceHandler() {
             displayName = "QN Scale",
             capabilities = CAPABILITIES,
             implemented = CAPABILITIES,
-            linkMode = LinkMode.CONNECT_GATT
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(
+                TOTAL_MUSCLE,
+                FAT_MASS_LEFT_ARM, FAT_MASS_RIGHT_ARM, FAT_MASS_TORSO, FAT_MASS_LEFT_LEG, FAT_MASS_RIGHT_LEG,
+                MUSCLE_MASS_LEFT_ARM, MUSCLE_MASS_RIGHT_ARM, MUSCLE_MASS_TORSO, MUSCLE_MASS_LEFT_LEG, MUSCLE_MASS_RIGHT_LEG
+            )
         )
         private val RENPHO_QN_SCALE = DeviceSupport(
             id = "qn.renpho_scale",
@@ -117,6 +142,18 @@ class QNHandler : ScaleDeviceHandler() {
     private var usesEncryptedResistance = false
     private val isRenphoVa: Boolean
         get() = model == RENPHO_QN_SCALE && isCapturedUniversalVariant
+
+    /**
+     * 8-electrode VA scale (GE CS 10 G with handlebar). Its handshake below follows a capture of
+     * the GE app weighing a guest, and its result arrives as 0xB1.
+     */
+    private var isEightElectrode = false
+
+    /** Packets of the 0xB1 result received so far; small MTUs split it. */
+    private val resultPackets = mutableListOf<ByteArray>()
+
+    /** Last 0xB1 payload and its result: the scale can repeat it, and stays connected for further weigh-ins. */
+    private var lastResult: Pair<ByteArray, ScaleMeasurement>? = null
 
     /** Flag to track if we've received the protocol type from 0x12 frame. */
     private var hasReceivedProtocolType = false
@@ -189,6 +226,9 @@ class QNHandler : ScaleDeviceHandler() {
         weightScaleFactor = 100.0f
         seenProtocolType = 0x00.toByte()
         hasReceivedProtocolType = false
+        isEightElectrode = false
+        resultPackets.clear()
+        lastResult = null
         historyQueryAttempts = 0
         isConnected = true
         sessionStartedScaleSeconds = (System.currentTimeMillis() / 1000L) - SCALE_UNIX_TIMESTAMP_OFFSET
@@ -257,6 +297,10 @@ class QNHandler : ScaleDeviceHandler() {
             0x14 -> {
                 // Scale acknowledgment after unit config - respond with 0x20 time sync
                 logD("QN: received 0x14 frame, sending 0x20 time sync")
+                if (isEightElectrode) {
+                    sendUtcTimeSync()
+                    return
+                }
 
                 // Timestamp: seconds since 2000-01-01 (QN epoch), little-endian
                 val epochSecs = (System.currentTimeMillis() / 1000L) - SCALE_UNIX_TIMESTAMP_OFFSET
@@ -282,15 +326,16 @@ class QNHandler : ScaleDeviceHandler() {
             }
             0x12 -> handleScaleInfoFrame(data)         // scale factor setup
             0x21 -> {
-                if (isRenphoVa) {
+                if (isRenphoVa || isEightElectrode) {
                     // VA guest mode avoids selecting or deleting a vendor-app user slot.
-                    val profile = renphoGuestProfile(user)
+                    val profile = vaGuestProfile(user)
                     if (hasCharacteristic(SVC_T2, CHR_T2_WRITE_SHARED)) {
                         writeTo(SVC_T2, CHR_T2_WRITE_SHARED, profile, true)
                     } else if (hasCharacteristic(SVC_T1, CHR_T1_WRITE_CONFIG)) {
                         writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, profile, true)
                     }
-                    sendStoredDataQuery("Renpho guest profile")
+                    // The 8-electrode query follows the 0xA1 reply.
+                    if (!isEightElectrode) sendStoredDataQuery("VA guest profile")
                     return
                 }
                 // ES-30M requires TWO 0xA0 response frames (from BLE capture analysis)
@@ -331,12 +376,16 @@ class QNHandler : ScaleDeviceHandler() {
                 sendStoredDataQuery("initial 0x21 handshake")
             }
             0x23 -> {
-                handleStoredMeasurementFrame(data, user)
+                // 8-electrode scales lay out stored records differently.
+                if (!isEightElectrode) handleStoredMeasurementFrame(data, user)
             }
             0xA1 -> {
                 // Acknowledgment from scale
                 logD("QN: received 0xA1 acknowledgment")
+                // Stored records of guests only, those of the scale's users stay with the vendor app.
+                if (isEightElectrode) writeCommand(0x22, 0x00, 0x01)
             }
+            0xB1 -> handleEightElectrodeResult(data, user)
             0xA3 -> {
                 // Acknowledgment from scale
                 logD("QN: received 0xA3 acknowledgment")
@@ -353,6 +402,9 @@ class QNHandler : ScaleDeviceHandler() {
      */
     private fun handleLiveWeightFrame(data: ByteArray, user: ScaleUser) {
         logD( "QN: raw notify: ${data.toHexPreview(24)}")
+
+        // Only streams the weight here, in a layout that can pass for a stable reading below.
+        if (isEightElectrode) return
 
         // Detect format by checking if byte[4] looks like a stable flag (0x00, 0x01, 0x02)
         // vs weight data (typically > 0x10).
@@ -397,13 +449,7 @@ class QNHandler : ScaleDeviceHandler() {
         // 0xFF ("Fit Plus") family only; scoped there until we have evidence other QN devices
         // also expect it.
         if (isCapturedUniversalVariant) {
-            val ack = byteArrayOf(0x1F, 0x05, seenProtocolType, 0x10, 0x00)
-            ack[ack.lastIndex] = checksum(ack, 0, ack.lastIndex - 1)
-            if (hasCharacteristic(SVC_T2, CHR_T2_WRITE_SHARED)) {
-                writeTo(SVC_T2, CHR_T2_WRITE_SHARED, ack, true)
-            } else if (hasCharacteristic(SVC_T1, CHR_T1_WRITE_CONFIG)) {
-                writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, ack, true)
-            }
+            writeCommand(0x1F, 0x10)
         }
 
         if (hasPublishedForThisSession) return
@@ -425,6 +471,110 @@ class QNHandler : ScaleDeviceHandler() {
                 (u16be(data[11], data[12]) / 10f).takeIf { it > 0f && it < 100f } else null
             publishQnMeasurement(user, weightKg, r1, "live", deviceFat)
             hasPublishedForThisSession = true
+        }
+    }
+
+    /**
+     * 0xB1 frame: result of an 8-electrode scale, [op, length, packet count, packet index from 1,
+     * payload..., checksum]. See [QnEightElectrodeLib.parse] for the joined payload.
+     */
+    private fun handleEightElectrodeResult(data: ByteArray, user: ScaleUser) {
+        if (data.size < 6 || (data[1].toInt() and 0xFF) != data.size ||
+            data.last() != checksum(data, 0, data.lastIndex - 1)) {
+            logW("QN: corrupt 0xB1 packet ignored")
+            return
+        }
+        if (data[3].toInt() == 1) resultPackets.clear()
+        if (data[3].toInt() != resultPackets.size + 1) return
+        resultPackets += data.copyOfRange(4, data.lastIndex)
+        if (resultPackets.size < data[2].toInt()) return
+
+        val payload = resultPackets.reduce(ByteArray::plus)
+        resultPackets.clear()
+        writeCommand(0x1F, 0x10)
+        val record = QnEightElectrodeLib.parse(payload)
+        if (record == null || record.weightKg <= 5f || record.weightKg >= 300f) {
+            logW("QN: 0xB1 result without a plausible weight ignored")
+            return
+        }
+
+        val heightM = user.bodyHeight / 100f
+        val bmi = if (heightM > 0f) record.weightKg / (heightM * heightM) else 0f
+        lastResult?.takeIf { it.first.contentEquals(payload) }?.let { (_, repeated) ->
+            sendResultToDisplay(repeated, record.weightKg, bmi, user.age)
+            return // neither saved nor averaged twice
+        }
+
+        val m = ScaleMeasurement().apply {
+            userId = user.id
+            this[MeasurementType.WEIGHT] = Kg(record.weightKg)
+        }
+        if (record.ohm20kHz != null && record.ohm100kHz != null) {
+            val male = user.gender.isMale()
+            m[MeasurementType.IMPEDANCE] = Ohm(record.ohm100kHz.wholeBodyPath)
+            m[MeasurementType.IMPEDANCE_LOW] = Ohm(record.ohm20kHz.wholeBodyPath)
+            if (heightM > 0f) {
+                val historyKey = "average-resistance-user-${user.id}"
+                val average = QnEightElectrodeLib.average(
+                    settingsGetString(historyKey),
+                    record.weightKg, user.bodyHeight, user.age, male, record.ohm20kHz, record.ohm100kHz
+                )
+                // The formula expects the foot-to-foot resistance of a 4-electrode scale.
+                val fat = RenphoBodyComposition.bodyFatPercent(
+                    record.weightKg, heightM, user.age, male,
+                    (average.ohm20kHz.leftLeg + average.ohm20kHz.rightLeg).toInt()
+                )
+                addRenphoComposition(m, record.weightKg, fat, male)
+                QnEightElectrodeLib.composition(
+                    record.weightKg, user.bodyHeight, user.age, male, fat, average.ohm20kHz, average.ohm100kHz
+                )?.let {
+                    addSegments(m, it)
+                    settingsPutString(historyKey, average.history)
+                }
+                m[MeasurementType.VISCERAL_FAT] =
+                    QnEightElectrodeLib.visceralFat(record.weightKg, bmi, fat, male).toFloat()
+            }
+        }
+        sendResultToDisplay(m, record.weightKg, bmi, user.age)
+        lastResult = payload to m
+        logD("QN: publishing 8-electrode measurement $record")
+        publish(m.snapshot())
+        hasPublishedForThisSession = true
+    }
+
+    /**
+     * 0x1C frame: results for the scale's own display, which it does not calculate itself. As in
+     * the GE app, everything but the BMI is 0 when the handlebar was not held.
+     */
+    private fun sendResultToDisplay(m: ScaleMeasurement, weightKg: Float, bmi: Float, age: Int) {
+        val fat = m[MeasurementType.BODY_FAT]
+        val values = listOf(
+            (fat?.value ?: 0f) * 10f,
+            bmi * 10f,
+            (m[MeasurementType.MUSCLE]?.value ?: 0f) * 10f,
+            (m[MeasurementType.WATER]?.value ?: 0f) * 10f,
+            (m[TOTAL_MUSCLE]?.value ?: 0f) * weightKg, // percent to 0.01 kg
+            (m[MeasurementType.BONE]?.value ?: 0f) * 100f,
+        ).flatMap { listOf(it.roundToInt() ushr 8, it.roundToInt()) }
+        val visceralFat = m[MeasurementType.VISCERAL_FAT]?.toInt() ?: 0
+        val metabolicAge = if (fat == null) 0 else QnEightElectrodeLib.metabolicAge(bmi, age)
+        writeCommand(0x1C, 0x10, *values.toIntArray(), visceralFat, metabolicAge)
+    }
+
+    private fun addSegments(m: ScaleMeasurement, composition: QnEightElectrodeLib.Composition) {
+        with(composition.fatKg) {
+            m[FAT_MASS_LEFT_ARM] = Kg(leftArm)
+            m[FAT_MASS_RIGHT_ARM] = Kg(rightArm)
+            m[FAT_MASS_TORSO] = Kg(torso)
+            m[FAT_MASS_LEFT_LEG] = Kg(leftLeg)
+            m[FAT_MASS_RIGHT_LEG] = Kg(rightLeg)
+        }
+        with(composition.muscleKg) {
+            m[MUSCLE_MASS_LEFT_ARM] = Kg(leftArm)
+            m[MUSCLE_MASS_RIGHT_ARM] = Kg(rightArm)
+            m[MUSCLE_MASS_TORSO] = Kg(torso)
+            m[MUSCLE_MASS_LEFT_LEG] = Kg(leftLeg)
+            m[MUSCLE_MASS_RIGHT_LEG] = Kg(rightLeg)
         }
     }
 
@@ -541,6 +691,9 @@ class QNHandler : ScaleDeviceHandler() {
     private fun handleScaleInfoFrame(data: ByteArray) {
         if (data.size <= 10) return
 
+        // Byte 18, bit 5: splits results into packets of the size given in 0x13.
+        isEightElectrode = isCapturedUniversalVariant && !isRenphoVa &&
+            data.size >= 20 && (data[18].toInt() and 0x20) != 0
         weightScaleFactor = if (data[10].toInt() == 1) 100.0f else 10.0f
         logD("QN: set weightScaleFactor=$weightScaleFactor from opcode 0x12")
         
@@ -565,6 +718,12 @@ class QNHandler : ScaleDeviceHandler() {
         val unitByte = when (user.scaleUnit) {
             WeightUnit.LB, WeightUnit.ST -> 0x02.toByte() // LB (vendor uses LB also for ST in their apps)
             else -> 0x01.toByte() // KG
+        }
+
+        if (isEightElectrode) {
+            // Unit, light interval, two flag bytes, longest packet to send (250, as the GE app).
+            writeCommand(0x13, unitByte.toInt(), 0x10, 0x00, 0x00, 0x00, 0xFA)
+            return
         }
 
         // VA/0xFF scales use [unit, lightInterval, measurementFlags, babyFlags, reserved],
@@ -608,9 +767,33 @@ class QNHandler : ScaleDeviceHandler() {
         logD("QN: configuration commands sent successfully")
     }
 
+    /** Seconds since 2000-01-01 UTC plus the time zone in quarter hours (bit 7 = west of UTC). */
+    private fun sendUtcTimeSync() {
+        val now = System.currentTimeMillis()
+        val t = (now / 1000L - 946_684_800L).toInt()
+        val quarterHours = TimeZone.getDefault().getOffset(now) / 900_000
+        val zone = if (quarterHours < 0) 0x80 or -quarterHours else quarterHours
+        writeCommand(0x20, t, t ushr 8, t ushr 16, t ushr 24, zone)
+    }
+
     // ---- Helpers ---------------------------------------------------------------
 
-    private fun renphoGuestProfile(user: ScaleUser): ByteArray {
+    /** Writes [op, length, protocol type, args..., checksum]; only the low byte of each arg counts. */
+    private fun writeCommand(op: Int, vararg args: Int) {
+        val msg = ByteArray(args.size + 4)
+        msg[0] = op.toByte()
+        msg[1] = msg.size.toByte()
+        msg[2] = seenProtocolType
+        args.forEachIndexed { i, arg -> msg[i + 3] = arg.toByte() }
+        msg[msg.lastIndex] = checksum(msg, 0, msg.lastIndex - 1)
+        if (hasCharacteristic(SVC_T2, CHR_T2_WRITE_SHARED)) {
+            writeTo(SVC_T2, CHR_T2_WRITE_SHARED, msg, true)
+        } else if (hasCharacteristic(SVC_T1, CHR_T1_WRITE_CONFIG)) {
+            writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, msg, true)
+        }
+    }
+
+    private fun vaGuestProfile(user: ScaleUser): ByteArray {
         // Vendor app truncates height to whole cm, then sends big-endian millimetres.
         val heightMm = user.bodyHeight.toInt().coerceIn(40, 240) * 10
         val algorithm = if (user.activityLevel == ActivityLevel.EXTREME) 0x0E else 0x04
@@ -652,6 +835,18 @@ class QNHandler : ScaleDeviceHandler() {
         ((c.toLong() and 0xFFL) shl 16) or
         ((d.toLong() and 0xFFL) shl 24)
 
+    private fun addRenphoComposition(m: ScaleMeasurement, weightKg: Float, fat: Float, male: Boolean) {
+        val bone = RenphoBodyComposition.boneMass(weightKg, fat, male)
+        m[MeasurementType.BODY_FAT] = Percent(fat)
+        m[MeasurementType.WATER] = Percent(RenphoBodyComposition.waterPercent(fat, male))
+        m[MeasurementType.MUSCLE] = Percent(RenphoBodyComposition.skeletalMusclePercent(fat, male))
+        m[MeasurementType.BONE] = Kg(bone)
+        m[MeasurementType.BMR] = Kcal(RenphoBodyComposition.basalMetabolicRate(bone, male).toFloat())
+        m[MeasurementType.PROTEIN] = Percent(RenphoBodyComposition.proteinPercent(fat, male))
+        m[MeasurementType.LBM] = Kg(weightKg * (100f - fat) / 100f)
+        m[TOTAL_MUSCLE] = Percent(100f - fat - bone * 100f / weightKg)
+    }
+
     private fun publishQnMeasurement(user: ScaleUser, weightKg: Float, r1: Float, source: String, deviceFat: Float? = null) {
         // Preserve the captured Fit Plus deci-ohm path. Only Renpho VA uses whole ohms
         // after optional wire decoding; protocolType 0xFF alone does not select the units.
@@ -676,16 +871,7 @@ class QNHandler : ScaleDeviceHandler() {
             // Prefer the firmware's result for the real guest profile. If it is absent,
             // retain weight and impedance rather than silently substituting Trisa estimates.
             if (deviceFat != null) {
-                val male = user.gender.isMale()
-                val bone = RenphoBodyComposition.boneMass(weightKg, deviceFat, male)
-                m[MeasurementType.BODY_FAT] = Percent(deviceFat)
-                m[MeasurementType.WATER] = Percent(RenphoBodyComposition.waterPercent(deviceFat, male))
-                m[MeasurementType.MUSCLE] = Percent(RenphoBodyComposition.skeletalMusclePercent(deviceFat, male))
-                m[MeasurementType.BONE] = Kg(bone)
-                m[MeasurementType.BMR] = Kcal(RenphoBodyComposition.basalMetabolicRate(bone, male).toFloat())
-                m[MeasurementType.PROTEIN] = Percent(RenphoBodyComposition.proteinPercent(deviceFat, male))
-                m[MeasurementType.LBM] = Kg(weightKg * (100f - deviceFat) / 100f)
-                m[TOTAL_MUSCLE] = Percent(100f - deviceFat - bone * 100f / weightKg)
+                addRenphoComposition(m, weightKg, deviceFat, user.gender.isMale())
             }
             logD("QN: Renpho $source weight=$weightKg kg impedance=$impedanceOhm ohm deviceFat=$deviceFat")
             publish(m.snapshot())
