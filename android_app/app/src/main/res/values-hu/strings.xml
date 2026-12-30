@@ -1014,4 +1014,14 @@
     <string name="tuya_ble_config_invalid">Érvénytelen Tuya hitelesítő adatok: %1$s</string>
     <string name="tuya_ble_handshake_failed">A kapcsolatfelvétel a mérleggel sikertelen volt: %1$s</string>
     <string name="import_summary_failed_to_save">%1$d sor mentése nem sikerült.</string>
+    <string name="measurement_type_segmental_fat_mass_left_arm">Zsírtömeg (bal kar)</string>
+    <string name="measurement_type_segmental_fat_mass_right_arm">Zsírtömeg (jobb kar)</string>
+    <string name="measurement_type_segmental_fat_mass_torso">Zsírtömeg (törzs)</string>
+    <string name="measurement_type_segmental_fat_mass_left_leg">Zsírtömeg (bal láb)</string>
+    <string name="measurement_type_segmental_fat_mass_right_leg">Zsírtömeg (jobb láb)</string>
+    <string name="measurement_type_segmental_muscle_mass_left_arm">Izomtömeg (bal kar)</string>
+    <string name="measurement_type_segmental_muscle_mass_right_arm">Izomtömeg (jobb kar)</string>
+    <string name="measurement_type_segmental_muscle_mass_torso">Izomtömeg (törzs)</string>
+    <string name="measurement_type_segmental_muscle_mass_left_leg">Izomtömeg (bal láb)</string>
+    <string name="measurement_type_segmental_muscle_mass_right_leg">Izomtömeg (jobb láb)</string>
 </resources>
