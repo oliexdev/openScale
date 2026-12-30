@@ -50,9 +50,8 @@ object OmronBodyCompositionLib {
      * @property visceralFatStep level increment of one raw unit — the 48-byte models report half
      *   levels, the 32-byte models whole ones.
      * @property hasBodyAge some regional variants of the HBF-222T omit the body age field.
-     * @property plainRecord the record starts with the weight (bytes 0-1, big-endian, 50 g units)
-     *   and a byte-per-field timestamp (bytes 2-7: year-2000, month, day, hour, minute, second)
-     *   instead of the bit-packed WLC layout.
+     * @property layout how the fields are arranged inside a record.
+     * @property indexAddress EEPROM address of the block holding the ring buffer write pointers.
      */
     data class Profile(
         val recordSize: Int,
@@ -60,7 +59,8 @@ object OmronBodyCompositionLib {
         val recordsPerSlot: Int,
         val visceralFatStep: Float,
         val hasBodyAge: Boolean,
-        val plainRecord: Boolean = false
+        val layout: RecordLayout = RecordLayout.WLC,
+        val indexAddress: Int = 0x01A0
     ) {
         val userSlotCount: Int get() = slotBaseAddresses.size
 
@@ -72,12 +72,27 @@ object OmronBodyCompositionLib {
                 slotBaseAddresses.contentEquals(other.slotBaseAddresses) &&
                 recordsPerSlot == other.recordsPerSlot &&
                 visceralFatStep == other.visceralFatStep && hasBodyAge == other.hasBodyAge &&
-                plainRecord == other.plainRecord
+                layout == other.layout && indexAddress == other.indexAddress
 
         override fun hashCode(): Int =
-            (((((recordSize * 31 + slotBaseAddresses.contentHashCode()) * 31 +
+            ((((((recordSize * 31 + slotBaseAddresses.contentHashCode()) * 31 +
                 recordsPerSlot) * 31 + visceralFatStep.hashCode()) * 31) + hasBodyAge.hashCode()) * 31 +
-                plainRecord.hashCode()
+                layout.hashCode()) * 31 + indexAddress
+    }
+
+    /** Field arrangement of a record. */
+    enum class RecordLayout {
+        /** Bit-packed, big-endian. */
+        WLC,
+
+        /**
+         * Weight (bytes 0-1, big-endian, 50 g units) and a byte-per-field timestamp (bytes 2-7:
+         * year-2000, month, day, hour, minute, second).
+         */
+        PLAIN,
+
+        /** Bit-packed, little-endian, with whole-body and segmental composition. */
+        SEGMENTAL
     }
 
     /** HBF-702T and its KRD-703T / Asia-Pacific siblings: 48-byte records, half visceral levels. */
@@ -111,7 +126,21 @@ object OmronBodyCompositionLib {
         recordsPerSlot = 64,
         visceralFatStep = 1.0f,
         hasBodyAge = false,
-        plainRecord = true
+        layout = RecordLayout.PLAIN
+    )
+
+    /**
+     * VIVA 360+ (HBF-H132T1, sold as HBF-H122T1 and HBF-H142T1 elsewhere): 64-byte little-endian
+     * records, half visceral levels, no body age.
+     */
+    val PROFILE_VIVA_360 = Profile(
+        recordSize = 64,
+        slotBaseAddresses = intArrayOf(0x0240, 0x09C0, 0x1140, 0x18C0),
+        recordsPerSlot = 30,
+        visceralFatStep = 0.5f,
+        hasBodyAge = false,
+        layout = RecordLayout.SEGMENTAL,
+        indexAddress = 0x0120
     )
 
     // Field positions shared by every WLC-class record seen so far. The 48-byte record extends the
@@ -143,8 +172,17 @@ object OmronBodyCompositionLib {
         val bmi: Float?,
         val bmrKcal: Int?,
         val visceralFatLevel: Float?,
-        val bodyAgeYears: Int?
+        val bodyAgeYears: Int?,
+        val waterPercent: Float? = null,
+        val boneKg: Float? = null,
+        val leanMassKg: Float? = null,
+        val subcutaneousFatPercent: Float? = null,
+        val segmentalMusclePercent: Segments? = null,
+        val segmentalSubcutaneousFatPercent: Segments? = null
     )
+
+    /** Values per body segment; the scale reports both arms, and both legs, as one. */
+    data class Segments(val arms: Float?, val torso: Float?, val legs: Float?)
 
     /**
      * Reads a packed field. Values are big-endian; [OmronField.startBit] counts from the least
@@ -170,7 +208,11 @@ object OmronBodyCompositionLib {
     fun decodeRecord(record: ByteArray, profile: Profile): Record? {
         if (record.size < profile.recordSize) return null
         if (isBlank(record, profile.recordSize)) return null
-        if (profile.plainRecord) return decodePlainRecord(record)
+        when (profile.layout) {
+            RecordLayout.PLAIN -> return decodePlainRecord(record)
+            RecordLayout.SEGMENTAL -> return decodeSegmentalRecord(record, profile)
+            RecordLayout.WLC -> Unit
+        }
 
         val rawWeight = readField(record, FIELD_WEIGHT)
         if (rawWeight == 0) return null
@@ -209,6 +251,43 @@ object OmronBodyCompositionLib {
             bmrKcal = null,
             visceralFatLevel = null,
             bodyAgeYears = null
+        )
+    }
+
+    private fun decodeSegmentalRecord(record: ByteArray, profile: Profile): Record? {
+        /** [bitSize] bits from [startBit] of the little-endian 16-bit word at [offset]. */
+        fun bits(offset: Int, startBit: Int, bitSize: Int): Int {
+            val word = (record[offset].toInt() and 0xFF) or ((record[offset + 1].toInt() and 0xFF) shl 8)
+            return (word ushr startBit) and ((1 shl bitSize) - 1)
+        }
+        fun tenths(offset: Int, bitSize: Int = 10) = scaledTenths(bits(offset, 0, bitSize))
+
+        val rawWeight = bits(0, 4, 12)
+        if (rawWeight == 0) return null
+        val timestamp = toDate(
+            year = 2000 + (record[15].toInt() and 0xFF),
+            month = record[10].toInt() and 0x0F,
+            day = bits(12, 11, 5),
+            hour = bits(12, 6, 5),
+            minute = bits(8, 0, 6),
+            second = bits(12, 0, 6)
+        ) ?: return null
+
+        return Record(
+            timestamp = timestamp,
+            weightKg = rawWeight * WEIGHT_KG_PER_UNIT,
+            bodyFatPercent = scaledTenths(bits(2, 6, 10)),
+            skeletalMusclePercent = tenths(6),
+            bmi = scaledTenths(bits(8, 6, 10)),
+            bmrKcal = bits(4, 4, 12).takeIf { it != 0 },
+            visceralFatLevel = bits(2, 0, 6).takeIf { it != 0 }?.let { it * profile.visceralFatStep },
+            bodyAgeYears = null,
+            waterPercent = tenths(52),
+            boneKg = tenths(54, bitSize = 8),
+            leanMassKg = tenths(48, bitSize = 11),
+            subcutaneousFatPercent = tenths(38),
+            segmentalMusclePercent = Segments(arms = tenths(32), torso = tenths(34), legs = tenths(36)),
+            segmentalSubcutaneousFatPercent = Segments(arms = tenths(40), torso = tenths(42), legs = tenths(44))
         )
     }
 
@@ -296,7 +375,7 @@ object OmronWlpFrame {
     private const val OP_UNLOCK = 0x01
     private const val OP_ENTER_KEY_PROGRAMMING = 0x02
 
-    /** Session-token opcode on the unlock channel of the models that use no pairing key (HN-300T2). */
+    /** Session-token opcode on the unlock channel of the models that use no pairing key (HN-300T2, VIVA 360+). */
     private const val OP_SESSION_TOKEN = 0x11
     private const val SESSION_ECHO = 0x91
     private const val SESSION_FRAME_SIZE = 20

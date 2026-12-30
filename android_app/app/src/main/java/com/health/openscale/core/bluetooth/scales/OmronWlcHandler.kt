@@ -24,6 +24,7 @@ import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.libs.OmronBodyCompositionLib
+import com.health.openscale.core.bluetooth.libs.OmronSecureSession
 import com.health.openscale.core.bluetooth.libs.OmronWlpFrame
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.Job
@@ -61,6 +62,11 @@ import com.health.openscale.core.data.Percent
  * write and notify channel; and as its ring depth and the other slots' bases are unknown, only
  * slot 0 is read, from the newest record back over as many records as the index block counts as
  * not yet transferred (bytes 4-7).
+ *
+ * The VIVA 360+ uses 0xFE4A and the session token too, but continues with an encrypted session
+ * ([OmronSecureSession]) that carries the same frames. It has four user slots of known depth, so its
+ * records are read like those of the WLC models. Confirmed on an HBF-H132T1-EBK, which keeps
+ * the key without the settings block being written after pairing.
  */
 class OmronWlcHandler : ScaleDeviceHandler() {
 
@@ -75,9 +81,40 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             icon = MeasurementTypeIcon.IC_M_TIMER, color = 0xFF795548.toInt()
         )
 
+        // Share of each segment, as reported by the scale; both arms and both legs come as one value.
+        val SUBCUTANEOUS_FAT = MeasurementType.devicePercent(
+            "subcutaneous_fat", R.string.measurement_type_subcutaneous_fat,
+            icon = MeasurementTypeIcon.IC_BODY_FAT, color = 0xFFFFB74D.toInt()
+        )
+        val MUSCLE_ARMS = MeasurementType.devicePercent(
+            "segmental.skeletal_muscle.arms", R.string.measurement_type_segmental_skeletal_muscle_arms,
+            icon = MeasurementTypeIcon.IC_BICEPS, color = 0xFF81C784.toInt()
+        )
+        val MUSCLE_TORSO = MeasurementType.devicePercent(
+            "segmental.skeletal_muscle.torso", R.string.measurement_type_segmental_skeletal_muscle_torso,
+            icon = MeasurementTypeIcon.IC_CHEST, color = 0xFF43A047.toInt()
+        )
+        val MUSCLE_LEGS = MeasurementType.devicePercent(
+            "segmental.skeletal_muscle.legs", R.string.measurement_type_segmental_skeletal_muscle_legs,
+            icon = MeasurementTypeIcon.IC_THIGH, color = 0xFF2E7D32.toInt()
+        )
+        val SUBCUTANEOUS_FAT_ARMS = MeasurementType.devicePercent(
+            "segmental.subcutaneous_fat.arms", R.string.measurement_type_segmental_subcutaneous_fat_arms,
+            icon = MeasurementTypeIcon.IC_BICEPS, color = 0xFFFFCC80.toInt()
+        )
+        val SUBCUTANEOUS_FAT_TORSO = MeasurementType.devicePercent(
+            "segmental.subcutaneous_fat.torso", R.string.measurement_type_segmental_subcutaneous_fat_torso,
+            icon = MeasurementTypeIcon.IC_CHEST, color = 0xFFFB8C00.toInt()
+        )
+        val SUBCUTANEOUS_FAT_LEGS = MeasurementType.devicePercent(
+            "segmental.subcutaneous_fat.legs", R.string.measurement_type_segmental_subcutaneous_fat_legs,
+            icon = MeasurementTypeIcon.IC_THIGH, color = 0xFFEF6C00.toInt()
+        )
+
         val SVC_OMRON_WLP: UUID = UUID.fromString("ecbe3980-c9a2-11e1-b1bd-0002a5d5c51b")
         val SVC_OMRON_FE4A: UUID = UUID.fromString("0000fe4a-0000-1000-8000-00805f9b34fb")
         val CHR_UNLOCK: UUID = UUID.fromString("b305b680-aee7-11e1-a730-0002a5d5c51b")
+        private val CHR_NOTICE: UUID = UUID.fromString("8858eb40-aee8-11e1-bb67-0002a5d5c51b")
 
         /** Command channels; a command is written across them in 16-byte pieces. */
         val CHR_TX: List<UUID> = listOf(
@@ -96,10 +133,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         )
 
         /**
-         * Settings block holding, for each user slot, the ring buffer write pointer (bytes 0-3) and
-         * the number of records not yet transferred (bytes 4-7).
+         * Size of the block at [OmronBodyCompositionLib.Profile.indexAddress] holding, for each user
+         * slot, the ring buffer write pointer (bytes 0-3) and the number of records not yet
+         * transferred (bytes 4-7).
          */
-        private const val ADDR_INDEX_BLOCK = 0x01A0
         private const val INDEX_BLOCK_SIZE = 8
         private const val UNTRANSFERRED_OFFSET = 4
 
@@ -108,6 +145,15 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
         /** Give up if the scale stops answering; it is a battery device and may simply walk away. */
         private const val RESPONSE_TIMEOUT_MS = 8_000L
+
+        /** Time for the subscriptions to settle before an encrypted session is opened. */
+        internal const val SECURE_SETTLE_MS = 1_500L
+
+        /** The scale answers "pending" to the authorisation request until it is ready. */
+        internal const val AUTHORISATION_RETRY_MS = 500L
+        private const val AUTHORISATION_ATTEMPTS = 60
+        private val AUTHORISATION_REQUEST = byteArrayOf(0x20, 0x01) + ByteArray(18)
+        private const val AUTHORISATION_REPLY = 0xA0.toByte()
 
         private const val KEY_SETTING_PREFIX = "pairingKey_"
         private const val SLOT_SETTING_PREFIX = "userSlot_"
@@ -118,6 +164,9 @@ class OmronWlcHandler : ScaleDeviceHandler() {
          * table on. Scales live in group 1.
          */
         private const val LOCAL_NAME_PREFIX = "blesmart_"
+
+        /** The VIVA 360+ advertises its product name followed by an underscore ("VIVA 360+_"). */
+        private const val VIVA_360_NAME_PREFIX = "viva 360+"
 
         private val CAPS = setOf(
             DeviceCapability.BODY_COMPOSITION,
@@ -204,7 +253,23 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             linkMode = LinkMode.CONNECT_GATT
         )
 
-        private val MODELS = listOf(HBF_702T, KRD_703T, HBF_227T, HBF_228T, HBF_230T, HBF_222T, BCM_500, VIVA, HN_300T2)
+        private val VIVA_360 = DeviceSupport(
+            id = "omron.viva-360",
+            displayName = "Omron VIVA 360+",
+            capabilities = CAPS,
+            implemented = CAPS,
+            // Responses travel whole on one channel, so the MTU has to be raised.
+            tuningProfile = TuningProfile.Balanced,
+            linkMode = LinkMode.CONNECT_GATT,
+            measurementTypes = listOf(
+                SUBCUTANEOUS_FAT, MUSCLE_ARMS, MUSCLE_TORSO, MUSCLE_LEGS,
+                SUBCUTANEOUS_FAT_ARMS, SUBCUTANEOUS_FAT_TORSO, SUBCUTANEOUS_FAT_LEGS
+            )
+        )
+
+        private val MODELS = listOf(
+            HBF_702T, KRD_703T, HBF_227T, HBF_228T, HBF_230T, HBF_222T, BCM_500, VIVA, HN_300T2, VIVA_360
+        )
 
         private data class KnownModel(
             val device: DeviceSupport,
@@ -239,8 +304,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             "viva" to KnownModel(VIVA, OmronBodyCompositionLib.PROFILE_HBF_32_NO_BODY_AGE)
         )
 
+        private val KNOWN_VIVA_360 = KnownModel(VIVA_360, OmronBodyCompositionLib.PROFILE_VIVA_360)
+
         private val PROFILES: Map<DeviceSupport, OmronBodyCompositionLib.Profile> =
-            (MODELS_BY_ADVERTISED_ID.values + MODELS_BY_DEVICE_NAME.values).associate { it.device to it.profile }
+            (MODELS_BY_ADVERTISED_ID.values + MODELS_BY_DEVICE_NAME.values + KNOWN_VIVA_360).associate { it.device to it.profile }
 
         private fun knownModelFor(deviceName: String): KnownModel? {
             val name = deviceName.trim().lowercase(Locale.US)
@@ -254,6 +321,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 return null
             }
 
+            if (name.startsWith(VIVA_360_NAME_PREFIX)) return KNOWN_VIVA_360
             return MODELS_BY_DEVICE_NAME[name]
         }
 
@@ -269,6 +337,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private enum class Phase {
         IDLE,
         HANDSHAKE,
+        SECURE_PAIRING,
+        SECURE_ENCRYPTION,
+        SECURE_CHALLENGE,
+        SECURE_AUTHORISATION,
         UNLOCKING,
         ENTERING_KEY_PROGRAMMING,
         WRITING_KEY,
@@ -302,13 +374,25 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private var boundSlot = -1
     private var pairingKey: ByteArray? = null
     private var sessionToken: ByteArray? = null
+
+    // Encrypted session; resuming means that it was opened with a stored key.
+    private var secure: OmronSecureSession? = null
+    private var resuming = false
+    private var authorisationAttempts = 0
     private var watchdog: Job? = null
 
     private val isHn300t2: Boolean
         get() = model == HN_300T2
 
+    /** Models on service 0xFE4A: session token instead of a pairing key, one channel per direction. */
+    private val usesSessionToken: Boolean
+        get() = isHn300t2 || model == VIVA_360
+
+    private val usesEncryption: Boolean
+        get() = model == VIVA_360
+
     private val service: UUID
-        get() = if (isHn300t2) SVC_OMRON_FE4A else SVC_OMRON_WLP
+        get() = if (usesSessionToken) SVC_OMRON_FE4A else SVC_OMRON_WLP
 
     override val models = MODELS
 
@@ -329,15 +413,25 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         // Subscribing is also what prompts the scale to start BLE bonding, so it has to happen
         // before the first unlock attempt.
         setNotifyOn(service, CHR_UNLOCK)
-        if (isHn300t2) setNotifyOn(service, CHR_RX[0]) else CHR_RX.forEach { setNotifyOn(service, it) }
+        if (usesSessionToken) setNotifyOn(service, CHR_RX[0]) else CHR_RX.forEach { setNotifyOn(service, it) }
 
         boundSlot = if (profile.userSlotCount == 1) 0 else settingsGetInt(slotSettingKey(user.id), -1)
 
-        if (isHn300t2) {
+        if (usesSessionToken) {
             val token = ByteArray(OmronWlpFrame.SESSION_TOKEN_SIZE).also { SecureRandom().nextBytes(it) }
             sessionToken = token
             phase = Phase.HANDSHAKE
             armWatchdog()
+            if (usesEncryption) {
+                if (hasCharacteristic(service, CHR_NOTICE)) setNotifyOn(service, CHR_NOTICE)
+                scope.launch {
+                    delay(SECURE_SETTLE_MS)
+                    if (phase == Phase.HANDSHAKE && sessionToken === token) {
+                        writeUnlockChannel(OmronWlpFrame.sessionToken(token))
+                    }
+                }
+                return
+            }
             writeTo(service, CHR_UNLOCK, OmronWlpFrame.sessionToken(token), withResponse = false)
             return
         }
@@ -356,6 +450,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     }
 
     override fun onDisconnected() {
+        if (usesEncryption && phase != Phase.IDLE && phase != Phase.FINISHED && phase != Phase.AWAITING_SLOT_CHOICE) {
+            userWarn(R.string.bt_error_omron_secure_disconnected, phase.name)
+            phase = Phase.FINISHED
+        }
         watchdog?.cancel()
         watchdog = null
     }
@@ -368,9 +466,9 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             return
         }
 
-        val frame = if (isHn300t2) {
+        val frame = if (usesSessionToken) {
             if (characteristic != CHR_RX[0]) return
-            data
+            if (usesEncryption) decryptFrame(data) ?: return else data
         } else {
             val channel = CHR_RX.indexOf(characteristic)
             if (channel < 0) return
@@ -396,11 +494,14 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             Phase.HANDSHAKE -> {
                 val token = sessionToken
                 if (token != null && OmronWlpFrame.sessionEchoMatches(data, token)) {
-                    openSession()
+                    if (usesEncryption) openSecureSession() else openSession()
                 } else {
                     failSession(R.string.bt_error_omron_session_failed)
                 }
             }
+
+            Phase.SECURE_PAIRING, Phase.SECURE_ENCRYPTION, Phase.SECURE_CHALLENGE, Phase.SECURE_AUTHORISATION ->
+                handleSecureResponse(data)
 
             Phase.UNLOCKING -> if (ack == OmronWlpFrame.ACK_UNLOCKED) {
                 openSession()
@@ -431,8 +532,134 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 failSession(R.string.bt_error_omron_pairing_failed)
             }
 
-            else -> logD("ignoring unlock-channel data in phase $phase")
+            else -> logW("ignoring unlock-channel data ${data.toHexPreview(8)} in phase $phase")
         }
+    }
+
+    // ---- encrypted session ---------------------------------------------------------------------
+
+    private fun openSecureSession() {
+        val key = loadPairingKey()
+        resuming = key != null
+        if (key != null) {
+            val session = OmronSecureSession(key).also { secure = it }
+            phase = Phase.SECURE_ENCRYPTION
+            writeUnlockChannel(session.encryptionRequest())
+        } else {
+            startSecurePairing()
+        }
+    }
+
+    private fun startSecurePairing() {
+        userInfo(R.string.bt_info_omron_pairing_mode_required)
+        val session = OmronSecureSession().also { secure = it }
+        phase = Phase.SECURE_PAIRING
+        writeUnlockChannel(session.pairingRequest())
+    }
+
+    private fun handleSecureResponse(data: ByteArray) {
+        val session = secure ?: return
+        OmronSecureSession.refusalCode(data)?.let {
+            refuseSecureSession(String.format(Locale.US, "0x%02x", it))
+            return
+        }
+
+        // Anything but the answer to the last request is a late or unrelated notification.
+        when (phase) {
+            Phase.SECURE_PAIRING -> if (OmronSecureSession.isResponse(data, OmronSecureSession.PAIRING_RESPONSE)) {
+                if (session.acceptPairing(data)) {
+                    phase = Phase.SECURE_ENCRYPTION
+                    writeUnlockChannel(session.encryptionRequest())
+                } else {
+                    refuseSecureSession("key")
+                }
+            }
+
+            Phase.SECURE_ENCRYPTION -> if (OmronSecureSession.isResponse(data, OmronSecureSession.ENCRYPTION_RESPONSE)) {
+                val request = session.challengeRequest(data)
+                if (request != null) {
+                    phase = Phase.SECURE_CHALLENGE
+                    writeUnlockChannel(request)
+                } else {
+                    refuseSecureSession("format")
+                }
+            }
+
+            Phase.SECURE_CHALLENGE -> if (OmronSecureSession.isResponse(data, OmronSecureSession.CHALLENGE_RESPONSE)) {
+                if (session.acceptChallenge(data)) {
+                    phase = Phase.SECURE_AUTHORISATION
+                    authorisationAttempts = 0
+                    requestAuthorisation(session)
+                } else {
+                    refuseSecureSession("challenge")
+                }
+            }
+
+            Phase.SECURE_AUTHORISATION -> if (OmronSecureSession.isEnvelope(data)) {
+                handleAuthorisation(session, session.decrypt(data))
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun requestAuthorisation(session: OmronSecureSession) {
+        authorisationAttempts++
+        writeUnlockChannel(session.encrypt(AUTHORISATION_REQUEST))
+    }
+
+    /** The answer is `A0 01 <error> <state>`, state 0 meaning pending, 1 granted and 2 denied. */
+    private fun handleAuthorisation(session: OmronSecureSession, reply: ByteArray?) {
+        if (reply == null) {
+            logW("discarding undecryptable authorisation reply")
+            return
+        }
+        val valid = reply.size == 4 && reply[0] == AUTHORISATION_REPLY && reply[2] == 0.toByte()
+        val state = if (valid) reply[3].toInt() else -1
+        when {
+            state == 1 -> {
+                if (!resuming) {
+                    session.longTermKey?.let { storePairingKey(it) }
+                    userInfo(R.string.bt_info_omron_paired)
+                }
+                openSession()
+            }
+
+            state == 0 && authorisationAttempts < AUTHORISATION_ATTEMPTS -> scope.launch {
+                delay(AUTHORISATION_RETRY_MS)
+                if (phase == Phase.SECURE_AUTHORISATION && secure === session) requestAuthorisation(session)
+            }
+
+            else -> refuseSecureSession("state $state")
+        }
+    }
+
+    /** A stored key the scale no longer accepts is dropped and replaced by pairing again. */
+    private fun refuseSecureSession(reason: String) {
+        logW("encrypted session refused in phase $phase: $reason (resuming=$resuming)")
+        if (resuming) {
+            resuming = false
+            forgetPairingKey()
+            startSecurePairing()
+            return
+        }
+        userError(R.string.bt_error_omron_secure_refused, phase.name, reason)
+        phase = Phase.FINISHED
+        watchdog?.cancel()
+        requestDisconnect()
+    }
+
+    private fun decryptFrame(data: ByteArray): ByteArray? {
+        OmronSecureSession.refusalCode(data)?.let {
+            userError(R.string.bt_error_omron_secure_refused, phase.name, String.format(Locale.US, "0x%02x", it))
+            phase = Phase.FINISHED
+            watchdog?.cancel()
+            requestDisconnect()
+            return null
+        }
+        val frame = secure?.decrypt(data)
+        if (frame == null) logW("discarding undecryptable response ${data.toHexPreview(8)} in phase $phase")
+        return frame
     }
 
     private fun openSession() {
@@ -453,7 +680,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                     startSlotReadout(boundSlot)
                 } else {
                     phase = Phase.PROBING_INDEX
-                    readEeprom(ADDR_INDEX_BLOCK, INDEX_BLOCK_SIZE) { block ->
+                    readEeprom(profile.indexAddress, INDEX_BLOCK_SIZE) { block ->
                         probePointers = decodeSlotPointers(block)
                         probeSlot = 0
                         probeNextSlot(user)
@@ -568,7 +795,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private fun startSlotReadout(slot: Int) {
         phase = Phase.READING_SLOT
         if (isHn300t2) {
-            readEeprom(ADDR_INDEX_BLOCK, INDEX_BLOCK_SIZE) { block -> readUntransferredRecords(slot, block) }
+            readEeprom(profile.indexAddress, INDEX_BLOCK_SIZE) { block -> readUntransferredRecords(slot, block) }
             return
         }
         val length = profile.recordSize * profile.recordsPerSlot
@@ -643,6 +870,20 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         m[MeasurementType.VISCERAL_FAT] = visceralFatLevel ?: 0f
         m[MeasurementType.BMR] = Kcal(bmrKcal?.toFloat() ?: 0f)
         bodyAgeYears?.takeIf { it in 10..99 }?.let { m[METABOLIC_AGE] = it }
+        waterPercent?.let { m[MeasurementType.WATER] = Percent(it) }
+        boneKg?.let { m[MeasurementType.BONE] = Kg(it) }
+        leanMassKg?.let { m[MeasurementType.LBM] = Kg(it) }
+        subcutaneousFatPercent?.let { m[SUBCUTANEOUS_FAT] = Percent(it) }
+        segmentalMusclePercent?.run {
+            arms?.let { m[MUSCLE_ARMS] = Percent(it) }
+            torso?.let { m[MUSCLE_TORSO] = Percent(it) }
+            legs?.let { m[MUSCLE_LEGS] = Percent(it) }
+        }
+        segmentalSubcutaneousFatPercent?.run {
+            arms?.let { m[SUBCUTANEOUS_FAT_ARMS] = Percent(it) }
+            torso?.let { m[SUBCUTANEOUS_FAT_TORSO] = Percent(it) }
+            legs?.let { m[SUBCUTANEOUS_FAT_LEGS] = Percent(it) }
+        }
     }
 
     // ---- chunked EEPROM reads ------------------------------------------------------------------
@@ -685,8 +926,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private fun sendCommand(command: ByteArray) {
         armWatchdog()
-        if (isHn300t2) {
-            writeTo(service, CHR_TX[0], command, withResponse = false)
+        if (usesSessionToken) {
+            val session = secure
+            val payload = if (session != null) session.encrypt(command) else command
+            writeTo(service, CHR_TX[0], payload, withResponse = false)
             return
         }
         OmronWlpFrame.toChannelChunks(command).forEachIndexed { index, chunk ->
@@ -724,6 +967,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private fun resetSession() {
         phase = Phase.IDLE
         sessionToken = null
+        secure = null
+        resuming = false
         rxChannels.fill(null)
         readBuffer.clear()
         onReadComplete = null
@@ -742,7 +987,14 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             delay(RESPONSE_TIMEOUT_MS)
             if (phase != Phase.FINISHED && phase != Phase.AWAITING_SLOT_CHOICE) {
                 logW("no response for ${RESPONSE_TIMEOUT_MS}ms in phase $phase, aborting")
-                userWarn(R.string.bt_error_omron_timeout)
+                if (usesEncryption) {
+                    // Without an answer to a stored key, assume that the scale has forgotten it.
+                    if (resuming && phase in Phase.SECURE_ENCRYPTION..Phase.SECURE_CHALLENGE) forgetPairingKey()
+                    userWarn(R.string.bt_error_omron_secure_timeout, phase.name)
+                    phase = Phase.FINISHED
+                } else {
+                    userWarn(R.string.bt_error_omron_timeout)
+                }
                 requestDisconnect()
             }
         }
@@ -768,6 +1020,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             ByteArray(OmronWlpFrame.KEY_SIZE) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
         }.getOrNull()
     }
+
+    private fun forgetPairingKey() = settingsPutString(KEY_SETTING_PREFIX + deviceKey(), "")
 
     private fun storePairingKey(key: ByteArray) {
         val hex = key.joinToString("") { String.format(Locale.US, "%02x", it) }

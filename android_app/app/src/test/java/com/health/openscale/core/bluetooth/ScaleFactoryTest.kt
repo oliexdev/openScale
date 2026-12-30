@@ -564,6 +564,7 @@ class ScaleFactoryTest {
             "omron.krd-703t",
             "omron.hn-300t2",
             "omron.viva",
+            "omron.viva-360",
             "openscale.custom",
             "picooc.mini_lite",
             "picooc.scale",
