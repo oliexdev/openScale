@@ -139,7 +139,7 @@
     <string name="formula_bf_us_navy">美国海军</string>
     <string name="formula_desc_off_short">无自动计算</string>
     <string name="formula_desc_off_long">此指标不自动计算。您可以手动输入值。</string>
-    <string name="bf_deurenberg_1991_short">针对成人的经典回归</string>
+    <string name="bf_deurenberg_1991_short">针对成人和儿童的经典回归</string>
     <string name="bf_deurenberg_1991_long">1991年广泛使用的人群公式。适用于一般成人人群；对非常瘦或肌肉发达的个人可能不太准确。</string>
     <string name="bf_deurenberg_1992_short">针对青少年和成人调整</string>
     <string name="bf_deurenberg_1992_long">适应年轻用户的变体。通用估计；运动员或非典型体型可能偏离。</string>
@@ -606,7 +606,7 @@
     <string name="items_selected_count">\'已选择 %1$d 项\'</string>
     <string name="dialog_title_delete_user">删除用户 %1$s？</string>
     <string name="dialog_title_delete_goal">删除 %1$s 的目标？</string>
-    <string name="dialog_message_delete_item">您确定要删除 %1$s (%2$s) 的测量数据吗？此操作无法撤消。</string>
+    <string name="dialog_message_delete_item">您确定要删除 %1$s (%2$s) 的测量数据吗？</string>
     <string name="dialog_message_delete_selected_items">您确定要删除选定的 %1$d 项吗？此操作无法撤消。</string>
     <string name="dialog_text_delete_type">您确定要删除自定义类型“%1$s”吗？所有相关的测量数据也将被永久删除。此操作无法撤消。</string>
     <string name="snackbar_items_deleted_successfully">已删除 %1$d 项测量记录</string>
