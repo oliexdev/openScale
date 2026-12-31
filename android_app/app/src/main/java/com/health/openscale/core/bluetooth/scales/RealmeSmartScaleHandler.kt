@@ -151,7 +151,7 @@ class RealmeSmartScaleHandler : ScaleDeviceHandler() {
 
             if (fatPct > 0f) {
                 measurement[MeasurementType.BODY_FAT] = Percent(fatPct)
-                measurement[MeasurementType.MUSCLE] = Percent(calc.getMuscle(fatPct) / weightKg * 100.0f)
+                measurement[MeasurementType.MUSCLE] = Percent(calc.getMuscle(fatPct))
                 measurement[MeasurementType.WATER] = Percent(calc.getWater(fatPct))
                 measurement[MeasurementType.BONE] = Kg(calc.getBoneMass((measurement[MeasurementType.MUSCLE]?.value ?: 0f), weightKg))
                 measurement[MeasurementType.LBM] = Kg(calc.getLeanBodyMass(weightKg, fatPct))
