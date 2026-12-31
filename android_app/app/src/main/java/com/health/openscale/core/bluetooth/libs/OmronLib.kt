@@ -420,6 +420,21 @@ object OmronWlpFrame {
         )
     }
 
+    /** Writes [data] (at most [MAX_READ_BLOCK] bytes) to EEPROM [address]; acknowledged by [TYPE_WRITE]. */
+    fun writeEeprom(address: Int, data: ByteArray): ByteArray {
+        require(data.size in 1..MAX_READ_BLOCK) { "write block out of range: ${data.size}" }
+        require(address in 0..0x3FFF) { "address out of range: $address" }
+        val header = byteArrayOf(
+            (data.size + 8).toByte(),
+            0x01,
+            0xC0.toByte(),
+            (address shr 8).toByte(),
+            address.toByte(),
+            data.size.toByte()
+        )
+        return sealed(header + data + 0)
+    }
+
     /** Unlock-channel frame opening a session: opcode, the token, zero padding to 20 bytes. */
     fun sessionToken(token: ByteArray): ByteArray {
         require(token.size == SESSION_TOKEN_SIZE) { "token must be $SESSION_TOKEN_SIZE bytes, was ${token.size}" }
@@ -516,4 +531,57 @@ object OmronWlpFrame {
 
         return Response(type = type, address = address, data = data, result = result)
     }
+}
+
+/**
+ * Settings region of the VIVA 360+, through which a new pairing is completed.
+ *
+ * The scale keeps the region at [READ_ADDRESS] and takes changes at the same offsets from
+ * [WRITE_ADDRESS]. It consists of the index (24 bytes), three 8-byte blocks with a checksum (clock,
+ * display, flags) and a 16-byte profile per user. The bit per user in the flags
+ * block is the counterpart of the one that completes a pairing on Omron's cuffs with an encrypted
+ * session (see hass-omron). The layout comes from Omron's descriptor of the model.
+ */
+object OmronViva360Settings {
+    const val READ_ADDRESS = 0x0120
+    const val WRITE_ADDRESS = 0x01B0
+    const val SIZE = 112
+
+    private const val CLOCK = 24
+    private const val FLAGS = 40
+    private const val PROFILES = 48
+    private const val BLOCK_SIZE = 8
+    private const val PROFILE_SIZE = 16
+    private const val USERS = 4
+
+    /** An EEPROM write: address and content. */
+    class Write(val address: Int, val data: ByteArray)
+
+    /**
+     * The writes that complete the pairing for [slot], or null if [settings] do not have the
+     * expected checksums and must be left alone. Apart from the clock and the flag, everything goes
+     * back as it was read, the user's profile included, so that the flag cannot apply stale data.
+     */
+    fun completePairing(settings: ByteArray, slot: Int, now: Calendar): List<Write>? {
+        if (settings.size != SIZE || slot !in 0 until USERS) return null
+        if ((CLOCK until PROFILES step BLOCK_SIZE).any { settings[it + BLOCK_SIZE - 2] != checksum(settings, it) }) return null
+
+        val updated = settings.copyOf()
+        intArrayOf(
+            now.get(Calendar.YEAR) - 2000, now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH),
+            now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), now.get(Calendar.SECOND)
+        ).forEachIndexed { i, value -> updated[CLOCK + i] = value.toByte() }
+        updated[FLAGS] = (updated[FLAGS].toInt() or (1 shl slot)).toByte()
+        for (block in intArrayOf(CLOCK, FLAGS)) updated[block + BLOCK_SIZE - 2] = checksum(updated, block)
+
+        val profile = PROFILES + slot * PROFILE_SIZE
+        // The flag comes last, once everything it refers to is in place.
+        return listOf(profile to PROFILE_SIZE, 0 to CLOCK, CLOCK to PROFILES - CLOCK).map { (offset, size) ->
+            Write(WRITE_ADDRESS + offset, updated.copyOfRange(offset, offset + size))
+        }
+    }
+
+    /** Sum of a block without its last two bytes; stored in the first of those. */
+    private fun checksum(settings: ByteArray, block: Int): Byte =
+        (block until block + BLOCK_SIZE - 2).sumOf { settings[it].toInt() }.toByte()
 }

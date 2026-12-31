@@ -977,11 +977,13 @@
     <string name="bt_error_omron_service_missing">This device does not expose the Omron transfer service.</string>
     <string name="bt_error_omron_pairing_mode_required">The scale is not in pairing mode. Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_omron_pairing_failed">Could not store the pairing key on the scale.</string>
+    <string name="bt_error_omron_pairing_incomplete">The pairing could not be completed (%1$s). The next connection will need pairing mode again.</string>
     <string name="bt_error_omron_session_failed">The scale refused to start a data transfer.</string>
     <string name="bt_error_omron_read_failed">Failed to read stored measurements from the scale.</string>
     <string name="bt_error_omron_timeout">The scale stopped responding; the transfer was cancelled.</string>
     <string name="bt_error_omron_secure_timeout">The scale stopped responding (step %1$s). Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_omron_secure_disconnected">The scale closed the connection (step %1$s).</string>
+    <string name="bt_error_omron_secure_key_rejected">The scale did not accept the saved pairing. Hold its Bluetooth button until the pairing indicator blinks, then connect again.</string>
     <string name="bt_error_omron_secure_refused">The scale refused the encrypted connection (step %1$s, %2$s). Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_mi_scale_service_missing">This device does not expose a supported Mi Scale service.</string>
     <string name="bt_warn_mi_scale_variant_downgraded">This scale is advertised as a v2 model, but it only reports weight. Body composition is not available on this device.</string>

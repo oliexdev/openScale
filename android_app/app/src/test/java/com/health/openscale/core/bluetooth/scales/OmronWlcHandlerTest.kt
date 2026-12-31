@@ -33,6 +33,7 @@ import kotlinx.coroutines.test.runTest
 import java.math.BigInteger
 import java.util.UUID
 import org.bouncycastle.asn1.sec.SECNamedCurves
+import org.bouncycastle.crypto.InvalidCipherTextException
 import org.bouncycastle.crypto.engines.AESEngine
 import org.bouncycastle.crypto.macs.CMac
 import org.bouncycastle.crypto.modes.CCMBlockCipher
@@ -199,10 +200,11 @@ class OmronWlcHandlerTest {
         s.handler.onUserInteractionFeedback(UserInteractionType.CHOOSE_USER, 3, 1)
         s.serve()
         assertThat(s.reads.first()).isEqualTo(0x09C0)
-        assertThat(s.reads.last()).isEqualTo(0x1140 - 32)
+        assertThat(s.reads.filter { it >= 0x0240 }.max()).isEqualTo(0x1140 - 32)
         assertThat(s.wire.disconnects).isEqualTo(1)
-        // Nothing but reads: the scale's memory is never written.
-        assertThat(s.commands).containsExactly(0x00, 0x01, 0x0F)
+        // The profile, the index and the settings of user 2; the records are left alone.
+        assertThat(s.writes).containsExactly(0x01B0 + 64, 0x01B0, 0x01B0 + 24).inOrder()
+        assertThat(s.memory[0x01B0 + 40]).isEqualTo(0x02.toByte())
 
         val m = s.calls.published.single()
         assertThat(m[MeasurementType.WEIGHT]!!.value).isWithin(1e-4f).of(72.4f)
@@ -218,18 +220,84 @@ class OmronWlcHandlerTest {
         again.serve()
         assertThat(again.pairings).isEqualTo(0)
         assertThat(again.calls.published).hasSize(1)
+        assertThat(again.writes).isEmpty()
     }
 
     @Test
-    fun `VIVA 360+ pairs again when the scale has dropped the stored key`() {
+    fun `VIVA 360+ settings that do not check out are not written`() = runTest {
         val settings = MemorySettings()
-        SecureScale(settings).run { connect(); serve() }
+        val s = SecureScale(settings)
+        s.memory[0x0120 + 46] = 0x55
+        s.pair()
+        assertThat(s.writes).isEmpty()
+        assertThat(s.calls.published).hasSize(1)
+        assertThat(s.calls.warnings).containsExactly(R.string.bt_error_omron_pairing_incomplete)
+        assertThat(s.wire.disconnects).isEqualTo(1)
+
+        // The key was not stored, so the next connection pairs again.
+        val again = SecureScale(settings)
+        again.connect()
+        again.serve()
+        assertThat(again.pairings).isEqualTo(1)
+    }
+
+    @Test
+    fun `VIVA 360+ does not store the key when a settings write is refused`() = runTest {
+        val s = SecureScale(MemorySettings(), writeResult = 1)
+        s.pair()
+        assertThat(s.writes).hasSize(1)
+        assertThat(s.calls.warnings).containsExactly(R.string.bt_error_omron_pairing_incomplete)
+        assertThat(s.wire.disconnects).isEqualTo(1)
+    }
+
+    @Test
+    fun `VIVA 360+ pairs again when the scale has dropped the stored key`() = runTest {
+        val settings = MemorySettings()
+        SecureScale(settings).pair()
 
         val s = SecureScale(settings)
         s.connect()
         s.serve()
         assertThat(s.pairings).isEqualTo(1)
         assertThat(s.calls.errors).isEmpty()
+        assertThat(s.reads).isNotEmpty()
+    }
+
+    @Test
+    fun `VIVA 360+ pairs again after the scale hung up on the stored key`() = runTest {
+        val settings = MemorySettings()
+        SecureScale(settings).pair()
+
+        // The scale holds another key, for example after pairing with the vendor app.
+        val rejected = SecureScale(settings, key = ByteArray(16) { 9 })
+        rejected.connect()
+        rejected.serve()
+        assertThat(rejected.pairings).isEqualTo(0)
+        assertThat(rejected.calls.warnings).containsExactly(R.string.bt_error_omron_secure_key_rejected)
+
+        val s = SecureScale(settings)
+        s.connect()
+        s.serve()
+        assertThat(s.pairings).isEqualTo(1)
+        assertThat(s.calls.errors).isEmpty()
+        assertThat(s.reads).isNotEmpty()
+    }
+
+    @Test
+    fun `VIVA 360+ keeps the stored key when the link drops before it is used`() = runTest {
+        val settings = MemorySettings()
+        val first = SecureScale(settings).apply { pair() }
+
+        SecureScale(settings, key = first.key).run {
+            connect()
+            handler.handleDisconnected()
+            assertThat(calls.warnings).containsExactly(R.string.bt_error_omron_secure_disconnected)
+        }
+
+        val s = SecureScale(settings, key = first.key)
+        s.connect()
+        s.serve()
+        assertThat(s.pairings).isEqualTo(0)
         assertThat(s.reads).isNotEmpty()
     }
 
@@ -256,21 +324,24 @@ class OmronWlcHandlerTest {
     private inner class SecureScale(
         settings: ScaleDeviceHandler.DriverSettings,
         var key: ByteArray? = null,
-        private val pairingMode: Boolean = true
+        private val pairingMode: Boolean = true,
+        private val writeResult: Byte = 0
     ) {
         val handler = OmronWlcHandler()
         val wire = Wire()
         val calls = Calls()
         val scope = TestScope(StandardTestDispatcher())
         val reads = mutableListOf<Int>()
-        val commands = mutableSetOf<Int>()
+        val writes = mutableListOf<Int>()
         var pairings = 0
 
         // One record, the newest of user 2 (index 4); everything else is erased.
         val newest = 0x09C0 + 4 * 64
-        private val memory = ByteArray(0x2040) { 0xFF.toByte() }.also {
+        val memory = ByteArray(0x2040) { 0xFF.toByte() }.also {
             viva360Record.copyInto(it, newest)
+            ByteArray(112).copyInto(it, 0x0120)
             hex("80 05 80 80 80 01 80 80").copyInto(it, 0x0120)
+            hex("1a 03 11 07 2d 0c 6e ff").copyInto(it, 0x0120 + 24)
         }
 
         private var handled = 0
@@ -290,6 +361,14 @@ class OmronWlcHandlerTest {
             scope.testScheduler.advanceTimeBy(OmronWlcHandler.SECURE_SETTLE_MS + 1)
         }
 
+        /** A first connection that is completed for user 2. */
+        suspend fun pair() {
+            connect()
+            serve()
+            handler.onUserInteractionFeedback(UserInteractionType.CHOOSE_USER, 3, 1)
+            serve()
+        }
+
         /** Answers requests until the handler has nothing more to ask. */
         fun serve() {
             while (true) {
@@ -297,7 +376,12 @@ class OmronWlcHandlerTest {
                 if (handled == wire.writes.size) return
                 val (channel, data) = wire.writes[handled++]
                 if (channel == OmronWlcHandler.CHR_UNLOCK) {
-                    handler.handleNotification(channel, control(data))
+                    val answer = control(data)
+                    if (answer == null) {
+                        handler.handleDisconnected()
+                        return
+                    }
+                    handler.handleNotification(channel, answer)
                 } else {
                     assertThat(channel).isEqualTo(OmronWlcHandler.CHR_TX[0])
                     handler.handleNotification(rx, seal(command(open(data))))
@@ -305,13 +389,21 @@ class OmronWlcHandlerTest {
             }
         }
 
-        private fun control(data: ByteArray): ByteArray = when {
+        /** The answer to a control request, or null if the scale hangs up instead. */
+        private fun control(data: ByteArray): ByteArray? = when {
             data[0] == 0x11.toByte() -> hex("91 00") + data.copyOfRange(1, 5)
             data[0] == 0x70.toByte() && data[1] == 0x01.toByte() -> if (pairingMode) pair(data) else hex("FF 26")
             data[0] == 0x70.toByte() && data[1] == 0x05.toByte() -> key?.let { startEncryption(it, data) } ?: hex("FF 21")
             data[0] == 0x70.toByte() && data[1] == 0x06.toByte() -> {
-                assertThat(ccm(false, 0, 0x80, data.copyOfRange(2, data.size)).copyOf(16)).isEqualTo(ByteArray(16) { 7 })
-                hex("F0 86") + ccm(true, 0, 0, appChallenge + ByteArray(20))
+                val proof = try {
+                    ccm(false, 0, 0x80, data.copyOfRange(2, data.size))
+                } catch (e: InvalidCipherTextException) {
+                    null
+                }
+                proof?.let {
+                    assertThat(it.copyOf(16)).isEqualTo(ByteArray(16) { 7 })
+                    hex("F0 86") + ccm(true, 0, 0, appChallenge + ByteArray(20))
+                }
             }
             else -> {
                 assertThat(open(data)).isEqualTo(hex("20 01") + ByteArray(18))
@@ -350,9 +442,15 @@ class OmronWlcHandlerTest {
         }
 
         private fun command(request: ByteArray): ByteArray {
-            commands += request[1].toInt()
+            val address = ((request[3].toInt() and 0xFF) shl 8) or (request[4].toInt() and 0xFF)
+            if (request[2] == 0xC0.toByte()) {
+                assertThat(request.size).isEqualTo(request[5] + 8)
+                writes += address
+                request.copyOfRange(6, 6 + request[5]).copyInto(memory, address)
+                val body = hex("08 81 c0") + request.copyOfRange(3, 6) + writeResult
+                return body + OmronWlpFrame.bcc(body)
+            }
             val payload = if (request[1].toInt() == 0x01) {
-                val address = ((request[3].toInt() and 0xFF) shl 8) or (request[4].toInt() and 0xFF)
                 reads += address
                 memory.copyOfRange(address, address + request[5])
             } else {

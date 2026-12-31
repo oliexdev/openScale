@@ -25,6 +25,7 @@ import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.libs.OmronBodyCompositionLib
 import com.health.openscale.core.bluetooth.libs.OmronSecureSession
+import com.health.openscale.core.bluetooth.libs.OmronViva360Settings
 import com.health.openscale.core.bluetooth.libs.OmronWlpFrame
 import com.health.openscale.core.service.ScannedDeviceInfo
 import kotlinx.coroutines.Job
@@ -32,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.min
@@ -52,9 +54,9 @@ import com.health.openscale.core.data.Percent
  *  3. read the record ring buffer of the slot bound to the current openScale user,
  *  4. close the session.
  *
- * Nothing is ever written to the device beyond the unlock handshake, so a misread cannot corrupt
- * stored measurements. "New" records are the ones stamped later than the newest measurement
- * openScale already holds for this user.
+ * Nothing is ever written to the device beyond the unlock handshake (and, on the VIVA 360+, the
+ * settings that complete a pairing), so a misread cannot corrupt stored measurements. "New" records
+ * are the ones stamped later than the newest measurement openScale already holds for this user.
  *
  * The HN-300T2 speaks the same transfer protocol under service 0xFE4A with three differences: it
  * opens the session with a random 4-byte token on the unlock channel (`0x11 <token>`, echoed as
@@ -65,8 +67,9 @@ import com.health.openscale.core.data.Percent
  *
  * The VIVA 360+ uses 0xFE4A and the session token too, but continues with an encrypted session
  * ([OmronSecureSession]) that carries the same frames. It has four user slots of known depth, so its
- * records are read like those of the WLC models. Confirmed on an HBF-H132T1-EBK, which keeps
- * the key without the settings block being written after pairing.
+ * records are read like those of the WLC models. It does not accept a new key again after a mere
+ * read-out, so the pairing is completed in its settings ([OmronViva360Settings]) and the
+ * key is only stored once that has been accepted. Confirmed on an HBF-H132T1-EBK.
  */
 class OmronWlcHandler : ScaleDeviceHandler() {
 
@@ -349,6 +352,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         PROBING_SLOT,
         READING_SLOT,
         AWAITING_SLOT_CHOICE,
+        READING_SETTINGS,
+        WRITING_SETTINGS,
         ENDING_SESSION,
         FINISHED
     }
@@ -379,6 +384,10 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private var secure: OmronSecureSession? = null
     private var resuming = false
     private var authorisationAttempts = 0
+
+    // Completion of a new pairing: the key to store afterwards and the writes still to be made.
+    private var newKey: ByteArray? = null
+    private var pendingWrites: List<OmronViva360Settings.Write> = emptyList()
     private var watchdog: Job? = null
 
     private val isHn300t2: Boolean
@@ -451,7 +460,14 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     override fun onDisconnected() {
         if (usesEncryption && phase != Phase.IDLE && phase != Phase.FINISHED && phase != Phase.AWAITING_SLOT_CHOICE) {
-            userWarn(R.string.bt_error_omron_secure_disconnected, phase.name)
+            if (resuming && phase == Phase.SECURE_CHALLENGE) {
+                // The scale hangs up, rather than refusing, on proof made with a key it does not hold.
+                logW("connection closed on the stored key, dropping it")
+                forgetPairingKey()
+                userWarn(R.string.bt_error_omron_secure_key_rejected)
+            } else {
+                userWarn(R.string.bt_error_omron_secure_disconnected, phase.name)
+            }
             phase = Phase.FINISHED
         }
         watchdog?.cancel()
@@ -618,10 +634,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         val state = if (valid) reply[3].toInt() else -1
         when {
             state == 1 -> {
-                if (!resuming) {
-                    session.longTermKey?.let { storePairingKey(it) }
-                    userInfo(R.string.bt_info_omron_paired)
-                }
+                if (!resuming) newKey = session.longTermKey
                 openSession()
             }
 
@@ -688,7 +701,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 }
             }
 
-            Phase.PROBING_INDEX, Phase.PROBING_SLOT, Phase.READING_SLOT -> {
+            Phase.PROBING_INDEX, Phase.PROBING_SLOT, Phase.READING_SLOT, Phase.READING_SETTINGS -> {
                 if (response.type != OmronWlpFrame.TYPE_READ) {
                     failSession(R.string.bt_error_omron_read_failed)
                     return
@@ -696,9 +709,29 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 consumeReadChunk(response.data)
             }
 
+            Phase.WRITING_SETTINGS -> {
+                val write = pendingWrites.first()
+                if (response.type != OmronWlpFrame.TYPE_WRITE || response.address != write.address || response.result != 0) {
+                    abandonPairing(
+                        String.format(Locale.US, "write %04x: %04x %02x", write.address, response.type, response.result)
+                    )
+                    return
+                }
+                pendingWrites = pendingWrites.drop(1)
+                writeNextSetting()
+            }
+
             Phase.ENDING_SESSION -> {
                 if (response.result != 0) {
                     logW("device reported result ${response.result} on session end")
+                }
+                newKey?.let {
+                    if (response.type == OmronWlpFrame.TYPE_END && response.result == 0) {
+                        storePairingKey(it)
+                        userInfo(R.string.bt_info_omron_paired)
+                    } else {
+                        userWarn(R.string.bt_error_omron_pairing_incomplete, "end ${response.result}")
+                    }
                 }
                 phase = Phase.FINISHED
                 watchdog?.cancel()
@@ -801,8 +834,41 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         val length = profile.recordSize * profile.recordsPerSlot
         readEeprom(profile.recordAddress(slot, 0), length) { records ->
             publishRecords(records)
-            closeSession()
+            if (newKey != null) completePairing(slot) else closeSession()
         }
+    }
+
+    // ---- completing a pairing ------------------------------------------------------------------
+
+    /** Done after the read-out, when the user's slot is known and the measurements are safe. */
+    private fun completePairing(slot: Int) {
+        phase = Phase.READING_SETTINGS
+        readEeprom(OmronViva360Settings.READ_ADDRESS, OmronViva360Settings.SIZE) { settings ->
+            val writes = OmronViva360Settings.completePairing(settings, slot, Calendar.getInstance())
+            if (writes == null) {
+                // Only the checksummed blocks: the rest holds the users' birth dates.
+                val blocks = settings.copyOfRange(24, 48).joinToString("") { String.format(Locale.US, "%02x", it) }
+                abandonPairing("settings $blocks")
+            } else {
+                phase = Phase.WRITING_SETTINGS
+                pendingWrites = writes
+                writeNextSetting()
+            }
+        }
+    }
+
+    private fun writeNextSetting() {
+        val write = pendingWrites.firstOrNull()
+        if (write == null) closeSession() else sendCommand(OmronWlpFrame.writeEeprom(write.address, write.data))
+    }
+
+    /** Without its completion the scale forgets the key, so there is no point in storing it. */
+    private fun abandonPairing(reason: String) {
+        logW("pairing not completed: $reason")
+        userWarn(R.string.bt_error_omron_pairing_incomplete, reason)
+        newKey = null
+        pendingWrites = emptyList()
+        closeSession()
     }
 
     /**
@@ -969,6 +1035,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         sessionToken = null
         secure = null
         resuming = false
+        newKey = null
+        pendingWrites = emptyList()
         rxChannels.fill(null)
         readBuffer.clear()
         onReadComplete = null

@@ -422,4 +422,20 @@ class OmronWlpFrameTest {
         assertThat(parsed!!.data.size).isEqualTo(32)
         assertThat(parsed.data.all { it == 0xFF.toByte() }).isTrue()
     }
+
+    @Test
+    fun `VIVA 360+ pairing changes only the clock and the flag of its user`() {
+        val settings = ByteArray(OmronViva360Settings.SIZE) { if (it < 24 || it >= 48) it.toByte() else 0 }
+        hex("01 00 00 00 00 00 01 ff").copyInto(settings, 40)
+        val now = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 31, 9, 5, 7)
+
+        val writes = OmronViva360Settings.completePairing(settings, 2, now)!!
+
+        assertThat(writes.map { it.address }).containsExactly(0x01B0 + 80, 0x01B0, 0x01B0 + 24).inOrder()
+        assertThat(writes[0].data).isEqualTo(settings.copyOfRange(80, 96))
+        assertThat(writes[1].data).isEqualTo(settings.copyOf(24))
+        assertThat(writes[2].data)
+            .isEqualTo(hex("1a 0c 1f 09 05 07 5a 00 00 00 00 00 00 00 00 00 05 00 00 00 00 00 05 ff"))
+        assertThat(OmronWlpFrame.writeEeprom(0x01B0, hex("01 02"))).isEqualTo(hex("0a 01 c0 01 b0 02 01 02 00 7b"))
+    }
 }
