@@ -371,6 +371,10 @@ object ScaleCatalog {
             name = "F7A",
             manufacturerData = listOf(0x0100 to hex("02 03 17 64 fb 01 4d 79 36 01 18 d8 01 c7 a1 78 d2")),
         ) claimedBy SalenteSlimFitHandler::class.java,
+        advertisement(
+            name = "IF_B7",
+            manufacturerData = listOf(0x0100 to hex("02 03 11 c0 ff ee 12 34 56 01 2b 98 00 00 a1 12 77")),
+        ) claimedBy SalenteSlimFitHandler::class.java,
         advertisement(services = listOf(uuid16(0x1320))) claimedBy YunmaiXHandler::class.java,
         advertisement(
             manufacturerData = listOf(

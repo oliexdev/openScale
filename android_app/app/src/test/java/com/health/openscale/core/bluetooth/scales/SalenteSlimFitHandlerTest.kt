@@ -59,6 +59,9 @@ class SalenteSlimFitHandlerTest {
         // Stepping off: 62.10 kg falling, then 0
         private val STEPPING_OFF = hex("02 03 17 64 fb 01 4d 79 36 01 18 42 00 00 01 18 74")
         private val OFF = hex("02 03 17 64 fb 01 4d 79 36 01 00 00 00 00 01 1b 1d")
+
+        private const val SLIMFIT = "salente.slimfit"
+        private const val GA2001 = "grifema.ga2001"
     }
 
     private val testUser = ScaleUser(
@@ -80,6 +83,49 @@ class SalenteSlimFitHandlerTest {
         assertThat(handler.supportFor(device("F7A"))).isNull()
         assertThat(handler.supportFor(advertisement(name = "F7A", manufacturerData = listOf(COMPANY_ID to otherProduct)))).isNull()
         assertThat(handler.supportFor(advertisement(name = "F7B", manufacturerData = listOf(COMPANY_ID to STABLE_Z)))).isNull()
+    }
+
+    @Test
+    fun `supportFor tells the IF_B7 from the SlimFit by name and product`() {
+        val handler = SalenteSlimFitHandler()
+        fun support(name: String, payload: ByteArray) =
+            handler.supportFor(advertisement(name = name, manufacturerData = listOf(COMPANY_ID to payload)))?.id
+
+        assertThat(support("IF_B7", ga2001(STABLE_Z))).isEqualTo(GA2001)
+        assertThat(support("IF_B7", ga2001(STABLE_Z, division = 0x02))).isEqualTo(GA2001)
+        assertThat(support("IF_B7", STABLE_Z)).isNull()
+        assertThat(support("F7A", ga2001(STABLE_Z))).isNull()
+    }
+
+    @Test
+    fun `GA2001 publishes the weight without the impedance`() {
+        for (division in listOf(0x01, 0x02)) {
+            val (handler, published) = createHandler(modelId = GA2001)
+
+            for (frame in listOf(LIVE, STABLE_NO_Z, STABLE_NO_Z)) {
+                assertThat(handler.onAdvertisement(scanResult(ga2001(frame, division)), testUser))
+                    .isEqualTo(BroadcastAction.CONSUMED_KEEP_SCANNING)
+            }
+            assertThat(handler.onAdvertisement(scanResult(ga2001(STABLE_Z, division)), testUser))
+                .isEqualTo(BroadcastAction.CONSUMED_STOP)
+
+            val m = published.single()
+            assertThat(m[MeasurementType.WEIGHT]?.value).isWithin(0.001f).of(63.6f)
+            assertThat(m[MeasurementType.IMPEDANCE]).isNull()
+            assertThat(m[MeasurementType.BODY_FAT]).isNull()
+            assertThat(m[MeasurementType.WATER]).isNull()
+            assertThat(m[MeasurementType.MUSCLE]).isNull()
+            assertThat(m[MeasurementType.BONE]).isNull()
+            assertThat(m[MeasurementType.LBM]).isNull()
+        }
+    }
+
+    @Test
+    fun `ignores frames of the other model`() {
+        val (handler, published) = createHandler(modelId = GA2001)
+
+        assertThat(handler.onAdvertisement(scanResult(STABLE_Z), testUser)).isEqualTo(BroadcastAction.IGNORED)
+        assertThat(published).isEmpty()
     }
 
     @Test
@@ -214,6 +260,10 @@ class SalenteSlimFitHandlerTest {
         assertThat(published).isEmpty()
     }
 
+    /** The same frame as sent by product `0311`. */
+    private fun ga2001(payload: ByteArray, division: Int = 0x01): ByteArray =
+        withChecksum(payload.copyOf().also { it[2] = 0x11; it[9] = division.toByte() })
+
     private fun withChecksum(payload: ByteArray): ByteArray = payload.also {
         it[16] = ((9..15).sumOf { i -> it[i].toInt() and 0xFF } and 0xFF).toByte()
     }
@@ -237,8 +287,12 @@ class SalenteSlimFitHandlerTest {
         return parse.invoke(null, bytes) as ScanRecord
     }
 
-    private fun createHandler(user: ScaleUser = testUser): Pair<SalenteSlimFitHandler, MutableList<ScaleMeasurement>> {
+    private fun createHandler(
+        user: ScaleUser = testUser,
+        modelId: String = SLIMFIT,
+    ): Pair<SalenteSlimFitHandler, MutableList<ScaleMeasurement>> {
         val handler = SalenteSlimFitHandler()
+        handler.select(handler.models.single { it.id == modelId })
         val published = mutableListOf<ScaleMeasurement>()
         val callbacks = object : ScaleDeviceHandler.Callbacks {
             override fun onPublish(measurement: ScaleMeasurement) {

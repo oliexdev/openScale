@@ -31,33 +31,37 @@ import com.health.openscale.core.utils.ConverterUtils
 import java.util.Date
 
 /**
- * Broadcast-only handler for the Salente SlimFit smart scale (Senssun OEM, product ID `0317`,
- * advertised as `F7A` via non-connectable `ADV_NONCONN_IND`).
+ * Broadcast-only handler for Senssun OEM scales that advertise via non-connectable
+ * `ADV_NONCONN_IND`:
+ * - Salente SlimFit: product ID `0317`, advertised as `F7A`
+ * - Grifema GA2001 / Kmart Anko: product ID `0311`, advertised as `IF_B7`
  *
  * Manufacturer Specific Data (AD `0xFF`, company ID `0x0100`, 17-byte payload):
  * - `[0]`      protocol/subtype (`0x02`)
- * - `[1..2]`   product ID (`03 17`)
+ * - `[1..2]`   product ID (`03 17` or `03 11`)
  * - `[3..8]`   device MAC address (display order)
- * - `[9]`      display division (`0x01` = 0.1 kg)
+ * - `[9]`      display division (`0x01` = 0.1 kg; the Kmart Anko sends `0x02`)
  * - `[10..11]` weight, uint16 BE in 0.01 kg (`0xFFFF` = overload)
- * - `[12..13]` bioimpedance, uint16 BE in Ω (`0` until BIA completes)
+ * - `[12..13]` bioimpedance, uint16 BE (`0` until BIA completes); in Ω for `0317`, unit unknown for
+ *   `0311`
  * - `[14]`     high nibble: stability (`0xA` = stable, `0x0` = live); low nibble: unit (`1` = kg)
  * - `[15]`     rolling sequence counter
  * - `[16]`     additive checksum: `sum(payload[9..15]) & 0xFF`
  *
  * Weight locks (`0xA`) ~2 s before impedance arrives. Without electrode contact the locked weight
  * is published on its own after [IMPEDANCE_TIMEOUT_MS], or as soon as the user steps off.
- * Body composition is derived via [StandardImpedanceLib].
+ * Body composition is derived via [StandardImpedanceLib]; for `0311` only the weight is published.
  */
 class SalenteSlimFitHandler : ScaleDeviceHandler() {
 
     companion object {
-        private const val ADVERTISED_NAME = "F7A"
         private const val COMPANY_ID = 0x0100
         private const val PAYLOAD_SIZE = 17
+        private const val PRODUCT_SLIMFIT = 0x0317
+        private const val PRODUCT_GA2001 = 0x0311
         private const val UNIT_KG = 0x1
         private const val IMPEDANCE_TIMEOUT_MS = 8000L
-        private val SUPPORT = DeviceSupport(
+        private val SLIMFIT = DeviceSupport(
             id = "salente.slimfit",
             displayName = "Salente SlimFit",
             capabilities = setOf(
@@ -71,21 +75,41 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             linkMode = LinkMode.BROADCAST_ONLY,
         )
 
-        private fun isSlimFitPayload(payload: ByteArray?): Boolean =
+        private val GA2001 = DeviceSupport(
+            id = "grifema.ga2001",
+            displayName = "Grifema GA2001 / Senssun IF_B7",
+            capabilities = setOf(
+                DeviceCapability.LIVE_WEIGHT_STREAM,
+                DeviceCapability.BODY_COMPOSITION,
+            ),
+            implemented = setOf(DeviceCapability.LIVE_WEIGHT_STREAM),
+            linkMode = LinkMode.BROADCAST_ONLY,
+            // The weight locks only ~15 s after stepping on.
+            tuningProfile = TuningProfile.Conservative,
+        )
+
+        private fun isPayload(payload: ByteArray?, product: Int): Boolean =
             payload != null && payload.size == PAYLOAD_SIZE &&
-                payload[1] == 0x03.toByte() && payload[2] == 0x17.toByte()
+                ConverterUtils.fromUnsignedInt16Be(payload, 1) == product
     }
 
     private var hasPublished = false
     private var stableSince: Long? = null
     private var lockedWeight: Float? = null
 
-    override val models = listOf(SUPPORT)
+    override val models = listOf(SLIMFIT, GA2001)
+
+    private val product: Int
+        get() = if (model == GA2001) PRODUCT_GA2001 else PRODUCT_SLIMFIT
 
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
-        if (!device.name.trim().equals(ADVERTISED_NAME, ignoreCase = true)) return null
-        if (!isSlimFitPayload(device.manufacturerData?.get(COMPANY_ID))) return null
-        return SUPPORT
+        val payload = device.manufacturerData?.get(COMPANY_ID)
+        val name = device.name.trim()
+        return when {
+            name.equals("F7A", ignoreCase = true) && isPayload(payload, PRODUCT_SLIMFIT) -> SLIMFIT
+            name.equals("IF_B7", ignoreCase = true) && isPayload(payload, PRODUCT_GA2001) -> GA2001
+            else -> null
+        }
     }
 
     override fun onAdvertisement(result: ScanResult, user: ScaleUser): BroadcastAction {
@@ -94,9 +118,9 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
             return BroadcastAction.IGNORED
         }
         val payload = result.scanRecord?.manufacturerSpecificData?.get(COMPANY_ID)
-            ?.takeIf { isSlimFitPayload(it) }
+            ?.takeIf { isPayload(it, product) }
         if (payload == null) {
-            logD("No SlimFit payload under company ID 0x0100")
+            logD("No matching payload under company ID 0x0100")
             return BroadcastAction.IGNORED
         }
 
@@ -158,6 +182,12 @@ class SalenteSlimFitHandler : ScaleDeviceHandler() {
                 return publishWeightOnly(weight, user)
             }
             return BroadcastAction.CONSUMED_KEEP_SCANNING
+        }
+
+        // The unit of this field is unknown for product 0311, so it must not be stored as ohms.
+        if (model == GA2001) {
+            logI("Raw impedance code $impedance, publishing weight only")
+            return publishWeightOnly(weight, user)
         }
 
         val measurement = weightMeasurement(weight, user)
