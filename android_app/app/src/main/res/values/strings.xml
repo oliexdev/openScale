@@ -259,6 +259,7 @@
     <string name="bluetooth_action_retry_connection_desc">Retry connection to %1$s</string>
     <string name="bluetooth_action_error_check_settings_desc">Bluetooth error, check settings</string>
     <string name="bluetooth_action_connect_to_desc">Connect to %1$s</string>
+    <string name="bluetooth_action_disconnect_desc">Disconnect from %1$s</string>
     <string name="bluetooth_action_check_settings_desc">Check Bluetooth settings</string>
     <string name="snackbar_bluetooth_retry_connection">Retrying connection to %1$s…</string>
     <string name="snackbar_bluetooth_error_check_settings">Bluetooth error. Please check settings.</string>

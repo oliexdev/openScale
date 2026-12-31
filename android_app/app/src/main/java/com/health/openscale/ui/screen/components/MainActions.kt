@@ -72,7 +72,7 @@ fun MainActions(
     }
 }
 
-/** Starts a weigh-in, or the search as long as there is no scale. */
+/** Starts a weigh-in, disconnects a connected scale, or starts the search as long as there is no scale. */
 @Composable
 private fun WeighAction(navController: NavController, bluetoothViewModel: BluetoothViewModel) {
     val scale by bluetoothViewModel.savedDevice.collectAsStateWithLifecycle()
@@ -88,7 +88,9 @@ private fun WeighAction(navController: NavController, bluetoothViewModel: Blueto
             else -> Icons.Default.Bluetooth
         },
         description = listOfNotNull(
-            scale?.let { stringResource(R.string.bluetooth_action_connect_to_desc, it.label) } ?: stringResource(R.string.overview_connect_scale),
+            scale?.let {
+                stringResource(if (isConnected) R.string.bluetooth_action_disconnect_desc else R.string.bluetooth_action_connect_to_desc, it.label)
+            } ?: stringResource(R.string.overview_connect_scale),
             if (isOn) null else stringResource(R.string.bluetooth_disabled_title),
             if (isDeveloperMode) stringResource(R.string.developer_mode_active_icon_desc) else null,
         ).joinToString(),
@@ -99,7 +101,13 @@ private fun WeighAction(navController: NavController, bluetoothViewModel: Blueto
             isConnected -> MaterialTheme.colorScheme.primary
             else -> LocalContentColor.current
         },
-    ) { navController.navigate(if (scale == null) Routes.SCALE_SEARCH else Routes.WEIGHING) }
+    ) {
+        when {
+            scale == null -> navController.navigate(Routes.SCALE_SEARCH)
+            isConnected -> bluetoothViewModel.disconnectDevice()
+            else -> navController.navigate(Routes.WEIGHING)
+        }
+    }
 }
 
 /** Switches the user; also the place where users are added and edited. */

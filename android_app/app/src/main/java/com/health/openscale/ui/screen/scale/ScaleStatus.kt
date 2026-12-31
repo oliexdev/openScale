@@ -112,7 +112,11 @@ fun ColumnScope.ScaleStatus(
         verticalArrangement = Arrangement.Center,
     ) {
         ScalePicture(badge)
-        AnimatedContent(title to text, transitionSpec = { fadeIn() togetherWith fadeOut() }) { (title, text) ->
+        AnimatedContent(
+            targetState = title to text,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            contentKey = { (title, _) -> title }, // Fading on every live weight would make the text flicker.
+        ) { (title, text) ->
             Column(
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
                 horizontalAlignment = Alignment.CenterHorizontally,
