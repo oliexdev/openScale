@@ -693,7 +693,7 @@ private fun NumberCell(
                 InheritedValueIcon()
             } else entry.difference?.let {
                 Text(
-                    text = LocaleUtils.withoutUnit(LocaleUtils.formatChange(it, unit, computed = isAverage), unit),
+                    text = LocaleUtils.formatChange(it, unit, computed = isAverage),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
