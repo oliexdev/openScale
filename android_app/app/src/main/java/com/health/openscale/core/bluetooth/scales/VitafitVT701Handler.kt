@@ -39,9 +39,12 @@ import com.health.openscale.core.data.Percent
  * Protocol reverse-engineered from an HCI snoop of two Vitafit-app weigh-ins and confirmed
  * against the scale's displayed readings (85.00 kg and 84.95 kg):
  *  - Service 0xFFF0, notify characteristic 0xFFF1, write characteristic 0xFFF2.
- *  - Both directions use the frame `[hdr][len][0x26][type][data…][chk][0xAA]`, where
+ *  - Both directions use the frame `[hdr][len][product ID][type][data…][chk][0xAA]`, where
  *    `hdr` = 0x5A for scale→phone and 0xA5 for phone→scale, `len` counts every byte after
- *    itself (0x26 through 0xAA), and `chk` = XOR of `len` through the last data byte.
+ *    itself (product ID through 0xAA), and `chk` = XOR of `len` through the last data byte.
+ *  - Some VT701 units send product ID 0x00 instead of 0x26. The original 0x26 hello
+ *    commands still produce weight and impedance notifications on the reported 0x00 unit.
+ *    Acknowledgements mirror the validated incoming frame's product ID.
  *  - Type 0x10 frames stream live weight; byte 4 is a stability flag that settles to 0x02, and
  *    the weight is a 16-bit big-endian value in 0.01 kg at bytes 8..9.
  *  - After the phone acks the stable weight (`a5 05 26 10 02 …`) the scale reports the raw
@@ -95,7 +98,10 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
             logD("Vitafit stable weight=$savedWeightKg kg")
 
             // Ack the stable weight; this prompts the scale to run the impedance measurement.
-            writeTo(service, writeCharacteristic, buildCommand(TYPE_WEIGHT, byteArrayOf(STABLE_FLAG.toByte())))
+            writeTo(
+                service, writeCharacteristic,
+                buildCommand(TYPE_WEIGHT, byteArrayOf(STABLE_FLAG.toByte()), data[2].toInt() and 0xFF)
+            )
 
             // Safety net: if the impedance frame never arrives (e.g. user steps off), publish
             // weight-only so the reading is not lost.
@@ -112,7 +118,10 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
         parseImpedanceOhm(data)?.let { ohm ->
             if (savedWeightKg < 0f) return  // impedance without a weight — ignore
             // Ack the impedance frame like the app does.
-            writeTo(service, writeCharacteristic, buildCommand(TYPE_IMPEDANCE, byteArrayOf(0x00)))
+            writeTo(
+                service, writeCharacteristic,
+                buildCommand(TYPE_IMPEDANCE, byteArrayOf(0x00), data[2].toInt() and 0xFF)
+            )
             publishMeasurement(savedWeightKg, ohm, user)
         }
     }
@@ -169,6 +178,7 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
         private const val HEADER_SCALE = 0x5A
         private const val HEADER_PHONE = 0xA5
         private const val PRODUCT_ID = 0x26
+        private const val ALTERNATE_PRODUCT_ID = 0x00
         private const val TRAILER = 0xAA
         private const val TYPE_WEIGHT = 0x10
         private const val TYPE_IMPEDANCE = 0x11
@@ -208,7 +218,7 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
         fun isValidScaleFrame(frame: ByteArray): Boolean {
             if (frame.size < 6) return false
             if ((frame[0].toInt() and 0xFF) != HEADER_SCALE) return false
-            if ((frame[2].toInt() and 0xFF) != PRODUCT_ID) return false
+            if (!isSupportedProductId(frame[2].toInt() and 0xFF)) return false
             if ((frame[frame.size - 1].toInt() and 0xFF) != TRAILER) return false
             // len counts every byte after itself, i.e. index 2 through the trailer.
             if ((frame[1].toInt() and 0xFF) != frame.size - 2) return false
@@ -216,18 +226,22 @@ class VitafitVT701Handler : ScaleDeviceHandler() {
         }
 
         /** Build a phone→scale command frame with the correct length and checksum. */
-        fun buildCommand(type: Int, data: ByteArray): ByteArray {
-            val len = data.size + 4 // 0x26, type, chk, trailer
+        fun buildCommand(type: Int, data: ByteArray, productId: Int = PRODUCT_ID): ByteArray {
+            require(isSupportedProductId(productId)) { "Unsupported Vitafit product ID" }
+            val len = data.size + 4 // product ID, type, chk, trailer
             val frame = ByteArray(data.size + 6)
             frame[0] = HEADER_PHONE.toByte()
             frame[1] = len.toByte()
-            frame[2] = PRODUCT_ID.toByte()
+            frame[2] = productId.toByte()
             frame[3] = type.toByte()
             data.copyInto(frame, 4)
             frame[frame.size - 2] = checksum(frame, 1, frame.size - 2).toByte()
             frame[frame.size - 1] = TRAILER.toByte()
             return frame
         }
+
+        private fun isSupportedProductId(productId: Int): Boolean =
+            productId == PRODUCT_ID || productId == ALTERNATE_PRODUCT_ID
 
         /** XOR of bytes in `[from, toExclusive)`. */
         private fun checksum(frame: ByteArray, from: Int, toExclusive: Int): Int {
