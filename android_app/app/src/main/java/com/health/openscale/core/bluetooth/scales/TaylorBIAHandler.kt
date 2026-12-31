@@ -160,10 +160,10 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     /** Guards against publishing more than one final measurement per session (Aero I: per weigh-in). */
     private var published = false
 
-    /** Aero I / Meditive / SSW526: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
+    /** Weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
     private var lockedWeightGrams = 0
 
-    /** Scales whose `0xD6` result carries no weight, so it is taken from the locked `0xD5` packet. */
+    /** Scales whose `0xD6` result always carries no weight, so it is taken from the locked `0xD5` packet. */
     private val resultWithoutWeight: Boolean
         get() = taylorModel == Model.AERO_I || taylorModel == Model.MEDITIVE_UIP50 ||
             taylorModel == Model.DR_TRUST_SSW526
@@ -242,11 +242,13 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
             return
         }
         if (taylorModel == Model.ALPHA_PRO3) {
-            // The ALPHA always follows up with a final result, so live frames are only logged.
+            // Most ALPHA units repeat the locked weight in the final result. This unit's final
+            // `0xD6` frame carries impedance only, so retain the preceding locked live value.
             if (frame.weightGrams != pendingWeightGrams) {
                 pendingWeightGrams = frame.weightGrams
                 logD("live weight ${frame.weightGrams} g locked=${frame.locked}")
             }
+            if (frame.locked) onAeroLiveWeight(frame, user)
             return
         }
 
@@ -267,10 +269,9 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     }
 
     /**
-     * Aero I: the first locked reading is held for the result packet, with a timer so a missing result
-     * still records the weight. After a publish, any unlocked reading (the step-on ramp, or an empty
-     * platform) means the next weigh-in has begun and re-arms the handler; before the publish it is
-     * ignored, so stepping off early cannot lose the weight that is waiting for its result.
+     * For results without a weight, hold the first locked reading until the result packet arrives.
+     * A timer keeps the weight if that packet never appears. After a publish, an unlocked reading
+     * starts the next weigh-in; before publication it cannot discard the retained locked value.
      */
     private fun onAeroLiveWeight(frame: ScaleFrame.LiveWeight, user: ScaleUser) {
         if (!frame.locked) {
@@ -295,7 +296,8 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
         logI("final result ${frame.weightGrams} g, impedance=${frame.impedanceOhms} Ω, locked=${frame.locked}")
         acknowledge(WIRE_FINAL_RESULT)
 
-        if (resultWithoutWeight) {
+        val alphaResultWithoutWeight = taylorModel == Model.ALPHA_PRO3 && frame.weightGrams == 0
+        if (resultWithoutWeight || alphaResultWithoutWeight) {
             // The result carries the impedance but no weight; that came with the locked packet.
             if (published || lockedWeightGrams <= 0) {
                 logD("result without a pending locked weight, ignoring")
