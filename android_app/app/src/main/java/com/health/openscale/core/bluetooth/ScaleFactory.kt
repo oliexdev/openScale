@@ -334,6 +334,9 @@ class ScaleFactory @Inject constructor(
     fun handlerFor(scaleId: String?, address: String): ScaleDeviceHandler? =
         session(scaleId, address)?.first
 
+    /** Drops the handlers with the driver settings they hold in memory, once the stored ones are deleted. */
+    fun forgetSessions() = synchronized(sessions) { sessions.clear() }
+
     private fun session(scaleId: String?, address: String): Pair<ScaleDeviceHandler, DeviceSupport>? {
         val index = handlers.indexOfFirst { handler -> handler.models.any { it.id == scaleId } }
         if (index < 0) return null

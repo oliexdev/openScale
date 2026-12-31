@@ -102,6 +102,7 @@ class BleConnector(
 
     private var activeCommunicator: ScaleCommunicator? = null
     private var communicatorJob: Job? = null // Job for observing events from the activeCommunicator.
+    private var isInBackground = false // Nobody asked for this connection, so a scale that is switched off is no error.
     private var disconnectTimeoutJob: Job? = null // Job for handling disconnect timeouts.
 
     private val _incomingMeasurements = MutableStateFlow<List<Int?>>(emptyList())
@@ -135,8 +136,9 @@ class BleConnector(
      * @param deviceInfo Information about the scanned device to connect to.
      */
     @SuppressLint("MissingPermission") // Permissions are expected to be checked by the caller.
-    fun connectToDevice(deviceInfo: ScannedDeviceInfo) {
+    fun connectToDevice(deviceInfo: ScannedDeviceInfo, isInBackground: Boolean = false) {
         scope.launch {
+            this@BleConnector.isInBackground = isInBackground
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
 
@@ -295,7 +297,7 @@ class BleConnector(
                 if (_connectedDeviceAddress.value == event.deviceAddress ||
                     _connectionStatus.value == ConnectionStatus.CONNECTING) {
                     _connectionStatus.value = ConnectionStatus.FAILED
-                    _connectionError.value = event.error
+                    if (!isInBackground) _connectionError.value = event.error
                     _connectedDeviceAddress.value = null
                     _connectedDeviceName.value = null
                     releaseActiveCommunicator(logPrefix = "ConnectionFailed event: ")
@@ -348,6 +350,7 @@ class BleConnector(
         scope.launch {
             activeCommunicator?.let { comm ->
                 LogManager.d(TAG, "Forwarding user interaction feedback to communicator: type=$interactionType, appUserId=$appUserId")
+                _deviceMessage.value = null // It belonged to the question that is answered now.
                 comm.processUserInteractionFeedback(interactionType, appUserId, feedbackData)
             } ?: LogManager.w(TAG, "provideUserInteractionFeedback called but no active communicator.")
         }
@@ -520,6 +523,7 @@ class BleConnector(
             LogManager.e(TAG, "${logPrefix}Error closing activeCommunicator: ${e.message}", e)
         }
         activeCommunicator = null
+        clearUserInteractionEvent() // Nobody is left to receive the answer.
         LogManager.d(TAG, "${logPrefix}Active communicator released and set to null.")
     }
 

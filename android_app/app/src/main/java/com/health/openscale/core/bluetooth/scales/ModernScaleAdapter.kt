@@ -88,7 +88,8 @@ data class BleGattTuning(
     val connectAfterScanDelayMs: Long = 650,
     val requestHighConnectionPriority: Boolean = false,
     val requestMtuBytes: Int = 185,
-    val operationTimeoutMs: Long = 1000
+    val operationTimeoutMs: Long = 1000,
+    val maxScanMs: Long = 60_000
 )
 
 // Broadcast scanner tuning

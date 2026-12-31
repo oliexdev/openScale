@@ -231,7 +231,9 @@ class BluetoothFacadeImpl @Inject constructor(
 
     override fun stopScan() = scanner.stopScan()
 
-    override fun connectToSavedDevice() {
+    override fun connectToSavedDevice() = connectToSavedDevice(isInBackground = false)
+
+    private fun connectToSavedDevice(isInBackground: Boolean) {
         scope.launch {
             val dev = savedDevice.value
             if (dev == null) {
@@ -263,11 +265,11 @@ class BluetoothFacadeImpl @Inject constructor(
                 scaleId = model?.id ?: dev.scaleId
             )
 
-            connection.connectToDevice(target)
+            connection.connectToDevice(target, isInBackground)
         }
     }
 
-    override fun attemptAutoConnectToSavedDevice() = connectToSavedDevice()
+    override fun attemptAutoConnectToSavedDevice() = connectToSavedDevice(isInBackground = true)
 
     override fun disconnect() = connection.disconnect()
 
@@ -281,6 +283,7 @@ class BluetoothFacadeImpl @Inject constructor(
         scope.launch {
             settingsFacade.clearSavedBluetoothScale()
             settingsFacade.clearBleDriverSettings()
+            scaleFactory.forgetSessions()
             settingsFacade.saveBluetoothTuneProfile(null)
         }
     }

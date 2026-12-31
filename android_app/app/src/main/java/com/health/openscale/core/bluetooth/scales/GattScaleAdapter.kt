@@ -88,8 +88,22 @@ class GattScaleAdapter(
     // retry backoff; a link that still comes up afterwards is dropped.
     @Volatile private var session: Job? = null
 
-    private fun inSession(block: suspend CoroutineScope.() -> Unit) {
+    private var scanTimeoutJob: Job? = null
+
+    private fun inSession(block: suspend CoroutineScope.() -> Unit): Job? =
         session?.takeIf { it.isActive }?.let { scope.launch(it, block = block) }
+
+    /** Searches for the scale, but not forever: it may be out of reach or asleep. */
+    private fun startScan(address: String) {
+        central.scanForPeripheralsWithAddresses(setOf(address))
+        scanTimeoutJob?.cancel()
+        scanTimeoutJob = inSession {
+            delay(tuning.maxScanMs.milliseconds)
+            LogManager.w(TAG, "$address not found within ${tuning.maxScanMs} ms")
+            releaseLink()
+            _events.tryEmit(BluetoothEvent.ConnectionFailed(address, context.getString(R.string.bt_error_no_device_found)))
+            cleanup()
+        }
     }
 
     init {
@@ -124,6 +138,7 @@ class GattScaleAdapter(
         override fun onDiscovered(peripheral: BluetoothPeripheral, scanResult: ScanResult) {
             if (peripheral.address != targetAddress || session?.isActive != true) return
             LogManager.i(TAG, "Found $targetAddress → stop scan + connect")
+            scanTimeoutJob?.cancel()
             central.stopScan()
             handler.advertised(scanResult)
             currentPeripheral = peripheral
@@ -161,7 +176,7 @@ class GattScaleAdapter(
                     connectAttempts = nextTry
                     delay(tuning.common.retryBackoffMs.milliseconds)
                     runCatching { central.stopScan() }
-                    central.scanForPeripheralsWithAddresses(setOf(peripheral.address))
+                    startScan(peripheral.address)
                     _isConnecting.value = true
                 } else {
                     _events.tryEmit(BluetoothEvent.ConnectionFailed(peripheral.address, status.toString()))
@@ -406,7 +421,7 @@ class GattScaleAdapter(
         inSession {
             if (waitMs > 0) delay(waitMs.milliseconds)
             try {
-                central.scanForPeripheralsWithAddresses(setOf(address))
+                startScan(address)
             } catch (e: Exception) {
                 LogManager.e(TAG, "Failed to start scan/connect: ${e.message}", e)
                 _events.tryEmit(

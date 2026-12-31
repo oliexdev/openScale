@@ -97,7 +97,7 @@ class BluetoothScannerManager(
     }
 
     private val _scannedDevices = MutableStateFlow<List<ScannedDeviceInfo>>(emptyList())
-    /** The devices found so far that openScale knows or that at least have a name. */
+    /** All devices found so far, also those openScale does not know and those without a name. */
     val scannedDevices: StateFlow<List<ScannedDeviceInfo>> = _scannedDevices.asStateFlow()
 
     private val _isScanning = MutableStateFlow(false)
@@ -295,23 +295,13 @@ class BluetoothScannerManager(
                     listShouldBeUpdated = true
                 }
             } else {
-                // Add new device if it's supported, or has a meaningful name, or provides service/manufacturer data.
-                // This avoids populating the list with devices that have no identifying information and are not supported.
-                if (newDevice.isSupported ||
-                    newDevice.name.isNotEmpty() ||
-                    newDevice.serviceUuids.isNotEmpty() ||
-                    (newDevice.manufacturerData != null && newDevice.manufacturerData.isNotEmpty()) ||
-                    newDevice.serviceData.isNotEmpty()
-                ) {
-                    deviceMap[newDevice.address] = newDevice
-                    listShouldBeUpdated = true
-                }
+                deviceMap[newDevice.address] = newDevice
+                listShouldBeUpdated = true
             }
 
             if (listShouldBeUpdated) {
                 // In the order they were found, so a row does not jump away from under the finger.
-                _scannedDevices.value = deviceMap.values
-                    .filter { it.isSupported || (it.name.isNotEmpty() && it.name != "Unbekanntes Gerät" && it.name != "Unknown Device") }
+                _scannedDevices.value = deviceMap.values.toList()
             }
         }
 

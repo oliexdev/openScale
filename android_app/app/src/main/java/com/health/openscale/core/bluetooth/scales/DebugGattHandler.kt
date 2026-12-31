@@ -75,8 +75,7 @@ class DebugGattHandler : ScaleDeviceHandler() {
      * On connect:
      * 1) Dump the **entire** GATT service/characteristic tree.
      * 2) Optionally poke a few common characteristics (best-effort).
-     * 3) Arm light-weight subscriptions to typical measurement characteristics,
-     *    if present (best-effort; errors are logged).
+     * 3) Subscribe to every characteristic that can notify or indicate (best-effort; errors are logged).
      */
     override fun onConnected(user: ScaleUser) {
         logD("Connected in Debug mode. Dumping full GATT services/characteristics…")
@@ -93,9 +92,13 @@ class DebugGattHandler : ScaleDeviceHandler() {
         // Battery Level
         readSafe(uuid16(0x180F), uuid16(0x2A19))
 
-        // Subscribe to common measurement characteristics if present
-        setNotifySafe(uuid16(0x181D), uuid16(0x2A9D)) // Weight Scale -> Weight Measurement
-        setNotifySafe(uuid16(0x181B), uuid16(0x2A9C)) // Body Comp   -> Body Composition Measurement
+        // Unknown scales mostly send on their own characteristics, so listen to all that can send.
+        val sends = BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE
+        getPeripheral()?.services.orEmpty()
+            .filter { it.uuid != uuid16(0x1801) } // Generic Attribute: belongs to the Bluetooth stack
+            .flatMap { it.characteristics.orEmpty() }
+            .filter { it.properties and sends != 0 }
+            .forEach { setNotifySafe(it.service.uuid, it.uuid) }
 
         logD("Debug handler armed. Incoming NOTIFY frames will be logged; no data is stored.")
     }
