@@ -24,7 +24,7 @@ import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.bluetooth.libs.OmronBodyCompositionLib
-import com.health.openscale.core.bluetooth.libs.OmronSecureSession
+import com.health.openscale.core.bluetooth.libs.OmronSecureLib
 import com.health.openscale.core.bluetooth.libs.OmronViva360Settings
 import com.health.openscale.core.bluetooth.libs.OmronWlpFrame
 import com.health.openscale.core.service.ScannedDeviceInfo
@@ -66,7 +66,7 @@ import com.health.openscale.core.data.Percent
  * not yet transferred (bytes 4-7).
  *
  * The VIVA 360+ uses 0xFE4A and the session token too, but continues with an encrypted session
- * ([OmronSecureSession]) that carries the same frames. It has four user slots of known depth, so its
+ * ([OmronSecureLib]) that carries the same frames. It has four user slots of known depth, so its
  * records are read like those of the WLC models. It does not accept a new key again after a mere
  * read-out, so the pairing is completed in its settings ([OmronViva360Settings]) and the
  * key is only stored once that has been accepted. Confirmed on an HBF-H132T1-EBK.
@@ -381,7 +381,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
     private var sessionToken: ByteArray? = null
 
     // Encrypted session; resuming means that it was opened with a stored key.
-    private var secure: OmronSecureSession? = null
+    private var secure: OmronSecureLib? = null
     private var resuming = false
     private var authorisationAttempts = 0
 
@@ -466,7 +466,8 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 forgetPairingKey()
                 userWarn(R.string.bt_error_omron_secure_key_rejected)
             } else {
-                userWarn(R.string.bt_error_omron_secure_disconnected, phase.name)
+                logW("connection closed in phase $phase")
+                userWarn(R.string.bt_error_omron_secure_disconnected)
             }
             phase = Phase.FINISHED
         }
@@ -558,7 +559,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         val key = loadPairingKey()
         resuming = key != null
         if (key != null) {
-            val session = OmronSecureSession(key).also { secure = it }
+            val session = OmronSecureLib(key).also { secure = it }
             phase = Phase.SECURE_ENCRYPTION
             writeUnlockChannel(session.encryptionRequest())
         } else {
@@ -568,21 +569,21 @@ class OmronWlcHandler : ScaleDeviceHandler() {
 
     private fun startSecurePairing() {
         userInfo(R.string.bt_info_omron_pairing_mode_required)
-        val session = OmronSecureSession().also { secure = it }
+        val session = OmronSecureLib().also { secure = it }
         phase = Phase.SECURE_PAIRING
         writeUnlockChannel(session.pairingRequest())
     }
 
     private fun handleSecureResponse(data: ByteArray) {
         val session = secure ?: return
-        OmronSecureSession.refusalCode(data)?.let {
+        OmronSecureLib.refusalCode(data)?.let {
             refuseSecureSession(String.format(Locale.US, "0x%02x", it))
             return
         }
 
         // Anything but the answer to the last request is a late or unrelated notification.
         when (phase) {
-            Phase.SECURE_PAIRING -> if (OmronSecureSession.isResponse(data, OmronSecureSession.PAIRING_RESPONSE)) {
+            Phase.SECURE_PAIRING -> if (OmronSecureLib.isResponse(data, OmronSecureLib.PAIRING_RESPONSE)) {
                 if (session.acceptPairing(data)) {
                     phase = Phase.SECURE_ENCRYPTION
                     writeUnlockChannel(session.encryptionRequest())
@@ -591,7 +592,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 }
             }
 
-            Phase.SECURE_ENCRYPTION -> if (OmronSecureSession.isResponse(data, OmronSecureSession.ENCRYPTION_RESPONSE)) {
+            Phase.SECURE_ENCRYPTION -> if (OmronSecureLib.isResponse(data, OmronSecureLib.ENCRYPTION_RESPONSE)) {
                 val request = session.challengeRequest(data)
                 if (request != null) {
                     phase = Phase.SECURE_CHALLENGE
@@ -601,7 +602,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 }
             }
 
-            Phase.SECURE_CHALLENGE -> if (OmronSecureSession.isResponse(data, OmronSecureSession.CHALLENGE_RESPONSE)) {
+            Phase.SECURE_CHALLENGE -> if (OmronSecureLib.isResponse(data, OmronSecureLib.CHALLENGE_RESPONSE)) {
                 if (session.acceptChallenge(data)) {
                     phase = Phase.SECURE_AUTHORISATION
                     authorisationAttempts = 0
@@ -611,7 +612,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 }
             }
 
-            Phase.SECURE_AUTHORISATION -> if (OmronSecureSession.isEnvelope(data)) {
+            Phase.SECURE_AUTHORISATION -> if (OmronSecureLib.isEnvelope(data)) {
                 handleAuthorisation(session, session.decrypt(data))
             }
 
@@ -619,13 +620,13 @@ class OmronWlcHandler : ScaleDeviceHandler() {
         }
     }
 
-    private fun requestAuthorisation(session: OmronSecureSession) {
+    private fun requestAuthorisation(session: OmronSecureLib) {
         authorisationAttempts++
         writeUnlockChannel(session.encrypt(AUTHORISATION_REQUEST))
     }
 
     /** The answer is `A0 01 <error> <state>`, state 0 meaning pending, 1 granted and 2 denied. */
-    private fun handleAuthorisation(session: OmronSecureSession, reply: ByteArray?) {
+    private fun handleAuthorisation(session: OmronSecureLib, reply: ByteArray?) {
         if (reply == null) {
             logW("discarding undecryptable authorisation reply")
             return
@@ -656,15 +657,17 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             startSecurePairing()
             return
         }
-        userError(R.string.bt_error_omron_secure_refused, phase.name, reason)
+        userError(R.string.bt_error_omron_secure_refused, reason)
         phase = Phase.FINISHED
         watchdog?.cancel()
         requestDisconnect()
     }
 
     private fun decryptFrame(data: ByteArray): ByteArray? {
-        OmronSecureSession.refusalCode(data)?.let {
-            userError(R.string.bt_error_omron_secure_refused, phase.name, String.format(Locale.US, "0x%02x", it))
+        OmronSecureLib.refusalCode(data)?.let {
+            val reason = String.format(Locale.US, "0x%02x", it)
+            logW("encrypted session refused in phase $phase: $reason")
+            userError(R.string.bt_error_omron_secure_refused, reason)
             phase = Phase.FINISHED
             watchdog?.cancel()
             requestDisconnect()
@@ -704,6 +707,11 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             Phase.PROBING_INDEX, Phase.PROBING_SLOT, Phase.READING_SLOT, Phase.READING_SETTINGS -> {
                 if (response.type != OmronWlpFrame.TYPE_READ) {
                     failSession(R.string.bt_error_omron_read_failed)
+                    return
+                }
+                // The settings are written back, so they must not contain any padding.
+                if (phase == Phase.READING_SETTINGS && (response.short || response.data.size < expectedChunkSize())) {
+                    abandonPairing(String.format(Locale.US, "short read %04x", readAddress + readCursor))
                     return
                 }
                 consumeReadChunk(response.data)
@@ -971,12 +979,13 @@ class OmronWlcHandler : ScaleDeviceHandler() {
             callback?.invoke(readBuffer.toByteArray())
             return
         }
-        val chunk = min(OmronWlpFrame.MAX_READ_BLOCK, readLength - readCursor)
-        sendCommand(OmronWlpFrame.readEeprom(readAddress + readCursor, chunk))
+        sendCommand(OmronWlpFrame.readEeprom(readAddress + readCursor, expectedChunkSize()))
     }
 
+    private fun expectedChunkSize(): Int = min(OmronWlpFrame.MAX_READ_BLOCK, readLength - readCursor)
+
     private fun consumeReadChunk(data: ByteArray) {
-        val expected = min(OmronWlpFrame.MAX_READ_BLOCK, readLength - readCursor)
+        val expected = expectedChunkSize()
         if (expected <= 0) return
 
         val accepted = min(expected, data.size)
@@ -1058,7 +1067,7 @@ class OmronWlcHandler : ScaleDeviceHandler() {
                 if (usesEncryption) {
                     // Without an answer to a stored key, assume that the scale has forgotten it.
                     if (resuming && phase in Phase.SECURE_ENCRYPTION..Phase.SECURE_CHALLENGE) forgetPairingKey()
-                    userWarn(R.string.bt_error_omron_secure_timeout, phase.name)
+                    userWarn(R.string.bt_error_omron_secure_timeout)
                     phase = Phase.FINISHED
                 } else {
                     userWarn(R.string.bt_error_omron_timeout)

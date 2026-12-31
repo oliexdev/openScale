@@ -485,19 +485,23 @@ object OmronWlpFrame {
     fun channelsForFrame(frameLength: Int): Int =
         (frameLength + CHANNEL_WIDTH - 1) / CHANNEL_WIDTH
 
-    /** A decoded device response. [data] is empty for frames that carry no payload. */
+    /**
+     * A decoded device response. [data] is empty for frames that carry no payload. [short] marks a
+     * response that carried less than it declared, whose [data] is filler and not device content.
+     */
     data class Response(
         val type: Int,
         val address: Int,
         val data: ByteArray,
-        val result: Int
+        val result: Int,
+        val short: Boolean = false
     ) {
         override fun equals(other: Any?): Boolean =
             other is Response && type == other.type && address == other.address &&
-                result == other.result && data.contentEquals(other.data)
+                result == other.result && short == other.short && data.contentEquals(other.data)
 
         override fun hashCode(): Int =
-            (((type * 31 + address) * 31 + result) * 31) + data.contentHashCode()
+            ((((type * 31 + address) * 31 + result) * 31) + short.hashCode()) * 31 + data.contentHashCode()
     }
 
     /**
@@ -521,15 +525,17 @@ object OmronWlpFrame {
         val result = exact[declaredLength - 2].toInt() and 0xFF
 
         // The device pads short reads by declaring more payload than it sent; treat the surplus as
-        // erased EEPROM (0xFF) rather than dropping the frame.
+        // erased EEPROM (0xFF) rather than dropping the frame. That is only good enough for records,
+        // so the response is marked for callers that write back what they read.
         val available = declaredLength - 8
-        val data = if (declaredPayload > available) {
+        val short = declaredPayload > available
+        val data = if (short) {
             ByteArray(declaredPayload) { 0xFF.toByte() }
         } else {
             exact.copyOfRange(6, 6 + declaredPayload)
         }
 
-        return Response(type = type, address = address, data = data, result = result)
+        return Response(type = type, address = address, data = data, result = result, short = short)
     }
 }
 

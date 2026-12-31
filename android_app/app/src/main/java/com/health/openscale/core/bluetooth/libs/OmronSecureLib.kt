@@ -66,7 +66,7 @@ import org.bouncycastle.crypto.params.KeyParameter
  *
  * @param storedKey long-term key of an earlier pairing, or null to pair.
  */
-class OmronSecureSession(
+class OmronSecureLib(
     storedKey: ByteArray? = null,
     private val randomBytes: (Int) -> ByteArray = { size -> ByteArray(size).also { SecureRandom().nextBytes(it) } }
 ) {

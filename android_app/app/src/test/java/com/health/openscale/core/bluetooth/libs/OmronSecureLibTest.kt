@@ -25,11 +25,11 @@ import org.junit.Test
  * One complete session with fixed random values. The expected bytes were computed with a separate
  * implementation (Node's crypto module), not with the class under test.
  */
-class OmronSecureSessionTest {
+class OmronSecureLibTest {
 
     @Test
     fun `pairing produces the expected requests and key`() {
-        val session = OmronSecureSession(randomBytes = fixedRandom())
+        val session = OmronSecureLib(randomBytes = fixedRandom())
         assertThat(session.pairingRequest()).isEqualTo(PAIRING_REQUEST)
         assertThat(session.acceptPairing(PAIRING_RESPONSE)).isTrue()
         assertThat(session.longTermKey).isEqualTo(KEY)
@@ -63,7 +63,7 @@ class OmronSecureSessionTest {
         assertThat(resumed().acceptChallenge(tampered)).isFalse()
 
         val offCurve = PAIRING_RESPONSE.copyOf().also { it[40] = (it[40].toInt() xor 1).toByte() }
-        val session = OmronSecureSession(randomBytes = fixedRandom()).also { it.pairingRequest() }
+        val session = OmronSecureLib(randomBytes = fixedRandom()).also { it.pairingRequest() }
         assertThat(session.acceptPairing(offCurve)).isFalse()
         assertThat(session.acceptPairing(PAIRING_RESPONSE.copyOf(50))).isFalse()
         assertThat(session.longTermKey).isNull()
@@ -71,11 +71,11 @@ class OmronSecureSessionTest {
 
     @Test
     fun `reads the code of a refusal`() {
-        assertThat(OmronSecureSession.refusalCode(hex("FF 26"))).isEqualTo(0x26)
-        assertThat(OmronSecureSession.refusalCode(PAIRING_RESPONSE)).isNull()
+        assertThat(OmronSecureLib.refusalCode(hex("FF 26"))).isEqualTo(0x26)
+        assertThat(OmronSecureLib.refusalCode(PAIRING_RESPONSE)).isNull()
     }
 
-    private fun resumed() = OmronSecureSession(KEY, fixedRandom(from = 0x38)).also {
+    private fun resumed() = OmronSecureLib(KEY, fixedRandom(from = 0x38)).also {
         assertThat(it.encryptionRequest()).isEqualTo(ENCRYPTION_REQUEST)
         assertThat(it.challengeRequest(ENCRYPTION_RESPONSE)).isEqualTo(CHALLENGE_REQUEST)
     }

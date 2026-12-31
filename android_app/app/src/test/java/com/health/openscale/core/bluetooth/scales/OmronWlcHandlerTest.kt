@@ -242,6 +242,27 @@ class OmronWlcHandlerTest {
     }
 
     @Test
+    fun `VIVA 360+ settings that were read incompletely are not written`() = runTest {
+        // The profile of user 2 comes back with 16 of 32 bytes, whether the scale says so or not.
+        for (declared in listOf(32, 16)) {
+            val settings = MemorySettings()
+            val s = SecureScale(settings, shortRead = 0x0120 + 64, shortReadDeclares = declared)
+            s.pair()
+            assertThat(s.reads).contains(0x0120 + 64)
+            assertThat(s.writes).isEmpty()
+            assertThat(s.calls.published).hasSize(1)
+            assertThat(s.calls.warnings).containsExactly(R.string.bt_error_omron_pairing_incomplete)
+            assertThat(s.wire.disconnects).isEqualTo(1)
+
+            // The scale would still take the key, but it was not stored.
+            val again = SecureScale(settings, key = s.key)
+            again.connect()
+            again.serve()
+            assertThat(again.pairings).isEqualTo(1)
+        }
+    }
+
+    @Test
     fun `VIVA 360+ does not store the key when a settings write is refused`() = runTest {
         val s = SecureScale(MemorySettings(), writeResult = 1)
         s.pair()
@@ -325,7 +346,10 @@ class OmronWlcHandlerTest {
         settings: ScaleDeviceHandler.DriverSettings,
         var key: ByteArray? = null,
         private val pairingMode: Boolean = true,
-        private val writeResult: Byte = 0
+        private val writeResult: Byte = 0,
+        /** Address of a read that is answered with 16 bytes only, and the size that answer declares. */
+        private val shortRead: Int? = null,
+        private val shortReadDeclares: Int = 32
     ) {
         val handler = OmronWlcHandler()
         val wire = Wire()
@@ -452,13 +476,13 @@ class OmronWlcHandlerTest {
             }
             val payload = if (request[1].toInt() == 0x01) {
                 reads += address
-                memory.copyOfRange(address, address + request[5])
+                memory.copyOfRange(address, address + if (address == shortRead) 16 else request[5].toInt())
             } else {
                 ByteArray(0)
             }
             val body = byteArrayOf(
                 (payload.size + 8).toByte(), (request[1].toInt() or 0x80).toByte(), 0, request[3], request[4],
-                payload.size.toByte()
+                (if (address == shortRead) shortReadDeclares else payload.size).toByte()
             ) + payload + 0
             return body + OmronWlpFrame.bcc(body)
         }

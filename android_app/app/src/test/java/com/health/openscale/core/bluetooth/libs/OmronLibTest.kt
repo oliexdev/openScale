@@ -421,6 +421,7 @@ class OmronWlpFrameTest {
         assertThat(parsed).isNotNull()
         assertThat(parsed!!.data.size).isEqualTo(32)
         assertThat(parsed.data.all { it == 0xFF.toByte() }).isTrue()
+        assertThat(parsed.short).isTrue()
     }
 
     @Test
