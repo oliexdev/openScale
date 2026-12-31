@@ -436,7 +436,6 @@
     <string name="s400_bone_formula_label">骨量公式</string>
     <string name="s400_bone_formula_mi_legacy">基于阻抗的回归（旧版）</string>
     <string name="s400_bone_formula_heymsfield">Heymsfield（人体测量法）</string>
-    <string name="developer_mode_dialog_message">openScale 只会记录 %1$s 的蓝牙流量以进行诊断。只要开发者模式处于激活状态，就不会保存任何测量数据。您可以在蓝牙设置界面或设备设置中将其关闭。</string>
     <string name="mi_algorithm_bodymiscale_science">科学公式</string>
     <string name="mi_algorithm_description">选择如何通过阻抗计算身体成分。“小米”模式复刻了原版小米运动/Zepp Life应用程序。采用经同行评审的科学公式（Siri、Pace、Wang、Schofield），并同时报告蛋白质和基础代谢率。适用于此体重秤的新测量结果。</string>
     <string name="huawei_hagrid_secret_saved">已保存</string>

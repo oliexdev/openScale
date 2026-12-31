@@ -471,7 +471,6 @@
     <string name="s400_bmr_formula_cun80">Cunningham 1980</string>
     <string name="goal_start_date_label">Datum začetka</string>
     <string name="developer_mode_dialog_title">Vklopiti način razvijalca?</string>
-    <string name="developer_mode_dialog_message">openScale bo za namene diagnostike beležil le promet prek Bluetootha naprave %1$s. Dokler je način razvijalca aktiven, se meritve ne shranjujejo. Način lahko ponovno izklopiš na zaslonu Bluetooth ali v nastavitvah naprave.</string>
     <string name="developer_mode_dialog_replaces">%1$s postane tvoja shranjena tehtnica in nadomesti %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Vklopi</string>
     <string name="developer_mode_active_icon_desc">Način za razvijalce je aktiven</string>

@@ -480,7 +480,6 @@
     <string name="measurement_type_segmental_muscle_left_leg">Músculo (perna esquerda)</string>
     <string name="measurement_type_segmental_muscle_right_leg">Músculo (perna direita)</string>
     <string name="developer_mode_dialog_title">Ativar modo de desenvolvedor?</string>
-    <string name="developer_mode_dialog_message">O openScale registrará apenas o tráfego Bluetooth de %1$s para diagnósticos. Enquanto o modo de desenvolvedor estiver ativo, nenhuma medição será salva. Você poderá desativá-lo novamente na tela do Bluetooth ou nas configurações do dispositivo.</string>
     <string name="developer_mode_dialog_replaces">%1$s se tornará sua balança salva e substituirá %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Ativar</string>
     <string name="developer_mode_active_icon_desc">O modo de desenvolvedor está ativo</string>

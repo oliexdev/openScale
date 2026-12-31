@@ -234,7 +234,6 @@
     <string name="snackbar_developer_enable_logs">Režim vývojáře je povolen. Povolte protokolování do souboru: Nastavení → Obecné → Povolit protokolování do souboru.</string>
     <string name="developer_banner_active">Režim vývojáře je aktivní – žádná měření se nebudou ukládat.</string>
     <string name="developer_mode_dialog_title">Povolit režim vývojáře?</string>
-    <string name="developer_mode_dialog_message">openScale bude pro účely diagnostiky pouze protokolovat komunikaci Bluetooth zařízení %1$s. Dokud je režim vývojáře aktivní, žádné měření se neuloží. Režim můžete opět vypnout na obrazovce Bluetooth nebo v nastavení zařízení.</string>
     <string name="developer_mode_dialog_replaces">%1$s se stane uloženou váhou a nahradí %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Povolit</string>
     <string name="developer_mode_active_icon_desc">Režim vývojáře je aktivní</string>

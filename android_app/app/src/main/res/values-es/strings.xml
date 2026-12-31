@@ -474,7 +474,6 @@
     <string name="measurement_type_photo">Foto</string>
     <string name="goal_start_date_label">Fecha de inicio</string>
     <string name="developer_mode_dialog_title">¿Activar el modo desarrollador?</string>
-    <string name="developer_mode_dialog_message">openScale solo registrará el tráfico Bluetooth de %1$s para diagnóstico. Mientras el modo desarrollador esté activo, no se guardará ninguna medición. Puedes desactivarlo de nuevo en la pantalla Bluetooth o en los ajustes del dispositivo.</string>
     <string name="developer_mode_dialog_replaces">%1$s se convertirá en tu báscula guardada y reemplazará a %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Activar</string>
     <string name="developer_mode_active_icon_desc">El modo desarrollador está activo</string>

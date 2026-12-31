@@ -455,7 +455,6 @@
     <string name="s400_bmr_formula_cun80">Cunningham 1980</string>
     <string name="goal_start_date_label">Data d\'inizio</string>
     <string name="developer_mode_dialog_title">Attivare modalità sviluppatore?</string>
-    <string name="developer_mode_dialog_message">openScale registrerà solamente il traffico Bluetooth di %1$s per la diagnostica. Finché la modalità sviluppatore sarà attiva, nessuna misurazione sarà salvata. Puoi disattivarla nella schermata Bluetooth o nelle impostazioni del dispositivo.</string>
     <string name="developer_mode_dialog_replaces">%1$s diventerà la tua bilancia salvata e sostituirà %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Attiva</string>
     <string name="developer_mode_active_icon_desc">La modalità sviluppatore è attiva</string>

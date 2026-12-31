@@ -248,7 +248,6 @@
     <string name="snackbar_developer_enable_logs">Включен режим разработчика. Пожалуйста, включите файл журнала: Настройки → Общие → Активировать параметр \"Журналирование\".</string>
     <string name="developer_banner_active">Активен режим разработчика — измерения не сохраняются.</string>
     <string name="developer_mode_dialog_title">Включить режим разработчика?</string>
-    <string name="developer_mode_dialog_message">openScale будет записывать только Bluetooth-трафик %1$s для диагностики. Пока режим разработчика включён, измерения не сохраняются. Его можно отключить на экране Bluetooth или в настройках устройства.</string>
     <string name="developer_mode_dialog_replaces">%1$s станет сохранёнными весами и заменит %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Включить</string>
     <string name="developer_mode_active_icon_desc">Режим разработчика включён</string>

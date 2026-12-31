@@ -239,13 +239,11 @@ fun GoalProgress.statusText(): String {
     )
 }
 
-/** When the goal is reached if the trend goes on; empty once it is reached. */
+/** When the goal is reached if the trend goes on; empty once it is reached or if the trend does not lead there. */
 @Composable
-fun GoalProgress.dateText(): String = when {
-    isReached -> ""
-    expectedDate == null -> stringResource(R.string.overview_goal_no_date)
-    else -> stringResource(R.string.overview_goal_date, expectedDate.format(LocaleUtils.dateFormatter("MMMy")))
-}
+fun GoalProgress.dateText(): String =
+    if (isReached || expectedDate == null) ""
+    else stringResource(R.string.overview_goal_date, expectedDate.format(LocaleUtils.dateFormatter("MMMy")))
 
 /** [text] with its `#tags` drawn in the primary color. */
 @Composable

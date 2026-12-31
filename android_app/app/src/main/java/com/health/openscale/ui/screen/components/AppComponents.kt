@@ -23,6 +23,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -411,6 +412,7 @@ fun PillTextField(
     placeholder: String = "",
     keyboardType: KeyboardType = KeyboardType.Unspecified,
     textAlign: TextAlign = TextAlign.Unspecified,
+    isError: Boolean = false,
 ) {
     BasicTextField(
         value = text,
@@ -427,6 +429,7 @@ fun PillTextField(
             .semantics { contentDescription = label }
             .height(48.dp)
             .background(containerColor, CircleShape)
+            .then(if (isError) Modifier.border(2.dp, MaterialTheme.colorScheme.error, CircleShape) else Modifier)
             .padding(horizontal = 16.dp)
             .wrapContentHeight(),
     )
@@ -439,7 +442,9 @@ fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     GroupRow(
         modifier = modifier.toggleable(
@@ -449,7 +454,8 @@ fun SwitchRow(
             onValueChange = onCheckedChange,
         )
     ) {
-        RowLabel(title, supporting)
+        leading?.invoke()
+        RowLabel(title, supporting, supportingColor = supportingColor)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

@@ -290,7 +290,6 @@
     <string name="snackbar_developer_enable_logs">Mode développeur activé. Merci d\'activer le fichier journal : Paramètres → Général → Activer le fichier journal.</string>
     <string name="developer_banner_active">Mode développeur activé — Aucune mesure ne sera sauvegardée.</string>
     <string name="developer_mode_dialog_title">Activer le mode développeur ?</string>
-    <string name="developer_mode_dialog_message">openScale va seulement enregistrer le traffic Bluetooth de %1$s pour les diagnostics. Du moment que le mode développeur est actif, aucune mesure n\'est sauvegardée. Vous pouvez le désactiver à nouveau sur l\'écran Bluetooth ou dans les paramètres de l\'appareil.</string>
     <string name="developer_mode_dialog_replaces">%1$s devient votre balance enregistrée et remplace %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Activer</string>
     <string name="developer_mode_active_icon_desc">Le mode développeur est actif</string>

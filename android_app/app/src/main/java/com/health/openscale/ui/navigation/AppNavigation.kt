@@ -161,7 +161,7 @@ private fun ScaleEvents(navController: NavHostController, sharedViewModel: Share
         }
         launch {
             bluetoothViewModel.pendingUserInteractionEvent.filterNotNull().collect {
-                if (!isWeighing() && !navController.popBackStack(Routes.WEIGHING, inclusive = false)) navController.navigate(Routes.WEIGHING)
+                if (!isWeighing()) navController.navigate(Routes.WEIGHING)
             }
         }
         // Without the first value, which is an old message after a rotation.

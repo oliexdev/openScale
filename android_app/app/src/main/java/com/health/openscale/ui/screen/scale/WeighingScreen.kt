@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +51,6 @@ import com.health.openscale.core.data.User
 import com.health.openscale.core.utils.LocaleUtils
 import com.health.openscale.ui.screen.components.AppPage
 import com.health.openscale.ui.screen.components.AppSheet
-import com.health.openscale.ui.screen.components.HeaderAction
 import com.health.openscale.ui.screen.components.HeaderSubtitle
 import com.health.openscale.ui.screen.components.PageButtons
 import com.health.openscale.ui.screen.components.PageColumn
@@ -77,7 +74,6 @@ fun WeighingScreen(
     sharedViewModel: SharedViewModel,
     bluetoothViewModel: BluetoothViewModel,
     onClose: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val access = rememberBluetoothAccess(bluetoothViewModel)
     val scale by bluetoothViewModel.savedDevice.collectAsStateWithLifecycle()
@@ -95,12 +91,14 @@ fun WeighingScreen(
     var attempt by rememberSaveable { mutableIntStateOf(0) }
     var hasEnded by rememberSaveable { mutableStateOf(false) }
     var isNothingNew by rememberSaveable { mutableStateOf(false) }
+    var isCodeSent by rememberSaveable { mutableStateOf(false) }
     val holder = users.find { it.id == holderId }
     val isActive = status == ConnectionStatus.CONNECTED || status == ConnectionStatus.BROADCAST_LISTENING
 
     fun connect() {
         hasEnded = false
         isNothingNew = false
+        isCodeSent = false
         sharedViewModel.setPendingReferenceUserForBle(holder)
         if (!isActive) bluetoothViewModel.connectToSavedDevice()
         attempt++
@@ -133,6 +131,8 @@ fun WeighingScreen(
         hasEnded -> if (isNothingNew) WeighingStep.NOTHING_NEW else WeighingStep.NO_CONNECTION
         else -> WeighingStep.CONNECTING
     }
+    // The scale only asks for the code again if it did not accept the last one.
+    val isCodeRejected = step == WeighingStep.ENTER_CODE && isCodeSent
 
     AppPage(
         title = scale?.label ?: stringResource(R.string.measurement_source_scale),
@@ -141,7 +141,6 @@ fun WeighingScreen(
         }) else null,
         onBack = ::cancel,
         closeInsteadOfBack = true,
-        actions = { HeaderAction(Icons.Outlined.Settings, stringResource(R.string.scale_settings), onClick = onOpenSettings) },
     ) {
         if (access != BluetoothAccess.READY) {
             BluetoothAccessRequest(access)
@@ -169,19 +168,26 @@ fun WeighingScreen(
                 WeighingStep.STEP_ON -> message ?: stringResource(R.string.weighing_connected)
                 WeighingStep.LOADING -> stringResource(R.string.saved_measurements_message, incoming.count { it != null })
                 WeighingStep.CHOOSE_USER -> stringResource(R.string.weighing_who_hint)
-                WeighingStep.ENTER_CODE -> stringResource(R.string.dialog_bt_interaction_desc_enter_consent_default)
+                WeighingStep.ENTER_CODE ->
+                    if (isCodeRejected) null else stringResource(R.string.dialog_bt_interaction_desc_enter_consent_default)
                 WeighingStep.NOTHING_NEW -> stringResource(R.string.weighing_nothing_new_hint)
                 WeighingStep.NO_CONNECTION -> message ?: stringResource(R.string.scale_wake_up)
             },
-            error = error,
+            error = if (isCodeRejected) stringResource(R.string.bt_error_ucp_not_authorized) else error,
         ) {
             Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
                 when (step) {
                     WeighingStep.CHOOSE_HOLDER -> HolderChoice(users.filter { it.id != user.id && !it.useAssistedWeighing }) { holderId = it.id }
                     WeighingStep.CHOOSE_USER -> question?.let { event ->
-                        ScaleUserChoice(event) { bluetoothViewModel.provideUserInteractionFeedback(event.interactionType, it) }
+                        ScaleUserChoice(event) {
+                            isCodeSent = false
+                            bluetoothViewModel.provideUserInteractionFeedback(event.interactionType, it)
+                        }
                     }
-                    WeighingStep.ENTER_CODE -> CodeInput { bluetoothViewModel.provideUserInteractionFeedback(UserInteractionType.ENTER_CONSENT, it) }
+                    WeighingStep.ENTER_CODE -> CodeInput(isCodeRejected) {
+                        isCodeSent = true
+                        bluetoothViewModel.provideUserInteractionFeedback(UserInteractionType.ENTER_CONSENT, it)
+                    }
                     else -> Unit
                 }
             }
@@ -217,7 +223,7 @@ private fun ScaleUserChoice(event: BluetoothEvent.UserInteractionRequired, onCho
 }
 
 @Composable
-private fun ColumnScope.CodeInput(onEnter: (Int) -> Unit) {
+private fun ColumnScope.CodeInput(isRejected: Boolean, onEnter: (Int) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     Column(Modifier.align(Alignment.CenterHorizontally).width(200.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PillTextField(
@@ -227,6 +233,7 @@ private fun ColumnScope.CodeInput(onEnter: (Int) -> Unit) {
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             keyboardType = KeyboardType.Number,
             textAlign = TextAlign.Center,
+            isError = isRejected && code.isEmpty(),
             modifier = Modifier.fillMaxWidth(),
         )
         PrimaryButton(stringResource(R.string.confirm_button), { code.toIntOrNull()?.let(onEnter) }, enabled = code.toIntOrNull() != null)

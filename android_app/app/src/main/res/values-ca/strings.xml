@@ -205,7 +205,6 @@
     <string name="snackbar_developer_enable_logs">S’ha activat el mode de desenvolupament. Activeu el fitxer de registre: Configuració → General → Activa el fitxer de registre.</string>
     <string name="developer_banner_active">El mode de desenvolupador està actiu — no es desarà cap mesura.</string>
     <string name="developer_mode_dialog_title">Voleu activar el mode de desenvolupador?</string>
-    <string name="developer_mode_dialog_message">L’openScale només registrarà el trànsit Bluetooth de %1$s per a fer-ne un diagnòstic. Mentre el mode de desenvolupador estigui actiu, no es desarà cap mesura. Podeu desactivar-lo a la pantalla Bluetooth o a la configuració del dispositiu.</string>
     <string name="developer_mode_dialog_replaces">%1$s esdevé la vostra bàscula desada i substitueix %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Activa</string>
     <string name="developer_mode_active_icon_desc">El mode de desenvolupador està activat</string>

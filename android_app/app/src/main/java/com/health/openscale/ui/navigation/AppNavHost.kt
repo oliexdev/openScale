@@ -205,7 +205,6 @@ fun AppNavHost(
                 sharedViewModel = sharedViewModel,
                 bluetoothViewModel = bluetoothViewModel,
                 onClose = { navController.popBackStack(Routes.WEIGHING, inclusive = true) },
-                onOpenSettings = { navController.navigate(Routes.SCALE_SETTINGS) },
             )
         }
         composable(Routes.WEIGHED) { entry ->
@@ -259,8 +258,7 @@ private fun SettingsCategoryScreen(
             bluetoothViewModel = bluetoothViewModel,
             onBack = onBack,
             onSearch = { navController.navigate(Routes.SCALE_SEARCH) },
-            onWeigh = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = false)) navController.navigate(Routes.WEIGHING) },
-            onRemoved = { if (!navController.popBackStack(Routes.WEIGHING, inclusive = true)) onBack?.invoke() },
+            onRemoved = { onBack?.invoke() },
         )
         Routes.DATA_MANAGEMENT_SETTINGS -> DataManagementScreen(
             sharedViewModel = sharedViewModel,

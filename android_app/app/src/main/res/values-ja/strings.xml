@@ -472,7 +472,6 @@
     <string name="s400_bmr_formula_cun80">カニンガム 1980</string>
     <string name="goal_start_date_label">開始日</string>
     <string name="developer_mode_dialog_title">開発者モードを有効にしますか？</string>
-    <string name="developer_mode_dialog_message">openScaleは、診断目的でのみ%1$sのBluetoothトラフィックをログに記録します。開発者モードが有効になっている間は、測定値は保存されません。Bluetooth画面またはデバイス設定で、開発者モードをオフにすることができます。</string>
     <string name="developer_mode_dialog_replaces">%1$s が保存されたスケールとなり、%2$s を置き換えます。</string>
     <string name="developer_mode_dialog_confirm_button">有効にする</string>
     <string name="developer_mode_active_icon_desc">開発者モードが有効になっています</string>

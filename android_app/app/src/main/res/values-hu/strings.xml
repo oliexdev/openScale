@@ -228,7 +228,6 @@
     <string name="snackbar_developer_enable_logs">Fejlesztői mód bekapcsolva. Kapcsold be a naplófájlt: Beállítások → Általános → Naplófájl engedélyezése.</string>
     <string name="developer_banner_active">A fejlesztői mód aktív — a mérések nem lesznek mentve.</string>
     <string name="developer_mode_dialog_title">Bekapcsolod a fejlesztői módot?</string>
-    <string name="developer_mode_dialog_message">Az openScale diagnosztikai célból csak a(z) %1$s Bluetooth-forgalmát naplózza. Amíg a fejlesztői mód aktív, a mérések nem kerülnek mentésre. A Bluetooth-képernyőn vagy az eszközbeállításokban újra kikapcsolhatod.</string>
     <string name="developer_mode_dialog_replaces">A(z) %1$s lesz a mentett mérleged, és leváltja ezt: %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Bekapcsolás</string>
     <string name="developer_mode_active_icon_desc">A fejlesztői mód aktív</string>

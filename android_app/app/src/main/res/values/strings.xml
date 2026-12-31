@@ -271,17 +271,19 @@
     <string name="snackbar_developer_enable_logs">Developer mode enabled. Please enable log file: Settings → General → Enable log file.</string>
     <string name="developer_banner_active">Nothing is saved</string>
     <string name="developer_mode_dialog_title">Enable developer mode?</string>
-    <string name="developer_mode_dialog_message">openScale will only log the Bluetooth traffic of %1$s for diagnostics. As long as developer mode is active, no measurement is saved. You can switch it off again in the settings of the scale.</string>
+    <string name="developer_mode_dialog_unknown">openScale does not support %1$s yet. A log of its Bluetooth traffic helps to change that.</string>
+    <string name="developer_mode_dialog_logs">Bluetooth traffic is written to the log file</string>
+    <string name="developer_mode_dialog_not_saved">No measurement is saved until you turn it off in the settings of the scale</string>
     <string name="developer_mode_dialog_replaces">%1$s becomes your saved scale and replaces %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Enable</string>
     <string name="developer_mode_active_icon_desc">Developer mode is active</string>
     <string name="capabilities_header">Capabilities</string>
-    <string name="cap_body_composition">Measure body values</string>
-    <string name="cap_time_sync">Set the time</string>
-    <string name="cap_user_sync">Match users</string>
-    <string name="cap_history_read">Load stored measurements</string>
-    <string name="cap_live_weight">Show the weight live</string>
-    <string name="cap_unit_config">Set the unit</string>
+    <string name="cap_body_composition">Body composition</string>
+    <string name="cap_time_sync">Time</string>
+    <string name="cap_user_sync">Users</string>
+    <string name="cap_history_read">Stored measurements</string>
+    <string name="cap_live_weight">Live weight</string>
+    <string name="cap_unit_config">Unit</string>
     <string name="cap_battery">Battery</string>
     <!-- Bluetooth Detail Screen -->
     <string name="tuning_profile_label">Connection</string>
@@ -290,12 +292,13 @@
     <string name="ignore_outside_tolerance_title">Ignore other people\'s weight</string>
     <string name="device_actions_title">Device Actions</string>
     <string name="bluetooth_developer_mode">Developer mode</string>
+    <string name="developer_mode_hint">Logs the Bluetooth traffic instead of saving measurements</string>
     <string name="bluetooth_remove_saved_device">Remove saved device</string>
     <string name="tuning_title">Bluetooth Tuning profile</string>
     <string name="tuning_snackbar">Bluetooth Tuning: %1$s</string>
     <string name="tuning_balanced">Balanced</string>
-    <string name="tuning_conservative">Careful</string>
-    <string name="tuning_aggressive">Fast</string>
+    <string name="tuning_conservative">Conservative</string>
+    <string name="tuning_aggressive">Aggressive</string>
     <string name="auto_connect_on_startup_title">Connect when the app starts</string>
     <!-- Mi Scale body-composition algorithm -->
     <string name="mi_body_comp_algorithm_label">Body composition algorithm</string>
@@ -347,7 +350,7 @@
     <string name="grant_permissions_button">Allow</string>
     <string name="bluetooth_disabled_title">Bluetooth is off</string>
     <string name="enable_bluetooth_button">Turn on</string>
-    <string name="bluetooth_compatibility_disclaimer">openScale is an open-source project, and not every scale can be tested. Some things may therefore not work.</string>
+    <string name="bluetooth_compatibility_disclaimer">openScale is an open-source project, and I don\'t own every scale. Please note that compatibility cannot be guaranteed in all cases, as Bluetooth protocols may change or be undocumented.\n\nAs an open-source project, pull requests and contributions to improve scale support are very welcome!</string>
     <!-- LegacyScaleAdapter (Bluetooth Driver) -->
 
     <string name="time_range_custom_since">Since %1$s</string>
@@ -780,7 +783,6 @@
     <string name="overview_goal_left">%1$s to go until %2$s</string>
     <string name="overview_goal_reached">%1$s reached</string>
     <string name="overview_goal_date">around %1$s</string>
-    <string name="overview_goal_no_date">Date open</string>
     <string name="overview_hello">Hello %1$s</string>
     <string name="overview_ready">Ready for your first measurement?</string>
     <string name="overview_connect_scale">Connect scale</string>
@@ -894,18 +896,19 @@
     <string name="scale_search_found">%1$d found</string>
     <string name="scale_search_nothing">No scale found</string>
     <string name="scale_search_again">Search again</string>
-    <string name="scale_search_other">Find another scale</string>
+    <string name="scale_search_other">Change scale</string>
     <string name="scale_wake_up">Step on the scale briefly so that it wakes up</string>
-    <string name="scale_missing">My scale is missing</string>
-    <string name="scale_missing_hint">openScale does not know these devices nearby:</string>
+    <string name="scale_search_other_devices">Other Bluetooth devices</string>
     <string name="scale_signal_weak">Weak signal</string>
     <string name="scale_signal_medium">Medium signal</string>
     <string name="scale_signal_strong">Strong signal</string>
     <string name="scale_use_title">Use %1$s?</string>
-    <string name="scale_use">Use</string>
-    <string name="scale_settings">Scale settings</string>
     <string name="scale_weigh_now">Weigh now</string>
-    <string name="scale_abilities">What the scale can do</string>
+    <string name="scale_abilities">Scale capabilities</string>
+    <string name="scale_ability_missing">%1$s: not supported by openScale yet</string>
+    <string name="scale_section_general">General</string>
+    <string name="scale_section_driver">%1$s settings</string>
+    <string name="scale_section_developer">For developers</string>
     <string name="scale_remove_title">Remove %1$s?</string>
     <string name="scale_remove_text">Your measurements stay. What the scale and openScale know about each other is lost, such as keys and assigned users.</string>
     <string name="weighing_connecting">Connecting …</string>

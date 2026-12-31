@@ -259,7 +259,6 @@
     <string name="snackbar_developer_enable_logs">Ontwikkelaarsmodus ingeschakeld. Schakel het logbestand in via Instellingen → Algemeen → Logbestand bijhouden.</string>
     <string name="developer_banner_active">Ontwikkelaarsmodus is actief — metingen worden niet opgeslagen.</string>
     <string name="developer_mode_dialog_title">Ontwikkelaarsmodus inschakelen?</string>
-    <string name="developer_mode_dialog_message">openScale registreert alleen het Bluetooth-verkeer van %1$s voor diagnostiek. Zolang de ontwikkelaarsmodus actief is, worden er geen metingen opgeslagen. Je kunt deze modus weer uitschakelen op het Bluetooth-scherm of in de apparaatinstellingen.</string>
     <string name="developer_mode_dialog_replaces">%1$s wordt je opgeslagen weegschaal en vervangt %2$s.</string>
     <string name="developer_mode_dialog_confirm_button">Inschakelen</string>
     <string name="developer_mode_active_icon_desc">Ontwikkelaarsmodus is actief</string>
