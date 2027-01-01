@@ -1033,4 +1033,14 @@
     <string name="tuya_ble_config_invalid">Ogiltiga Tuya-uppgifter: %1$s</string>
     <string name="tuya_ble_handshake_failed">Handskakningen med vågen misslyckades: %1$s</string>
     <string name="import_summary_failed_to_save">%1$d rader kunde inte sparas.</string>
+    <string name="measurement_type_segmental_fat_mass_left_arm">Fettmassa (vänster arm)</string>
+    <string name="measurement_type_segmental_fat_mass_right_arm">Fettmassa (höger arm)</string>
+    <string name="measurement_type_segmental_fat_mass_torso">Fettmassa (bål)</string>
+    <string name="measurement_type_segmental_fat_mass_left_leg">Fettmassa (vänster fot)</string>
+    <string name="measurement_type_segmental_fat_mass_right_leg">Fettmassa (höger fot)</string>
+    <string name="measurement_type_segmental_muscle_mass_left_arm">Muskelmassa (vänster arm)</string>
+    <string name="measurement_type_segmental_muscle_mass_right_arm">Muskelmassa (höger arm)</string>
+    <string name="measurement_type_segmental_muscle_mass_torso">Muskelmassa (bål)</string>
+    <string name="measurement_type_segmental_muscle_mass_left_leg">Muskelmassa (vänster fot)</string>
+    <string name="measurement_type_segmental_muscle_mass_right_leg">Muskelmassa (höger fot)</string>
 </resources>
