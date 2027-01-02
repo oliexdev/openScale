@@ -100,6 +100,7 @@ import com.health.openscale.core.bluetooth.scales.TrisaBodyAnalyzeHandler
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.bluetooth.scales.VitafitVT701Handler
 import com.health.openscale.core.bluetooth.scales.WeightGurusA3Handler
+import com.health.openscale.core.bluetooth.scales.WithingsBodyCardioHandler
 import com.health.openscale.core.bluetooth.scales.WyzeScaleXHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiHandler
 import com.health.openscale.core.bluetooth.scales.YunmaiXHandler
@@ -230,6 +231,7 @@ class ScaleFactory @Inject constructor(
             ::BodyConnectHandler,
             ::BodyPod2Handler,
             ::WeightGurusA3Handler,
+            ::WithingsBodyCardioHandler,
             ::SalenteSlimFitHandler,
         )
 

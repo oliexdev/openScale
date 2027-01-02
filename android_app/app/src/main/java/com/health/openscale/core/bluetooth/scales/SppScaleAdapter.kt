@@ -21,6 +21,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.os.SystemClock
@@ -34,20 +35,35 @@ import com.health.openscale.core.facade.UserFacade
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothPeripheral
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
+
+/** Implemented by the handler of a [LinkMode.CLASSIC_SPP] scale that connects to the phone, not the other way round. */
+interface SppServerScale {
+    /** Service the scale looks for on the phone. */
+    val sppServerUuid: UUID
+
+    /**
+     * Service the scale offers while it can be paired. Connecting to it pairs the scale over
+     * Bluetooth Classic; Android's settings may try LE for a dual-mode scale.
+     */
+    val sppPairingUuid: UUID
+}
 
 /**
  * SPP (Bluetooth Classic / RFCOMM) adapter that plugs a [ScaleDeviceHandler] into a raw byte stream.
@@ -58,6 +74,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * - Connect timeout (connectTimeoutMs)
  * - Chunked writes (writeChunkBytes + interChunkDelayMs)
  * - Small settle delay after connect (derived from interChunkDelayMs)
+ *
+ * If the handler is an [SppServerScale], the scale connects to the phone instead: the adapter
+ * offers that service and waits for the scale until the user disconnects.
  */
 class SppScaleAdapter(
     context: Context,
@@ -68,9 +87,19 @@ class SppScaleAdapter(
     profile: TuningProfile = TuningProfile.Balanced
 ) : ModernScaleAdapter(context, settingsFacade, measurementFacade, userFacade, handler) {
 
+    private companion object {
+        const val SERVICE_NAME = "openScale"
+        const val SERVER_READ_TIMEOUT_MS = 15_000L
+        const val BOND_SETTLE_MS = 10_000L
+        const val BOND_POLL_MS = 250L
+    }
+
     private val tuning: BtSppTuning = profile.forSpp()
+    private val serverScale = handler as? SppServerScale
+    private val readTimeoutMs = if (serverScale != null) SERVER_READ_TIMEOUT_MS else tuning.readTimeoutMs
 
     private var sppSocket: BluetoothSocket? = null
+    @Volatile private var sppServer: BluetoothServerSocket? = null
     private var sppConnectJob: Job? = null
     private var sppReaderJob: Job? = null
     private var sppIn: InputStream? = null
@@ -112,7 +141,8 @@ class SppScaleAdapter(
             while (isActive) {
                 try {
                     LogManager.i(TAG, "Attempting SPP connection (attempt ${attempt + 1})")
-                    val socket = device.createRfcommSocketToServiceRecord(ScaleDeviceHandler.CLASSIC_DATA_UUID)
+                    val socket = serverScale?.let { acceptFromScale(adapter, device, address, it) }
+                        ?: device.createRfcommSocketToServiceRecord(ScaleDeviceHandler.CLASSIC_DATA_UUID)
                     sppSocket = socket
 
                     // --- Connect with manual timeout guard ---
@@ -131,7 +161,7 @@ class SppScaleAdapter(
                     }
 
                     try {
-                        socket.connect() // blocking call
+                        if (serverScale == null) socket.connect() // blocking call; an accepted socket is already connected
                         connected = true
                         LogManager.i(TAG, "SPP connect() succeeded")
                     } finally {
@@ -176,7 +206,7 @@ class SppScaleAdapter(
                                 } else {
                                     delay(50.milliseconds)
                                     val idle = SystemClock.elapsedRealtime() - lastRx
-                                    if (tuning.readTimeoutMs > 0 && idle >= tuning.readTimeoutMs) {
+                                    if (readTimeoutMs > 0 && idle >= readTimeoutMs) {
                                         LogManager.w(TAG, "Read idle timeout reached, disconnecting")
                                         sppTransport.disconnect()
                                         break
@@ -202,10 +232,11 @@ class SppScaleAdapter(
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     runCatching { sppSocket?.close() }; sppSocket = null
+                    ensureActive() // closing the socket on disconnect ends up here as an IOException
                     attempt++
                     LogManager.e(TAG, "SPP connect failed (attempt $attempt/${tuning.common.maxRetries}): ${t.message}", t)
 
-                    if (attempt <= tuning.common.maxRetries) {
+                    if (serverScale == null && attempt <= tuning.common.maxRetries) {
                         _events.tryEmit(
                             BluetoothEvent.DeviceMessage(
                                 context.getString(R.string.bt_info_reconnecting_try, attempt, tuning.common.maxRetries),
@@ -249,6 +280,60 @@ class SppScaleAdapter(
         runCatching { sppIn?.close() };   sppIn = null
         runCatching { sppOut?.close() };  sppOut = null
         runCatching { sppSocket?.close() }; sppSocket = null
+        runCatching { sppServer?.close() }; sppServer = null
+    }
+
+    /** Offers the service of [scale] and blocks until the scale at [address] connects to it. */
+    @SuppressLint("MissingPermission")
+    private suspend fun CoroutineScope.acceptFromScale(
+        adapter: BluetoothAdapter, device: BluetoothDevice, address: String, scale: SppServerScale
+    ): BluetoothSocket {
+        pairIfNeeded(device, address, scale.sppPairingUuid)
+        val server = adapter.listenUsingInsecureRfcommWithServiceRecord(SERVICE_NAME, scale.sppServerUuid)
+        sppServer = server
+        try {
+            ensureActive()
+            LogManager.i(TAG, "Waiting for the scale to connect")
+            _isConnecting.value = false
+            _events.tryEmit(BluetoothEvent.Listening(address))
+            while (true) {
+                val candidate = server.accept()
+                if (candidate.remoteDevice.address.equals(address, ignoreCase = true)) return candidate
+                LogManager.w(TAG, "Rejected a connection from another device")
+                runCatching { candidate.close() }
+            }
+        } finally {
+            runCatching { server.close() }
+            sppServer = null
+        }
+    }
+
+    /** Pairs over Bluetooth Classic, see [SppServerScale.sppPairingUuid]. Failing only warns the user. */
+    @SuppressLint("MissingPermission")
+    private suspend fun CoroutineScope.pairIfNeeded(device: BluetoothDevice, address: String, uuid: UUID) {
+        if (device.bondState == BluetoothDevice.BOND_BONDED) return
+
+        LogManager.i(TAG, "Scale is not paired, pairing over Bluetooth Classic")
+        val link = device.createRfcommSocketToServiceRecord(uuid)
+        sppSocket = link
+        try {
+            ensureActive()
+            runCatching { link.connect() }
+                .onFailure { LogManager.w(TAG, "Pairing connection failed: ${it.message}") }
+            // The bond can complete slightly after connect() returns.
+            withTimeoutOrNull(BOND_SETTLE_MS.milliseconds) {
+                while (device.bondState == BluetoothDevice.BOND_BONDING) delay(BOND_POLL_MS.milliseconds)
+            }
+        } finally {
+            runCatching { link.close() }
+            sppSocket = null
+        }
+        ensureActive()
+
+        if (device.bondState != BluetoothDevice.BOND_BONDED) {
+            LogManager.w(TAG, "Scale is still not paired")
+            _events.tryEmit(BluetoothEvent.DeviceMessage(context.getString(R.string.bt_scale_not_paired), address))
+        }
     }
 
     // --- Transport exposed to the handler --------------------------------------------------------
