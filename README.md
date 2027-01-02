@@ -11,6 +11,11 @@ Open-source weight and body metrics tracker, with support for Bluetooth scales
   <img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png" alt="Get it on Google Play (Beta)" title="Beta version only" height="80"/>
 </a>
 
+> [!IMPORTANT]
+> **Help shape the new openScale design!** A beta of the reworked user interface is ready to test. It installs next to your normal openScale and does not touch its data.
+>
+> [See screenshots, download the beta and leave your feedback](https://github.com/oliexdev/openScale/issues/1670)
+
 > [!NOTE]
 > On [Google Play](https://play.google.com/store/apps/details?id=com.health.openscale.oss) the **openScale** version is offered as an open beta.
 > 
