@@ -417,6 +417,25 @@ class TaylorBIAHandlerTest {
     }
 
     @Test
+    fun `a zero-weight ALPHA result uses the preceding locked live weight and drops the link`() {
+        val scope = TestScope()
+        val user = user(heightCm = 165f, ageYears = 31)
+        val setup = attached(Model.ALPHA_PRO3, user, scope)
+        setup.handler.handleConnected(user)
+        val impedanceOnlyResult = hex("AC 27 01 00 02 01 00 00 00 00 00 00 00 00 00 00 00 03 D6 1D")
+
+        setup.handler.handleNotification(charData, alphaLiveLocked)
+        setup.handler.handleNotification(charData, impedanceOnlyResult)
+        scope.advanceTimeBy(1_100)
+        scope.runCurrent()
+
+        val measurement = setup.callbacks.published.single()
+        assertThat(measurement[MeasurementType.WEIGHT]?.value).isWithin(1e-4f).of(88.97f)
+        assertThat(measurement[MeasurementType.IMPEDANCE]?.value).isWithin(1e-4f).of(513f)
+        assertThat(setup.transport.disconnects).isEqualTo(1)
+    }
+
+    @Test
     fun `the final result publishes weight and impedance and is acknowledged`() {
         val setup = connected(Model.ALPHA_PRO3)
 

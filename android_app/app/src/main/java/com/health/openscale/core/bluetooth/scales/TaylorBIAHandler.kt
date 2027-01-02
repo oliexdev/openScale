@@ -100,7 +100,8 @@ import java.util.UUID
  *    with; the ALPHA gets the `0xD0`/`0xDF` frames FitDays writes. The ALPHA's `0xD0` keeps the
  *    bytes of its capture (time zone `+2 h`, kg); the Aero I gets the real time zone, the unit and
  *    its profile weight in them.
- *  - **Publishing.** The ALPHA publishes on the `0xD6` final result and ACKs it. Under openScale's
+ *  - **Publishing.** The ALPHA publishes on the `0xD6` final result and ACKs it; some units leave the
+ *    weight in it at 0, it then comes from the locked `0xD5` packet (PR #1679). Under openScale's
  *    handshake the Taylor never sends a locked or final frame in practice — it just streams live
  *    values that plateau — so it publishes once the same weight has repeated [STABLE_FRAMES]
  *    times, with [armFallback] as a last resort.
@@ -160,7 +161,7 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
     /** Guards against publishing more than one final measurement per session (Aero I: per weigh-in). */
     private var published = false
 
-    /** Aero I / Meditive / SSW526: the weight of the locked `0xD5` packet, held until the `0xD6` result brings the impedance. */
+    /** Weight of the locked `0xD5` packet, for results that bring only the impedance. */
     private var lockedWeightGrams = 0
 
     /** Scales whose `0xD6` result carries no weight, so it is taken from the locked `0xD5` packet. */
@@ -242,11 +243,12 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
             return
         }
         if (taylorModel == Model.ALPHA_PRO3) {
-            // The ALPHA always follows up with a final result, so live frames are only logged.
+            // The ALPHA always follows up with a final result, so live frames publish nothing.
             if (frame.weightGrams != pendingWeightGrams) {
                 pendingWeightGrams = frame.weightGrams
                 logD("live weight ${frame.weightGrams} g locked=${frame.locked}")
             }
+            if (frame.locked) lockedWeightGrams = frame.weightGrams
             return
         }
 
@@ -314,7 +316,8 @@ class TaylorBIAHandler : ScaleDeviceHandler() {
             logD("final result already published for this session, ignoring")
             return
         }
-        if (!publishFinal(user, frame.weightGrams, frame.impedanceOhms)) return
+        val weightGrams = if (frame.weightGrams > 0) frame.weightGrams else lockedWeightGrams
+        if (!publishFinal(user, weightGrams, frame.impedanceOhms)) return
         // The ACK is queued behind the publish; give the adapter a moment to send it.
         scope.launch {
             delay(DISCONNECT_DELAY_MS)
