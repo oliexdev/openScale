@@ -1,57 +1,106 @@
-# This is a basic workflow to help you get started with Actions
-
 name: CI
 
-# Controls when the workflow will run
 on:
   # Every push to master: test, build, publish the dev-build and the wiki page.
   push:
     branches:
-      'master'
+      - master
 
-  # Every pull request: test and build only. The release upload and the wiki publish are
-  # guarded below, so a contributor's PR can never overwrite the dev-build or the wiki.
+  # Every pull request: test and build only. Everything that publishes is a separate job that runs
+  # on pushes alone, so a PR can never overwrite the dev-build, the wiki or the weblate branch.
   pull_request:
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+
 jobs:
-  # This workflow contains a single job called "build"
   build:
-    # The type of runner that the job will run on
     runs-on: ubuntu-latest
+    # One build per branch at a time, so that an older commit cannot publish after a newer one.
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     defaults:
       run:
         working-directory: android_app
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
       - name: Setup JDK
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v6
         with:
-          distribution: "zulu" # See 'Supported distributions' for available options
+          distribution: "zulu"
           java-version: "21"
+      # Robolectric downloads its Android jars while the tests run, outside of Gradle's cache.
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: gradle-${{ hashFiles('android_app/**/*.gradle.kts', 'android_app/gradle/libs.versions.toml', 'android_app/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+      # Maven repositories fail now and then; try again before giving up.
+      - name: Resolve Gradle plugins
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --quiet help && exit 0
+            echo "::warning::Attempt $attempt failed"
+            sleep 30
+          done
+          exit 1
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
       - name: Compile instrumented tests
         run: ./gradlew compileDebugAndroidTestKotlin
       - name: Build APK
         run: ./gradlew assembleDebug
-      - uses: "marvinpinto/action-automatic-releases@latest"
+      - name: Keep the APK for the dev-build
         if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
         with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          automatic_release_tag: "dev-build"
-          prerelease: true
-          title: "openScale development build"
-          files: |
-            android_app/app/build/outputs/apk/debug/openScale-debug.apk
+          name: dev-build
+          path: android_app/app/build/outputs/apk/debug/openScale-debug.apk
+          if-no-files-found: error
+      # Written by ScaleCatalogTest.
+      - name: Keep the supported scales page for the wiki
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: scale-catalog
+          path: android_app/app/build/reports/scale-catalog/Supported-scales-in-openScale.md
+          if-no-files-found: error
+
+  publish-dev-build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: dev-build
+      - name: Replace the dev-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          commits=$(gh api "repos/$GH_REPO/compare/dev-build...$GITHUB_SHA" \
+            --jq '.commits[] | "- \(.sha[:7]): \(.commit.message | split("\n")[0])"') || commits=""
+          gh release delete dev-build --cleanup-tag --yes || true
+          gh release create dev-build openScale-debug.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "openScale development build" \
+            --notes "## Commits"$'\n'"$commits"
 
   # Publish the "Supported scales in openScale" wiki page, generated from the handler registry by
   # ScaleCatalogTest. The page is a build artifact: hand edits in the wiki are overwritten, while
@@ -64,23 +113,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-      - name: Setup JDK
-        uses: actions/setup-java@v3
-        with:
-          distribution: "zulu"
-          java-version: "21"
       - name: Checkout wiki
-        run: git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.wiki.git" wiki
-      - name: Generate the supported scales page
-        working-directory: android_app
-        env:
-          SCALE_CATALOG_OUT: ${{ github.workspace }}/wiki/Supported-scales-in-openScale.md
-        run: |
-          ./gradlew testDebugUnitTest --tests '*ScaleCatalogTest'
-          # A skipped (up-to-date) test task would leave the page untouched and the job green.
-          test -s "$SCALE_CATALOG_OUT"
+        run: git clone "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.wiki.git" wiki
+      - name: Download the page
+        uses: actions/download-artifact@v8
+        with:
+          name: scale-catalog
+          path: wiki
       - name: Push the page if it changed
         working-directory: wiki
         run: |
@@ -97,12 +136,14 @@ jobs:
   # Keep the `weblate` branch (Weblate's push target) in sync with master so
   # Weblate's rebased translation pushes stay fast-forward and don't fail.
   sync-weblate:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout master
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
+        with:
+          ref: master
       - name: Force-update weblate branch to master
         run: git push --force origin HEAD:weblate
-
