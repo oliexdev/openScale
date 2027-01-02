@@ -91,7 +91,7 @@ class HealthKeep280Handler : ScaleDeviceHandler() {
     override fun supportFor(device: ScannedDeviceInfo): DeviceSupport? {
         val name = device.name.trim().uppercase(Locale.US)
 
-        if (name.startsWith("HEALTHKEEP")) {
+        if (name.startsWith("HEALTHKEEP") || name == "HPS-8007") {
             return SUPPORT
         }
 
