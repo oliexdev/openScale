@@ -119,13 +119,42 @@ class OkOkHandlerTest {
             .isWithin(0.001f).of(19.91f)
     }
 
+    /**
+     * tzc (Leaone TZC4/QJ-J family), raw advertisement from #1616: company id 0x0FC0, the C0
+     * layout with the advertiser's own MAC (FF:FF:00:4B:2D:40) in bytes 7..12. The capture's
+     * state byte 0x20 means "kg, not yet stable"; once the scale settles (0x21) the same
+     * decoding applies. Layout and MAC from the capture, the 70.0 kg below are synthetic.
+     */
+    @Test
+    fun `tzc scale is claimed by embedded MAC and decoded as C0`() {
+        val tzcAddress = "FF:FF:00:4B:2D:40"
+        val record = parseRecord(hex("10 FF C0 0F 0000 1388 0002 20 FFFF004B2D40"))
+        val payload = record.manufacturerSpecificData.get(0x0FC0)!!
+
+        assertThat(OkOkHandler().supportFor(scanned("tzc", 0x0FC0 to payload, tzcAddress))!!.displayName)
+            .isEqualTo("OKOK C0")
+
+        val setup = attached()
+        assertThat(setup.handler.onAdvertisement(
+            ScanResult(ShadowBluetoothDevice.newInstance(tzcAddress), record, -50, 0L), ScaleUser()))
+            .isEqualTo(BroadcastAction.IGNORED) // state 0x20: unstable, nothing published yet
+        assertThat(setup.callbacks.published).isEmpty()
+
+        val stable = parseRecord(hex("10 FF C0 0F 02BC 1388 0002 21 FFFF004B2D40"))
+        assertThat(setup.handler.onAdvertisement(
+            ScanResult(ShadowBluetoothDevice.newInstance(tzcAddress), stable, -50, 0L), ScaleUser()))
+            .isEqualTo(BroadcastAction.CONSUMED_STOP)
+        assertThat(setup.callbacks.published.single()[MeasurementType.WEIGHT]!!.value)
+            .isWithin(0.001f).of(70.0f)
+    }
+
     // --- Helpers --------------------------------------------------------------------------------
 
     private fun c0Frame(value: String): ByteArray = hex(value)
 
-    private fun scanned(name: String, record: Pair<Int, ByteArray>) = ScannedDeviceInfo(
+    private fun scanned(name: String, record: Pair<Int, ByteArray>, addr: String = address) = ScannedDeviceInfo(
         name = name,
-        address = address,
+        address = addr,
         rssi = -60,
         serviceUuids = emptyList(),
         manufacturerData = SparseArray<ByteArray>().apply { put(record.first, record.second) },
