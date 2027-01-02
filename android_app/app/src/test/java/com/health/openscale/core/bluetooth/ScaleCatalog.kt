@@ -76,6 +76,7 @@ import com.health.openscale.core.bluetooth.scales.QardioBaseHandler
 import com.health.openscale.core.bluetooth.scales.RealmeSmartScaleHandler
 import com.health.openscale.core.bluetooth.scales.RelaxmedicHandler
 import com.health.openscale.core.bluetooth.scales.RenphoES26BBHandler
+import com.health.openscale.core.bluetooth.scales.RenphoElisNovaHandler
 import com.health.openscale.core.bluetooth.scales.RenphoHandler
 import com.health.openscale.core.bluetooth.scales.RobiS9Handler
 import com.health.openscale.core.bluetooth.scales.RunstarR5Handler
@@ -339,6 +340,8 @@ object ScaleCatalog {
         device("EUFY C20") claimedBy EufyC20Handler::class.java,
         device("eufy T9148") claimedBy EufyP2Handler::class.java,
         device("ES-CS20M") claimedBy ESCS20MHandler::class.java,
+        // Advertises 0x1A10 like the ES-CS20M, but speaks a different command set.
+        device("R-MSB04", uuid16(0x1A10)) claimedBy RenphoElisNovaHandler::class.java,
         device("ES-26BB-B") claimedBy RenphoES26BBHandler::class.java,
         device("R-A012") claimedBy RenphoES26BBHandler::class.java,
         device("R-A020") claimedBy RenphoES26BBHandler::class.java,
