@@ -74,6 +74,72 @@ class OmronBodyCompositionLibTest {
     }
 
 
+    // --- VIVA 360+: little-endian segmental layout ----------------------------------------
+
+    /** 64-byte VIVA 360+ record of 2026-03-17 07:45:12; the classification bits are set too. */
+    private val recordViva360 = hex(
+        "80 5a d1 3a 02 5f 38 01 6d 3b 23 80 cc 89 32 1a " +
+            "1c 0c 50 14 00 00 00 00 00 00 80 5a 00 00 09 00 " +
+            "69 09 f8 0c e7 05 a2 08 fb 00 8f 00 e5 00 aa 00 " +
+            "12 06 e2 00 2c 0a 1d 01 00 00 00 00 00 00 00 00"
+    )
+
+    @Test
+    fun `decodes every field of a VIVA 360+ record`() {
+        val decoded = OmronBodyCompositionLib.decodeRecord(
+            recordViva360, OmronBodyCompositionLib.PROFILE_VIVA_360
+        )!!
+
+        with(decoded) {
+            assertThat(weightKg).isWithin(1e-4f).of(72.40f)
+            assertThat(bodyFatPercent!!).isWithin(1e-4f).of(23.5f)
+            assertThat(visceralFatLevel!!).isWithin(1e-4f).of(8.5f)
+            assertThat(bmrKcal).isEqualTo(1520)
+            assertThat(skeletalMusclePercent!!).isWithin(1e-4f).of(31.2f)
+            assertThat(bmi!!).isWithin(1e-4f).of(23.7f)
+            assertThat(bodyAgeYears).isNull()
+            assertThat(waterPercent!!).isWithin(1e-4f).of(55.6f)
+            assertThat(boneKg!!).isWithin(1e-4f).of(2.9f)
+            assertThat(leanMassKg!!).isWithin(1e-4f).of(155.4f)
+            assertThat(subcutaneousFatPercent!!).isWithin(1e-4f).of(16.2f)
+            assertThat(segmentalMusclePercent)
+                .isEqualTo(OmronBodyCompositionLib.Segments(arms = 36.1f, torso = 24.8f, legs = 48.7f))
+            assertThat(segmentalSubcutaneousFatPercent)
+                .isEqualTo(OmronBodyCompositionLib.Segments(arms = 25.1f, torso = 14.3f, legs = 22.9f))
+        }
+        with(calendarOf(decoded)) {
+            assertThat(get(Calendar.YEAR)).isEqualTo(2026)
+            assertThat(get(Calendar.MONTH)).isEqualTo(Calendar.MARCH)
+            assertThat(get(Calendar.DAY_OF_MONTH)).isEqualTo(17)
+            assertThat(get(Calendar.HOUR_OF_DAY)).isEqualTo(7)
+            assertThat(get(Calendar.MINUTE)).isEqualTo(45)
+            assertThat(get(Calendar.SECOND)).isEqualTo(12)
+        }
+    }
+
+    @Test
+    fun `a VIVA 360+ weigh-in without composition keeps only the weight`() {
+        val weightOnly = recordViva360.copyOf().also {
+            it.fill(0, 2, 8)
+            it.fill(0, 32, 56)
+        }
+        val decoded = OmronBodyCompositionLib.decodeRecord(weightOnly, OmronBodyCompositionLib.PROFILE_VIVA_360)!!
+
+        assertThat(decoded.weightKg).isWithin(1e-4f).of(72.40f)
+        assertThat(decoded.bodyFatPercent).isNull()
+        assertThat(decoded.waterPercent).isNull()
+        assertThat(decoded.boneKg).isNull()
+        assertThat(decoded.segmentalMusclePercent).isEqualTo(OmronBodyCompositionLib.Segments(null, null, null))
+    }
+
+    @Test
+    fun `an erased or undated VIVA 360+ record is rejected`() {
+        val profile = OmronBodyCompositionLib.PROFILE_VIVA_360
+        assertThat(OmronBodyCompositionLib.decodeRecord(ByteArray(64) { 0xFF.toByte() }, profile)).isNull()
+        assertThat(OmronBodyCompositionLib.decodeRecord(ByteArray(64), profile)).isNull()
+        assertThat(OmronBodyCompositionLib.decodeRecord(recordViva360.copyOf().also { it[10] = 0x0D }, profile)).isNull()
+    }
+
     /** 48-byte HBF-702T record; visceral fat is stored in half levels (raw 16 → level 8.0). */
     private val record702t = hex(
         "00 00 3a d0 5f 02 4e 18 3b 6d 22 33 89 cc 00 00" +
@@ -355,5 +421,22 @@ class OmronWlpFrameTest {
         assertThat(parsed).isNotNull()
         assertThat(parsed!!.data.size).isEqualTo(32)
         assertThat(parsed.data.all { it == 0xFF.toByte() }).isTrue()
+        assertThat(parsed.short).isTrue()
+    }
+
+    @Test
+    fun `VIVA 360+ pairing changes only the clock and the flag of its user`() {
+        val settings = ByteArray(OmronViva360Settings.SIZE) { if (it < 24 || it >= 48) it.toByte() else 0 }
+        hex("01 00 00 00 00 00 01 ff").copyInto(settings, 40)
+        val now = java.util.GregorianCalendar(2026, java.util.Calendar.DECEMBER, 31, 9, 5, 7)
+
+        val writes = OmronViva360Settings.completePairing(settings, 2, now)!!
+
+        assertThat(writes.map { it.address }).containsExactly(0x01B0 + 80, 0x01B0, 0x01B0 + 24).inOrder()
+        assertThat(writes[0].data).isEqualTo(settings.copyOfRange(80, 96))
+        assertThat(writes[1].data).isEqualTo(settings.copyOf(24))
+        assertThat(writes[2].data)
+            .isEqualTo(hex("1a 0c 1f 09 05 07 5a 00 00 00 00 00 00 00 00 00 05 00 00 00 00 00 05 ff"))
+        assertThat(OmronWlpFrame.writeEeprom(0x01B0, hex("01 02"))).isEqualTo(hex("0a 01 c0 01 b0 02 01 02 00 7b"))
     }
 }

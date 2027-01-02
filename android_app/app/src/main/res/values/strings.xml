@@ -223,6 +223,13 @@
     <string name="measurement_type_segmental_muscle_mass_torso">Muscle mass (torso)</string>
     <string name="measurement_type_segmental_muscle_mass_left_leg">Muscle mass (left leg)</string>
     <string name="measurement_type_segmental_muscle_mass_right_leg">Muscle mass (right leg)</string>
+    <string name="measurement_type_subcutaneous_fat">Subcutaneous fat</string>
+    <string name="measurement_type_segmental_skeletal_muscle_arms">Skeletal muscle (arms)</string>
+    <string name="measurement_type_segmental_skeletal_muscle_torso">Skeletal muscle (torso)</string>
+    <string name="measurement_type_segmental_skeletal_muscle_legs">Skeletal muscle (legs)</string>
+    <string name="measurement_type_segmental_subcutaneous_fat_arms">Subcutaneous fat (arms)</string>
+    <string name="measurement_type_segmental_subcutaneous_fat_torso">Subcutaneous fat (torso)</string>
+    <string name="measurement_type_segmental_subcutaneous_fat_legs">Subcutaneous fat (legs)</string>
     <string name="s400_bone_formula_label">Bone formula</string>
     <string name="s400_bone_formula_mi_legacy">Impedance-based regression (Legacy)</string>
     <string name="s400_bone_formula_heymsfield">Heymsfield (anthropometric)</string>
@@ -970,9 +977,14 @@
     <string name="bt_error_omron_service_missing">This device does not expose the Omron transfer service.</string>
     <string name="bt_error_omron_pairing_mode_required">The scale is not in pairing mode. Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_omron_pairing_failed">Could not store the pairing key on the scale.</string>
+    <string name="bt_error_omron_pairing_incomplete">The pairing could not be completed (%1$s). The next connection will need pairing mode again.</string>
     <string name="bt_error_omron_session_failed">The scale refused to start a data transfer.</string>
     <string name="bt_error_omron_read_failed">Failed to read stored measurements from the scale.</string>
     <string name="bt_error_omron_timeout">The scale stopped responding; the transfer was cancelled.</string>
+    <string name="bt_error_omron_secure_timeout">The scale stopped responding. Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
+    <string name="bt_error_omron_secure_disconnected">The scale closed the connection.</string>
+    <string name="bt_error_omron_secure_key_rejected">The scale did not accept the saved pairing. Hold its Bluetooth button until the pairing indicator blinks, then connect again.</string>
+    <string name="bt_error_omron_secure_refused">The scale refused the encrypted connection (%1$s). Hold its Bluetooth button until the pairing indicator blinks, then try again.</string>
     <string name="bt_error_mi_scale_service_missing">This device does not expose a supported Mi Scale service.</string>
     <string name="bt_warn_mi_scale_variant_downgraded">This scale is advertised as a v2 model, but it only reports weight. Body composition is not available on this device.</string>
     <!-- Warnings -->
